@@ -1,9 +1,32 @@
 # Orbit Core — cross-agent continuity and handoff
 
 **Status:** maintained handoff contract plus a dated engineering snapshot, **not** authorization to merge, install, or release.
-**Last reviewed:** 2026-11-21 (Asia/Kolkata).
+**Last reviewed:** 2026-11-28 (Asia/Kolkata).
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
+
+## 2026-11-28 — live repository reconciliation (supersedes older snapshots)
+
+- **Canonical main:** `fae73b3027c7ac88d1386754093014c960e1b321`. `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`.
+- **Published releases:** [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) was published as a prerelease on 2026-11-28 06:44:29 UTC with four packages and four SHA-256 sidecars. [v0.30.0](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.30.0) remains the latest stable-channel release. v0.34.0 is not published.
+- **Main verification:** [CI #46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed all five Linux/Windows test jobs. The owner-only v0.33.1 release workflow [#46117955017](https://github.com/samjuniors/Orbit-Core/actions/runs/46117955017) passed both authorization and publish jobs.
+- **Integrated v0.34 candidate:** [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, current head `a306a3025288b6a625e6ef15acf873b2a8ddeaec`, based on current main. It integrates context-aware project intelligence, filesystem adapters, the cybersecurity planner, Team Builder/skill/specialist work and the bounded mission supervisor. It changes 95 files and remains a broad release candidate, not a reviewed release. Exact-head [CI #46150444393](https://github.com/samjuniors/Orbit-Core/actions/runs/46150444393) passed seven jobs: Linux Python 3.10–3.13, Windows Python 3.12, and MCP subprocess stress on Python 3.10/3.13. This is CI evidence, not native IDE acceptance.
+- **Focused follow-up:** [draft PR #192](https://github.com/samjuniors/Orbit-Core/pull/192), branch `fix/v034-source-audit-byte-budget-20261128`, is stacked on #191 at `d66da6940771506b99e8987d94ba07e9221a764b`. It charges unreadable source bytes to the aggregate budget, bounds reads by remaining bytes and corrects `source_contents_read`; exact-head CI [#46168900437](https://github.com/samjuniors/Orbit-Core/actions/runs/46168900437) was in progress at this handoff. No local test run was possible.
+- **Current release disposition:** v0.34.0 remains HOLD. No human security review or signed-in Claude Code/Codex/Antigravity acceptance is recorded. Automated CodeRabbit/Codex review comments are not human approval. The v0.34 acceptance record and security packet in #191 need refresh to its exact current head.
+- **Current exact-head static review blockers on #191:** Windows descendant operations still open by path after directory pinning; mission completion can rely on task status without a run-bound source handoff; rework feedback is not bound to the task key/revision claimed by the runner; a verified stop can be followed by another launch while the charter remains active; the local `status` CLI result lacks the top-level field read by its exit path; updater shutdown can block acquiring a lock held across cache I/O; and REWORK evidence is not bound to the local runner `run_id`. The source-audit byte-budget issue is isolated in #192. See the current [PR #191 review note](https://github.com/samjuniors/Orbit-Core/pull/191#issuecomment-7242837087).
+- **Reliability:** issue [#188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open. The enabled/disabled comparison passed 400 iterations / 1,600 MCP child-process exits, and updater lifecycle hardening is in #191, but the original native crash root cause is still unknown. Do not close #188 on clean sampling alone.
+- **Security tracking:** [#183](https://github.com/samjuniors/Orbit-Core/issues/183), [#184](https://github.com/samjuniors/Orbit-Core/issues/184), [#185](https://github.com/samjuniors/Orbit-Core/issues/185), [#188](https://github.com/samjuniors/Orbit-Core/issues/188), and [#189](https://github.com/samjuniors/Orbit-Core/issues/189) remain open. Do not infer closure from changes present in an unmerged candidate.
+- **Execution limits:** the paired Remote Arc device is offline; `fleet_sync_workspace` returned “No online Fleet device satisfies the required tools, device permissions, platform, and workspace.” No local `.orbit` or SQLite state was inspected. The Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used. Repository rulesets returned empty and the branch-protection API returned 403, so enforcement is unverified.
+- Keep the separate Orbit Commander project paused. No v0.34 merge/release, installation, deployment, paid API usage, or host-configuration change was performed.
+
+### Next actions
+
+1. Resolve the exact-head #191 filesystem, mission, CLI and updater findings; update its acceptance record and integrated security-review packet.
+2. Let #192 CI finish and independently review its aggregate-byte-budget regression.
+3. Validate the Windows adapter on native supported filesystems (including ReFS/network-share qualification) and verify real signed-in host behavior.
+4. Continue #188 only with root-cause evidence or sustained recurrence monitoring; do not turn a passing rerun into a fix claim.
+5. Obtain independent human security review and owner acceptance before merging or publishing v0.34.0.
+
 
 ## 2026-11-22 — documentation merge and release disposition
 
