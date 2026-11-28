@@ -38,6 +38,7 @@ class MissionTaskContext:
     task_key: str
     max_seconds: int
     rework_feedback: str = ""
+    task_revision: int | None = None
 
 
 class MissionExecutionAdapter(Protocol):
@@ -68,7 +69,9 @@ class CodexCLIAdapter:
             conn, context.project_root, context.project, context.mission_id,
             context.mission_revision, operator_confirmed=True,
             codex_path=self.codex_path, max_seconds=context.max_seconds,
-            launch=self.launch, rework_feedback=context.rework_feedback)
+            launch=self.launch, rework_feedback=context.rework_feedback,
+            expected_task_key=context.task_key,
+            expected_task_revision=context.task_revision)
 
 
 def _now():
@@ -226,10 +229,32 @@ def _record_local_report(conn, root, project, job):
         return {"status": "HOLD_LOCAL_RUN_EVIDENCE_INVALID"}
 
 
-def _all_accepted(conn, root, project, keys):
+def _all_accepted(conn, root, project, mission, keys):
+    """Every task is REVIEW_ACCEPTED *and* this mission recorded its handoff.
+
+    A task status alone does not prove a supervisor handed off the exact
+    reviewed source commit, so completion also requires a TASK_REVIEW_ACCEPTED
+    event carrying the handoff run_id and verified source HEAD.
+    """
     for key in keys:
         task = _task(conn, root, project, key)
         if task is None or task["status"] != "REVIEW_ACCEPTED":
+            return False
+        rows = conn.execute("""SELECT payload_json FROM orbit_autopilot_mission_events
+            WHERE project=? AND project_root=? AND mission_id=? AND task_key=?
+              AND event_type='TASK_REVIEW_ACCEPTED'""",
+            (project, str(root), mission, key)).fetchall()
+        recorded = False
+        for (raw,) in rows:
+            try:
+                payload = json.loads(raw)
+            except ValueError:
+                continue
+            if (payload.get("review_handoff_recorded") is True and payload.get("run_id")
+                    and payload.get("source_head_verified")):
+                recorded = True
+                break
+        if not recorded:
             return False
     return True
 
@@ -533,6 +558,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                 _event(conn, run, "TASK_REVIEW_ACCEPTED", "RUNNING",
                        task_key=job["task_key"],
                        payload={"review_handoff_recorded": True,
+                                "run_id": handoff.get("run_id"),
+                                "source_head_verified": handoff.get("source_head_verified"),
                                 "next_task_may_be_considered": True})
                 review_started = None
                 continue
@@ -558,7 +585,7 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
             sleep(float(poll_seconds))
             continue
 
-        if _all_accepted(conn, root, project, charter["task_keys"]):
+        if _all_accepted(conn, root, project, mission, charter["task_keys"]):
             run = _set_state(conn, run, "COMPLETED", completed=task_limit,
                              result="all charter tasks independently review-accepted and handed off")
             _event(conn, run, "MISSION_COMPLETED", run["state"])
@@ -572,7 +599,7 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
 
         plan = runner.preview(conn, root, project, mission, mission_row["revision"])
         if plan["status"] != "READY_FOR_LOCAL_OPERATOR_REVIEW":
-            if _all_accepted(conn, root, project, charter["task_keys"]):
+            if _all_accepted(conn, root, project, mission, charter["task_keys"]):
                 run = _set_state(conn, run, "COMPLETED", completed=task_limit)
                 _event(conn, run, "MISSION_COMPLETED", run["state"])
                 return {"status": run["state"], "completed_tasks": task_limit}
@@ -620,7 +647,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
             mission_revision=mission_row["revision"], task_key=plan["task_key"],
             max_seconds=min(runner.MAX_SECONDS, max(1, max_seconds -
                 int(time.monotonic() - started))),
-            rework_feedback=task_record["review_evidence"] or "")
+            rework_feedback=task_record["review_evidence"] or "",
+            task_revision=task_record["revision"])
         result = adapter.execute_task(conn, task_context)
         _event(conn, run, "TASK_RUN_FINISHED", result["status"],
                task_key=result.get("task_key", plan["task_key"]),
@@ -653,7 +681,16 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                         (project, str(root), mission, stopped_job["run_id"]))
             run = _set_state(conn, run, "PAUSED",
                              result="owned worker terminated and stopped run archived")
-            continue
+            # A stop must not be followed by a replacement launch. Continue only
+            # if the charter itself is no longer ACTIVE (the loop then waits for a
+            # recorded RESUME); a worker-only stop ends this foreground run.
+            latest = orbit_autopilot._load(conn, root, project, mission)
+            if latest and orbit_autopilot._public(latest)["status"] != "ACTIVE":
+                continue
+            _event(conn, run, "SUPERVISOR_ENDED_AFTER_STOP", run["state"],
+                   task_key=plan["task_key"])
+            return {"status": run["state"], "stop": "worker stop request ended this "
+                    "supervisor run; start a new run to continue"}
         run = _set_state(conn, run, "BLOCKED", result=result["status"])
         _event(conn, run, "TASK_RUN_BLOCKED", run["state"],
                task_key=plan["task_key"], payload={"runner_status": result["status"]})

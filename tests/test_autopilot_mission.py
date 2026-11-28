@@ -223,6 +223,73 @@ class MissionSupervisorTests(unittest.TestCase):
             self.db, self.root, self.project, self.mission)["state"],
             "RECOVERY_REQUIRED")
 
+    def test_status_alone_does_not_complete_mission_without_handoff(self):
+        # Tasks marked accepted out-of-band, with no handoff recorded by a supervisor.
+        with self.db:
+            self.db.execute("UPDATE orbit_agent_tasks SET status='REVIEW_ACCEPTED' "
+                            "WHERE project=? AND project_root=?", (self.project, str(self.root)))
+        self.assertFalse(mission._all_accepted(
+            self.db, self.root, self.project, self.mission, ["api", "docs", "smoke"]))
+        result = mission.run_mission(
+            self.db, self.root, self.project, self.mission, 1,
+            operator_confirmed=True, codex_path=str(self.codex),
+            max_seconds=5, review_wait_seconds=1, poll_seconds=0.05,
+            launch=lambda *a: self.fail("no task is runnable"), sleep=lambda _s: None)
+        self.assertNotEqual(result["status"], "COMPLETED")
+
+    def test_rework_verdict_for_another_run_cannot_archive_this_run(self):
+        first = mission.run_mission(
+            self.db, self.root, self.project, self.mission, 1,
+            operator_confirmed=True, codex_path=str(self.codex),
+            max_seconds=5, review_wait_seconds=1, poll_seconds=0.05,
+            launch=self.launch, sleep=lambda _seconds: None)
+        self.assertEqual(first["status"], "WAITING_REVIEW")
+        task = mission._task(self.db, self.root, self.project, "api")
+        reviewed = orbit_tasks.review(self.db, {
+            "project": self.project, "task_key": "api",
+            "expected_revision": task["revision"], "verdict": "REWORK",
+            "review_evidence": "Correct the API contract while staying inside src/api/.",
+            "confirm_write": True}, self.root)
+        self.assertEqual(reviewed["status"], "REWORK")
+        # A later report from a different attempt is what the verdict now refers to.
+        with self.db:
+            self.db.execute("UPDATE orbit_agent_tasks SET note=note||'; LOCAL_CODEX_RUN_REPORTED:"
+                            "0123456789abcdef0123456789abcdef' WHERE project=? AND task_key='api'",
+                            (self.project,))
+        held = runner.archive_rework(self.db, self.root, self.project, self.mission, 1,
+                                     confirm_write=True)
+        self.assertEqual(held["status"], "HOLD_REWORK_VERDICT_NOT_FOR_THIS_RUN")
+
+    def test_worker_stop_ends_supervisor_without_replacement_launch(self):
+        launches = []
+
+        test = self
+
+        class Live:
+            pid = 987651
+            returncode = None
+            stopped = False
+            def poll(self):
+                if not self.stopped:
+                    # Operator stops the running worker; the charter stays ACTIVE.
+                    self.stopped = True
+                    test.assertEqual(runner.stop(test.db, test.root, test.project,
+                                                 test.mission)["status"], "STOP_REQUESTED")
+                return None
+
+        def launch(work, prompt, logs, executable):
+            launches.append(prompt)
+            return Live()
+
+        with mock.patch.object(runner, "_terminate_child", return_value=True):
+            result = mission.run_mission(
+                self.db, self.root, self.project, self.mission, 1,
+                operator_confirmed=True, codex_path=str(self.codex),
+                max_seconds=30, review_wait_seconds=1, poll_seconds=0.05,
+                launch=launch, sleep=lambda _s: None)
+        self.assertEqual(result["status"], "PAUSED")
+        self.assertEqual(len(launches), 1)
+
     def test_live_pause_resume_uses_recorded_charter_events(self):
         sleep_calls = 0
 

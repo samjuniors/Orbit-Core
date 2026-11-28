@@ -75,6 +75,21 @@ class WindowsFilesystemTests(unittest.TestCase):
             with self.assertRaises(orbit_windows_fs.UnsafePathError):
                 orbit_windows_fs.ensure_directories(self.root, (".orbit", "agent-candidates"))
 
+    def test_read_through_swapped_parent_fails_closed_before_reading(self):
+        target = self.root / "main.py"
+        target.write_text("secret = 1\n", encoding="utf-8")
+        real = orbit_windows_fs._final_path
+
+        def elsewhere(handle):
+            value = real(handle)
+            return os.path.join(os.path.dirname(value), "..", "outside", "main.py")
+
+        # A parent converted to a junction after pinning makes the opened file's
+        # real path differ; the open must fail before returning a descriptor.
+        with mock.patch.object(orbit_windows_fs, "_final_path", elsewhere):
+            with self.assertRaises(orbit_windows_fs.UnsafePathError):
+                orbit_windows_fs.open_regular_file_fd(target)
+
     def test_missing_128_bit_file_id_fails_closed(self):
         with mock.patch.object(orbit_windows_fs, "_GetFileInformationByHandleEx",
                                return_value=False):

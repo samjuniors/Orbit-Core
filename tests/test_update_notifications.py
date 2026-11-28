@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +165,37 @@ class UpdateNotificationsTests(unittest.TestCase):
         with patch("orbit_update_gui.launch") as launch:
             self.assertEqual(orbit_cli.main(["manager"]), 0)
             launch.assert_called_once_with()
+
+    def test_stalled_cache_write_does_not_block_shutdown(self):
+        target_home = Path(self.temp.name) / "stalled-user"
+        in_save = threading.Event()
+        release_save = threading.Event()
+        real_save = orbit_updates._save
+
+        def stalled_save(location, result):
+            in_save.set()
+            release_save.wait(5)
+            return real_save(location, result)
+
+        with patch.dict(os.environ, {"ORBIT_UPDATE_HOME": str(target_home),
+                                     "ORBIT_UPDATE_CHECK": "1",
+                                     "ORBIT_UPDATE_CHANNEL": "candidate"}):
+            with patch.object(orbit_updates, "_fetch", return_value=[release("0.25.2")]), \
+                    patch.object(orbit_updates, "_save", side_effect=stalled_save):
+                try:
+                    self.assertTrue(orbit_updates.start_background_check())
+                    self.assertTrue(in_save.wait(2), "cache write did not start")
+                    started = time.monotonic()
+                    # The write is stalled on the filesystem; shutdown must still
+                    # return at its own deadline instead of waiting on a lock.
+                    self.assertFalse(orbit_updates.shutdown_background_check(timeout=0.2))
+                    self.assertLess(time.monotonic() - started, 2.0)
+                finally:
+                    release_save.set()
+                    worker = orbit_updates._BACKGROUND_THREAD
+                    if worker is not None:
+                        worker.join(5)
+                    orbit_updates.shutdown_background_check(timeout=0.01)
 
     def test_background_check_shutdown_cancels_late_cache_write(self):
         target_home = Path(self.temp.name) / "background-user"

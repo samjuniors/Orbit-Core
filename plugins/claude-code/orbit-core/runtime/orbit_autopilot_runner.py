@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -537,7 +538,7 @@ def _completed(log):
 
 def run_once(conn, root, project, mission, revision, *, operator_confirmed=False,
              codex_path=None, max_seconds=MAX_SECONDS, launch=_codex_process,
-             rework_feedback=""):
+             rework_feedback="", expected_task_key=None, expected_task_revision=None):
     """Run ONE bounded Codex turn only after local operator consent.
 
     Isolated temporary clone; no auto-approval, Git push/merge or task ACCEPT.
@@ -549,9 +550,17 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
         raise ValueError("Local runner timeout exceeds the permitted bound")
     if not isinstance(rework_feedback, str) or len(rework_feedback) > 1600:
         raise ValueError("Reviewer feedback exceeds the bounded rework limit")
+    def selection_changed(candidate):
+        # Rework feedback belongs to one task revision; never hand it to another.
+        return ((expected_task_key is not None and candidate.get("task_key") != expected_task_key)
+                or (expected_task_revision is not None
+                    and candidate.get("task_revision") != expected_task_revision))
+
     plan = preview(conn, root, project, mission, revision)
     if plan["status"] != "READY_FOR_LOCAL_OPERATOR_REVIEW":
         return plan
+    if selection_changed(plan):
+        return {"status": "HOLD_TASK_SELECTION_CHANGED", "task_key": plan.get("task_key")}
     if codex_path is None:
         codex_path = shutil.which("codex")
     if not codex_path or not Path(codex_path).is_file():
@@ -572,6 +581,10 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
         new_plan = preview_after_claim(conn, root, project, mission, revision)
         if new_plan["status"] != "READY_FOR_LOCAL_OPERATOR_REVIEW":
             raise RuntimeError("Charter, task or source changed before launch")
+        # _claim already rejects a task revision that changed since the plan;
+        # also bind the claimed job to the task the feedback was written for.
+        if expected_task_key is not None and (job or {}).get("task_key") != expected_task_key:
+            raise RuntimeError("Claimed task differs from the task this feedback is for")
         prompt = _task_prompt(
             conn, root, project, plan["task_key"], body,
             rework_feedback=rework_feedback)
@@ -684,6 +697,11 @@ def archive_rework(conn, root, project, mission, revision, *, confirm_write=Fals
             (project, str(root), job["task_key"])).fetchone()
         if not task_row or task_row["status"] != "REWORK":
             return {"status": "HOLD_REWORK_VERDICT_REQUIRED"}, None
+        # The REWORK verdict must be for THIS run: the latest local report the
+        # verdict could refer to has to carry this job's run_id.
+        reported = re.findall(r"LOCAL_CODEX_RUN_REPORTED:([0-9a-f]+)", task_row["note"] or "")
+        if not reported or reported[-1] != job["run_id"]:
+            return {"status": "HOLD_REWORK_VERDICT_NOT_FOR_THIS_RUN"}, None
         evidence = task_row["review_evidence"]
         if not isinstance(evidence, str) or len(evidence.strip()) < 20 or len(evidence) > 1600:
             return {"status": "HOLD_REWORK_EVIDENCE_MISSING"}, None

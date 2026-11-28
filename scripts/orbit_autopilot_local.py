@@ -58,6 +58,7 @@ def main(argv=None):
     try:
         if args.action == "status":
             result = {
+                "status": "STATUS_REPORTED",
                 "mission": orbit_autopilot.charter(conn, root, project, {
                     "mission_id": mission, "action": "status"}),
                 "supervisor": orbit_autopilot_mission.status(
@@ -170,7 +171,7 @@ def main(argv=None):
             "READY_FOR_LOCAL_OPERATOR_REVIEW", "REVIEW_REQUIRED",
             "STOP_REQUESTED", "STOPPED", "NO_RUN",
             "REVIEW_HANDOFF_READY", "REVIEW_HANDOFF_RECORDED",
-            "COMPLETED", "WAITING_REVIEW", "PAUSED"} else 2
+            "COMPLETED", "WAITING_REVIEW", "PAUSED", "STATUS_REPORTED"} else 2
     finally:
         conn.close()
 

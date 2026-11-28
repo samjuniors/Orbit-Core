@@ -21,6 +21,9 @@ CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 MAX_RESPONSE = 2_000_000
 _LOCK = threading.Lock()
 _BACKGROUND_LOCK = threading.Lock()
+# Held only for the final cancellation check and the decision to write, never
+# across file I/O, so shutdown cannot be blocked by a stalled cache filesystem.
+_COMMIT_GATE = threading.Lock()
 _BACKGROUND_THREAD = None
 _BACKGROUND_STOP = None
 BACKGROUND_JOIN_TIMEOUT_SECONDS = 8.5
@@ -153,13 +156,12 @@ def check_now(path=None, *, fetch=None, now=None, _cancel_event=None):
                       "status": "CHECK_FAILED", "reason": type(exc).__name__}
         if _cancel_event is not None:
             # Serialize the final cancellation check with shutdown's stop signal:
-            # once shutdown sets the event, this worker cannot write the cache.
-            with _BACKGROUND_LOCK:
+            # once shutdown sets the event, this worker cannot START a cache write.
+            # The write itself runs outside the gate so it never blocks shutdown.
+            with _COMMIT_GATE:
                 if _cancel_event.is_set():
                     return {"status": "CANCELLED"}
-                _save(location, result)
-        else:
-            _save(location, result)
+        _save(location, result)
         return result
 
 
@@ -243,8 +245,11 @@ def start_background_check():
 def shutdown_background_check(timeout=BACKGROUND_JOIN_TIMEOUT_SECONDS):
     """Cancel the startup check and join it for a bounded time.
 
-    Returns False only when the underlying network operation outlives the join
-    deadline. Even then, the cancellation guard prevents a late cache write.
+    Returns False when the worker (a network fetch or a cache write) outlives the
+    join deadline. No lock held here is ever held across network or file I/O, so
+    the call returns within the timeout plus brief lock waits. Guarantee: no
+    cache write starts after the stop signal; a write that already started may
+    still complete after this returns.
     """
     global _BACKGROUND_THREAD, _BACKGROUND_STOP
     with _BACKGROUND_LOCK:
@@ -252,7 +257,8 @@ def shutdown_background_check(timeout=BACKGROUND_JOIN_TIMEOUT_SECONDS):
         stop_event = _BACKGROUND_STOP
         if worker is None:
             return True
-        if stop_event is not None:
+    if stop_event is not None:
+        with _COMMIT_GATE:
             stop_event.set()
     worker.join(timeout=max(0.0, float(timeout)))
     stopped = not worker.is_alive()
