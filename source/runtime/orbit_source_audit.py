@@ -345,7 +345,7 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     "languages_by_extension": dict(sorted(languages.items()))},
         "findings": findings, "findings_count": len(findings),
         "audit_scope_description": "Deterministic static review leads only. No semantic architecture proof, dependency advisory scan, runtime test, exploitability determination or vulnerability certification.",
-        "data_written": False, "source_contents_read": files_read > 0,
+        "data_written": False, "source_contents_read": total_bytes > 0,
         "source_contents_returned": False, "source_contents_persisted": False,
         "project_scripts_executed": False, "project_files_written": False,
         "external_network_access": False,
