@@ -5,6 +5,57 @@
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 
+## 2026-11-28 22:53 IST — live revalidation (supersedes the earlier 17:15 UTC snapshot)
+
+**Status:** evidence snapshot only; not authorization to merge or publish.
+
+### GitHub and release truth
+
+- Canonical `main`: `fae73b3027c7ac88d1386754093014c960e1b321`, signed merge commit for PR #190. `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`.
+- Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5. Owner-only publication workflow [#46117955017](https://github.com/samjuniors/Orbit-Core/actions/runs/46117955017) passed both jobs.
+- [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is now published as a prerelease (2026-11-28 06:44:29 UTC; four packages and four SHA-256 sidecars). [v0.30.0](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.30.0) remains the latest stable release. v0.34.0 is not published.
+- Live inventory: 164 branches (100 + 64 across two API pages), 48 open PRs and 11 open issues. GitHub's `open_issues_count=59` includes the 48 PRs.
+- Main is explicitly `protected=false`; the branch-protection endpoint returned 403 and the repository rulesets endpoint returned an empty list. Required CI/review enforcement is not configured or verified.
+
+### Integrated v0.34 candidate — draft PR #191
+
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, head `cdc764762c06774293dad5e8e341e79b4a632661`, base main `fae73b3027c7ac88d1386754093014c960e1b321`.
+- Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed all 7 jobs: Ubuntu Python 3.10–3.13, Windows Python 3.12, and MCP subprocess stress on Python 3.10/3.13.
+- The integrated candidate includes the bounded foreground Codex mission supervisor, context-aware project intelligence, filesystem adapters, locator-only security finding references, resource-first specialists, skill lifecycle, Team Builder routing and optional Claude lifecycle hooks (59 MCP tools).
+- It remains OPEN / DRAFT with 19 unresolved review threads. Automated CodeRabbit/Codex review submissions are comments, not human security approval. No signed-in Claude Code/Codex/Antigravity owner-profile acceptance is recorded.
+- The 2026-11-28 independent static review was answered in [comment #7242987444](https://github.com/samjuniors/Orbit-Core/pull/191#issuecomment-7242987444): author reports fixes and regression tests for mission handoff binding, task/revision-bound rework, stop/relaunch behavior, status CLI exit, updater shutdown synchronization and run-bound REWORK evidence. These changes were not independently executed in this run.
+- Windows descendant reads/creates still use path-based opens followed by a handle final-path comparison before returning the handle; this is not equivalent to opening every descendant relative to a held directory handle. Keep this security design question open for explicit threat-model review and supported-filesystem acceptance. Do not describe Windows traversal as fully handle-relative.
+- Latest CI produced candidate artifact [run #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153), artifact `15273656708`. I inspected the ZIP: it contains the v0.34.0 Claude MCPB, Universal Setup, Antigravity plugin and Plugin Suite plus four sidecars; all four SHA-256 sidecars match their payloads. This is an unpublished candidate artifact, not a release.
+
+### Source-audit byte-budget follow-up — draft PR #192
+
+- [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192), head `538807a31cd274da1b3e8bf0c586900adc2288d9`, is stacked on the older candidate commit `a306a3025288b6a625e6ef15acf873b2a8ddeaec). The current PR #191 head is four commits ahead of that base; comparing #192 to #191 shows the branches diverged. Rebase/reconcile before treating #192 as part of the integrated candidate.
+- Exact-head [CI #46169632228](https://github.com/samjuniors/Orbit-Core/actions/runs/46169632228): all five unit-matrix jobs stop before tests at `prepare_release_candidate.py` with `Desktop bundle runtime source differs from checkout`; both stress jobs pass. Do not bypass strict MCPB/source parity.
+- Additional review comment [#7243062750](https://github.com/samjuniors/Orbit-Core/pull/192#issuecomment-7243062750): the patch changes the POSIX read loop, but leaves the Windows loop unchanged; the new test is Windows-only (`skipUnless(_WINDOWS_SAFE_RELATIVE_SCAN)`). On Windows, invalid UTF-8 files still do not consume `total_bytes`, and reads are not capped by the remaining aggregate budget after the pre-read `fstat`. Fix both platform paths or split the regression tests appropriately, then rebuild the MCPB from exact source and rerun the full matrix.
+- No local build/test environment was available, so no source change or package rebuild was attempted.
+
+### MCP subprocess reliability issue #188
+
+- I independently downloaded and parsed stress artifacts `15273153857` (Python 3.10) and `15273153875` (Python 3.13) from run #46170262153. Each contains 200 logs: 100 update-check enabled + 100 disabled. All 200 test invocations per interpreter returned 0; all 800 MCP child-process return codes per interpreter were 0; no nonzero child return or faulthandler report was found.
+- Total verified sample: 400 iterations / 1,600 MCP child processes, all clean. This does not identify the earlier native crash root cause or prove a rare race impossible. [Issue #188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open for lifecycle review and recurrence monitoring; an evidence comment was added.
+
+### Current documentation PR and environment
+
+- [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193), branch `docs/live-handoff-20261128`, is the current documentation-only handoff against main. Its prior exact-head CI [#46169962994](https://github.com/samjuniors/Orbit-Core/actions/runs/46169962994) passed 5/5; this commit refreshes its snapshot. It remains draft pending human documentation review.
+- Older PR #178 remains open/draft; PR #193 is the current live handoff branch.
+- Remote Arc `DESKTOP-AND1FUJ` is offline. `fleet_sync_workspace` returned “No online Fleet device satisfies the required tools, device permissions, platform, and workspace.” A container Git clone also failed DNS resolution. Only downloaded CI artifacts were inspected; no local repository tests, Windows adversarial tests, `.orbit` or SQLite inspection occurred.
+- Orbit ChatGPT plugin connector is not exposed. GitHub and Notion integrations were used.
+- Orbit Commander remains paused and untouched. No paid API spend, deployment, installation, merge or v0.34 publication occurred.
+
+### Next safe actions
+
+1. Fix the Windows aggregate-byte accounting and correct/split the PR #192 regression test; rebuild the MCPB from exact source and prove source/package parity.
+2. Reconcile PR #192 onto the current PR #191 head, then run exact-head Linux/Windows CI.
+3. Resolve the 19 PR #191 review threads; obtain independent human security review and explicit owner acceptance of the Windows post-open final-path-check threat model versus native handle-relative opens.
+4. Refresh the v0.34 acceptance and security packet to exact head `cdc7647`, including remaining host and filesystem limitations.
+5. Keep v0.34.0 on HOLD until CI, package parity, security review, owner-profile host acceptance and release evidence all pass.
+6. Keep #188 open despite clean stress sampling; monitor for recurrence and preserve native crash diagnostics.
+
 ## 2026-11-28 — live repository reconciliation (supersedes older snapshots)
 
 - **Canonical main:** `fae73b3027c7ac88d1386754093014c960e1b321`. `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`.
