@@ -1,4 +1,45 @@
-# Orbit Core — current v0.33 integration and acceptance gate (2026-11-18)
+# Orbit Core — current v0.34 integration and acceptance gate (2026-11-28)
+
+**Live release state:** main is `fae73b3027c7ac88d1386754093014c960e1b321`, `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`. v0.33.1 is a published prerelease (2026-11-28); v0.30.0 remains stable. v0.34.0 is an unpublished draft candidate.
+
+## Integrated candidate
+
+[draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, head `a306a3025288b6a625e6ef15acf873b2a8ddeaec`, integrates project-aware audits/findings/readiness, resource-first specialists, skill lifecycle, Team Builder model recommendations, filesystem adapters, cybersecurity review planning, Claude lifecycle hooks and a foreground bounded mission supervisor. Exact-head [CI #46150444393](https://github.com/samjuniors/Orbit-Core/actions/runs/46150444393) passed seven jobs, including Windows Python 3.12 and Linux MCP stress jobs on Python 3.10/3.13. The PR remains draft; the green matrix does not certify the host adapters or security model.
+
+[Draft PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is a focused stacked fix for source-audit aggregate byte accounting. It charges unreadable bytes before decoding, caps reads by the remaining budget, and reports `source_contents_read` from actual bytes read. Its CI run [#46168900437](https://github.com/samjuniors/Orbit-Core/actions/runs/46168900437) was in progress at this checkpoint.
+
+## v0.34 acceptance remains HOLD
+
+- Windows descendant opens in `orbit_windows_fs.py` remain pathname-based after pinning; the reparse state is checked at pin time, not bound to every descendant open.
+- Mission completion must require a run-bound verified source handoff, not merely `REVIEW_ACCEPTED` task status.
+- The Codex adapter must bind rework feedback to the expected task key/revision at claim time.
+- A verified STOPPED worker must not be followed by an automatic replacement while the charter remains active.
+- The local `status` action needs a top-level status or a dedicated exit path.
+- Updater shutdown must not block on a lifecycle lock held across cache filesystem I/O.
+- REWORK verdict/evidence must be bound to the exact local runner `run_id`.
+- Refresh `docs/RELEASE-ACCEPTANCE-v0.34.0.md` and `docs/SECURITY-REVIEW-PACKET-v0.34.md` to the exact integrated head; the current packet still scopes review to PR #186 rather than the complete candidate.
+- Independent human security review and signed-in Claude Code/Codex/Antigravity acceptance are NOT DONE / NOT VERIFIED.
+
+## Reliability gate
+
+Issue [#188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open. The controlled comparison passed 400 iterations / 1,600 MCP child processes with update checks enabled and disabled, and the updater now has explicit cancellation/join handling. The earlier native crash's root cause remains unknown. Keep the issue open for lifecycle review and recurrence monitoring.
+
+## Execution and governance
+
+The paired Remote Arc device is offline and the isolated workspace sync returned no eligible online device. No local `.orbit`/SQLite inspection or native host acceptance was possible. The Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used. Rulesets returned empty and the branch-protection endpoint returned 403, so enforcement is unverified. Keep Orbit Commander paused.
+
+## Next priorities
+
+1. Fix and test the #191 security/correctness blockers.
+2. Complete #192 CI and independent review.
+3. Qualify Windows filesystem behavior on supported NTFS/ReFS/network-share configurations; fail closed where guarantees are unavailable.
+4. Prove mission completion, stop, recovery and task-binding invariants with adversarial tests.
+5. Resolve #188 with root-cause evidence or keep the limitation explicit.
+6. Obtain human security review and owner acceptance before any v0.34 merge/release.
+
+---
+
+# Orbit Core — historical v0.33 integration and acceptance gate (2026-11-18)
 
 **Continuity note (2026-11-22):** Cross-agent resumption rules are maintained in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). This v0.33 candidate intentionally uses the manual-main-only release workflow documented in [RELEASE-PROCESS.md](RELEASE-PROCESS.md); do not copy the current mainline tag-push prerelease trigger into this candidate. Revalidate host/SQLite state and exact branch heads before resuming. This note does not authorize publication.
 
