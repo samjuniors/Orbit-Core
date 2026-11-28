@@ -3,7 +3,7 @@
 **Status:** REVIEW HOLD — draft PR #191; not merged or published
 **Repository:** samjuniors/Orbit-Core
 **Branch:** claude/funny-bell-sxccz9
-**Reviewed source HEAD:** `beda7af819337430c97c453a92d2bf3bd40a815c`
+**Reviewed source HEAD:** `a306a3025288b6a625e6ef15acf873b2a8ddeaec`
 **Version metadata:** VERSION=0.34.0, NEXT_VERSION=0.35.0
 **Decision authority:** Owner approval is required for PR/merge, release version bump, installation, host configuration and publication.
 
@@ -109,3 +109,16 @@ Windows disposable rehearsal on DESKTOP-4MRHICM (Python 3.13.17), using a fresh 
 The disposable rehearsal verified both Codex and Antigravity installer targets. A customized installed Orbit-managed file correctly blocked the upgrade without being overwritten; the subsequent stock upgrade preserved custom AGENTS.md, .orbit/STATE.md, the existing database bytes, and the v0.33.1 runtime. Preview mode made no changes, and the v0.34.0 runtime matched the candidate package. The Antigravity agent backup/preservation check also passed. The CI matrix now checks out immutable tag v0.33.1 and repeats this rehearsal on Python 3.12 under both Linux and Windows.
 
 All fixtures and the checkout were under the Windows user's temporary directory, not the F: working copy. This is disposable installer/migration evidence only; it does not certify a signed-in IDE session or real user profile.
+
+## 2026-11-28 late checkpoint — exact integrated head a306a30
+
+- Exact-head [CI #46150444393](https://github.com/samjuniors/Orbit-Core/actions/runs/46150444393): **7/7 jobs PASS** — Ubuntu Python 3.10/3.11/3.12/3.13, Windows Python 3.12, and MCP subprocess stress jobs on Python 3.10 and 3.13.
+- Artifacts: host-acceptance report [15265936153](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15265936153), Python 3.10 stress [15264984686](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15264984686), Python 3.13 stress [15265776739](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15265776739). Artifact digests are recorded in the GitHub Actions artifact metadata.
+- The controlled stress comparison remains 400 iterations / 1,600 child processes with zero reproduced crashes. Issue #188 remains open because the original native crash root cause is not established.
+- **Correction to the earlier privacy note:** the current a306a30 source-audit path computes `inventory_snapshot_sha256` as an HMAC using a per-installation `source-snapshot.key`; the earlier statement that this field remains an unkeyed content-derived digest is superseded for this head. The key-file path/permissions and Windows filesystem semantics still require independent review; issue #184 remains open pending review.
+- [Draft PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) separately fixes aggregate source-audit byte accounting, including undecodable files and read caps based on remaining bytes. Its exact-head CI [#46168900437](https://github.com/samjuniors/Orbit-Core/actions/runs/46168900437) was in progress at this update; this fix is not yet part of #191 head.
+- Current exact-head static review blockers are recorded in [PR #191 comment #7242837087](https://github.com/samjuniors/Orbit-Core/pull/191#issuecomment-7242837087): Windows descendant opens remain pathname-based after directory pinning; mission completion can lack run-bound handoff evidence; rework feedback is not task-key/revision bound; verified stop can be followed by another launch; the local status CLI reads a missing top-level field; updater shutdown can block on the lifecycle lock before its join timeout; and REWORK evidence is not bound to the local runner `run_id`.
+- The earlier CodeRabbit report's 22 Major findings reviewed commit `65383134`, not this final head. Several later commits address findings, but there is no fresh human security review of a306a30. Automated review comments are not human approval.
+- [Security review packet](SECURITY-REVIEW-PACKET-v0.34.md) now targets the integrated candidate; independent human review is still NOT DONE. Signed-in Claude Code, Codex and Antigravity acceptance remains NOT VERIFIED.
+
+**Disposition remains REVIEW HOLD.** CI is necessary but not sufficient. Do not merge, tag, publish, install or certify v0.34.0 until the exact-head findings above are resolved, the packet is independently reviewed, host acceptance is recorded, and all release gates pass.

@@ -1,11 +1,11 @@
 ﻿# ORBIT v0.34 Filesystem Security Review Packet
 
-**Purpose:** Prepare an independent reviewer to assess the filesystem-security changes in draft PR #186. This document is a review brief, not a security approval or certification.
+**Purpose:** Prepare an independent reviewer to assess the integrated v0.34.0 candidate in draft PR #191 at exact head `a306a3025288b6a625e6ef15acf873b2a8ddeaec`. This document is a review brief, not a security approval or certification.
 
-**PR:** https://github.com/samjuniors/Orbit-Core/pull/186  
+**PR:** https://github.com/samjuniors/Orbit-Core/pull/191  
 **Issue:** https://github.com/samjuniors/Orbit-Core/issues/183  
-**Review head:** 5205549a309eaf9b13232b578e1093d21eda0df0  
-**Implementation/test commit:** a8910328208fec8a3af12dc7e33e336878edca4e
+**Review head:** a306a3025288b6a625e6ef15acf873b2a8ddeaec  
+**Implementation/test commit:** integrated candidate head a306a3025288b6a625e6ef15acf873b2a8ddeaec
 
 ## Scope under review
 
@@ -123,3 +123,35 @@ Return:
 
 Do not issue a blanket security certification. Do not close issue #183 solely because CI is green.
 
+
+
+## Integrated v0.34 candidate scope — 2026-11-28
+
+This review now covers the combined PR #191, not only the earlier filesystem-only PR #186. In addition to the original filesystem scope, inspect:
+
+1. `source/runtime/orbit_security_review.py`, `source/runtime/orbit_source_audit.py`, `source/runtime/orbit_readiness.py`, `source/runtime/orbit_findings.py` and `source/runtime/orbit_mcp.py`: HMAC snapshot semantics, per-installation key creation/storage, finding evidence, stale-scan behavior and atomicity between readiness and finding reconciliation.
+2. `scripts/orbit_autopilot_mission.py`, `source/runtime/orbit_autopilot_runner.py`, `source/runtime/orbit_autopilot.py`: charter immutability, process locks, stop/recovery, task-key/revision binding, REWORK run provenance, verified source handoff and mission completion claims.
+3. `source/runtime/orbit_updates.py` and MCP shutdown: cancellation, lock ordering, cache filesystem I/O and bounded shutdown behavior.
+4. Canonical runtime and Claude plugin mirrors, installer inventory, release package parity and 59-tool MCP protocol inventory.
+5. CI stress harness and issue #188: the clean 400-iteration / 1,600-child sample is evidence against frequent recurrence, not proof of root cause or absence of a rare native crash.
+
+### Current exact-head review findings to resolve
+
+- Windows descendant opens are still pathname-based after directory pinning. `FILE_FLAG_OPEN_REPARSE_POINT` does not by itself bind intermediate path components to the pinned directory handle. Review the Microsoft API limitations and require handle-relative opens or a documented fail-closed boundary.
+- Mission completion can be inferred from `REVIEW_ACCEPTED` status without a per-run durable source handoff record.
+- Rework feedback is not passed with an expected task key/revision into the runner claim.
+- A verified STOPPED worker can be followed by another launch while the charter remains ACTIVE.
+- The local `status` CLI result lacks the top-level status read by its common exit path.
+- Updater shutdown acquires a lock held across cache filesystem I/O before the join timeout.
+- REWORK evidence is not bound to the exact local runner `run_id`.
+- Aggregate source-audit byte accounting is being fixed separately in stacked draft PR #192; review its exact-head CI before treating it as accepted.
+
+### Current verification and limits
+
+- Exact-head PR #191 CI [#46150444393](https://github.com/samjuniors/Orbit-Core/actions/runs/46150444393): 7/7 jobs PASS (Linux Python 3.10–3.13, Windows Python 3.12, and Linux MCP stress on Python 3.10/3.13).
+- The 400-iteration / 1,600-child MCP stress sample passed, but issue #188 remains open because the earlier libc abort/SIGSEGV root cause is not proven.
+- No independent human security review has been completed. CodeRabbit and Codex connector comments are automated review evidence only.
+- Signed-in native host acceptance for Claude Code, Codex and Antigravity is NOT VERIFIED. A CI artifact or synthetic hook payload is not a live host session.
+- The paired Remote Arc device is offline; no local `.orbit`/SQLite inspection or native filesystem adversarial run was possible in this automation environment.
+
+**Historical note:** the earlier PR #186-only packet scope below is retained as history, but it is no longer sufficient by itself for approval of integrated PR #191.
