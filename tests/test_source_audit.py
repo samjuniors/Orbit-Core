@@ -215,6 +215,20 @@ class SourceAuditTests(unittest.TestCase):
         self.assertIn("race.py", result["unreadable_paths"])
         self.assertNotIn("SECRET_OUTSIDE_ROOT", json.dumps(result))
 
+    @unittest.skipUnless(orbit_source_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
+    def test_non_utf8_source_bytes_count_toward_total_budget(self):
+        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \
+                mock.patch.object(orbit_source_audit, "MAX_FILE_BYTES", 8):
+            for name in ("a.py", "b.py", "c.py"):
+                (self.root / name).write_bytes(b"\\xff" * 4)
+            result = orbit_source_audit.scan_source(self.root, b"k" * 32)
+
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["summary"]["source_bytes_read"], 8)
+        self.assertEqual(result["summary"]["source_files"], 0)
+        self.assertEqual(result["unreadable_paths"], ["a.py", "b.py"])
+
 
 if __name__ == "__main__":
     unittest.main()
