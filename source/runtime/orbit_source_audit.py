@@ -261,7 +261,14 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                             if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
                                 truncated = True
                                 break
-                            raw = handle.read(MAX_FILE_BYTES + 1)
+                            remaining_bytes = MAX_TOTAL_BYTES - total_bytes
+                            if remaining_bytes <= 0:
+                                truncated = True
+                                break
+                            # Never read beyond the remaining aggregate budget, even
+                            # if the file grows after the pre-read fstat.
+                            raw = handle.read(min(MAX_FILE_BYTES + 1, remaining_bytes))
+                            total_bytes += len(raw)
                             after = os.fstat(handle.fileno())
                             if (len(raw) != actual.st_size or len(raw) > MAX_FILE_BYTES
                                     or (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_nlink)
@@ -283,7 +290,6 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     digest.update(encoded_path)
                     digest.update(len(raw).to_bytes(8, "big"))
                     digest.update(hashlib.sha256(raw).digest())
-                    total_bytes += len(raw)
                     files_read += 1
                     languages[suffix] += 1
                     name_low = name.casefold()
