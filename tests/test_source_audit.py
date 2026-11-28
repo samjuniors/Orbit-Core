@@ -220,12 +220,13 @@ class SourceAuditTests(unittest.TestCase):
         with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \
                 mock.patch.object(orbit_source_audit, "MAX_FILE_BYTES", 8):
             for name in ("a.py", "b.py", "c.py"):
-                (self.root / name).write_bytes(b"\\xff" * 4)
+                (self.root / name).write_bytes(b"\xff" * 4)
             result = orbit_source_audit.scan_source(self.root, b"k" * 32)
 
         self.assertEqual(result["status"], "INCOMPLETE")
         self.assertTrue(result["truncated"])
         self.assertEqual(result["summary"]["source_bytes_read"], 8)
+        self.assertTrue(result["source_contents_read"])
         self.assertEqual(result["summary"]["source_files"], 0)
         self.assertEqual(result["unreadable_paths"], ["a.py", "b.py"])
 
