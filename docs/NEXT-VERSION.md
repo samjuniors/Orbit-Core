@@ -1,5 +1,31 @@
 # Orbit Core — current v0.34 integration and acceptance gate (2026-11-28)
 
+## 2026-11-28 22:53 IST — current release decision
+
+**v0.34.0: HOLD.** The integrated draft [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, including Windows Python 3.12 and the two MCP subprocess stress jobs. It remains a large draft with 19 unresolved review threads, no human security approval and no signed-in owner-profile acceptance across Claude Code, Codex and Antigravity.
+
+The latest Windows filesystem implementation checks the final path of an opened handle before returning it, but still performs descendant opens by pathname. Do not describe it as fully handle-relative. The accepted threat model and filesystem support matrix require independent review.
+
+[PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is not ready to merge: exact-head CI [#46169632228](https://github.com/samjuniors/Orbit-Core/actions/runs/46169632228) fails all five test-matrix jobs before tests because the v0.34.0 Claude MCPB is stale relative to source. Its two stress jobs pass. Review comment [#7243062750](https://github.com/samjuniors/Orbit-Core/pull/192#issuecomment-7243062750) identifies an additional functional gap: the patch changes the POSIX byte-budget loop only, while its regression test runs on Windows and the Windows scan loop remains unchanged. Fix both implementations or split the platform-specific tests; rebuild the MCPB from exact source; never bypass strict package parity. PR #192 is based on the older `a306a30` candidate and diverges from current PR #191 head `cdc7647`; reconcile before integration.
+
+Issue [#188](https://github.com/samjuniors/Orbit-Core/issues/188) has a verified clean sample of 400 iterations / 1,600 MCP child processes across Python 3.10 and 3.13 (100 enabled + 100 disabled per interpreter). This is not a root-cause determination; keep the issue open.
+
+### Release channel
+
+- v0.33.1 is now published as a prerelease (2026-11-28 06:44:29 UTC); latest stable remains v0.30.0.
+- Main is `fae73b3027c7ac88d1386754093014c960e1b321`; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5.
+- No v0.34.0 release has been published. Candidate artifacts are not releases.
+- Main is unprotected and no repository rulesets were returned. Do not assume CI or human-review enforcement at the repository level.
+
+### Next execution order
+
+1. Correct PR #192 Windows and POSIX aggregate byte accounting and test placement; rebuild the MCPB and prove strict source parity.
+2. Reconcile PR #192 to current PR #191 head and rerun exact-head CI.
+3. Close the 19 unresolved PR #191 review threads and obtain independent human security review.
+4. Decide and document the Windows descendant-open threat model and supported NTFS/ReFS/SMB/filesystem matrix.
+5. Complete signed-in Claude Code, Codex and Antigravity owner-profile acceptance.
+6. Keep v0.34.0 on HOLD until all release acceptance, security, compatibility, package and human review gates are satisfied.
+
 **Live release state:** main is `fae73b3027c7ac88d1386754093014c960e1b321`, `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`. v0.33.1 is a published prerelease (2026-11-28); v0.30.0 remains stable. v0.34.0 is an unpublished draft candidate.
 
 ## Integrated candidate
