@@ -228,3 +228,14 @@ At the end of each meaningful task, update **this single handoff record** only f
 - Python primary source: [Python 3.13 `io` documentation](https://docs.python.org/3.13/library/io.html) defines bounded `read(size)` semantics; Orbit must charge actual bytes returned, not successful decode/file count, and tests should assert the observed byte count. This supports the implementation rationale, not a test result.
 - Remote Arc DESKTOP-AND1FUJ remains offline (last seen 2026-11-27 11:51 UTC); container Git clone still fails DNS. No local tests, Windows adversarial tests, .orbit/SQLite inspection or signed-in host acceptance occurred. Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used.
 - No merge, install, deployment, paid API spend or v0.34 publication. Main remains unprotected with no rulesets returned; branch-protection API 403. Keep v0.34.0 on HOLD and Orbit Commander paused.
+
+
+## 2026-11-29 23:00 IST — PR #194 integration correction
+
+- Current [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) head is `0888b5b587eb73fd6680296aef3d4f3ee7491cfe` (8 commits / 6 files), based on PR #191 head `cdc7647`.
+- In addition to POSIX/Windows aggregate byte accounting, the branch now synchronizes `plugins/claude-code/orbit-core/runtime/orbit_source_audit.py` to the exact canonical source blob. The explicit `--rebuild-content-drift` candidate-preparation option remains default-off and is passed explicitly by CI.
+- Exact-head run [#46289548717](https://github.com/samjuniors/Orbit-Core/actions/runs/46289548717): all four Ubuntu matrix jobs passed; the Python 3.12 log confirms the new invalid-UTF-8 budget regression passed and reports 941 tests / 23 skips. Windows Python 3.12 and both MCP stress jobs were still in progress at this snapshot; do not claim 7/7.
+- Superseded run [#46289349595](https://github.com/samjuniors/Orbit-Core/actions/runs/46289349595) failed one Claude Code plugin parity test because the packaged snapshot lagged canonical source. The current head synchronizes that snapshot; exact-head CI must confirm the correction.
+- Superseded run [#46289283414](https://github.com/samjuniors/Orbit-Core/actions/runs/46289283414) failed compileall due the new test's invalid doubled line-continuation; fixed before the current head.
+- PR #193's documentation head is `7a5bb065d679e554500f7ace1e6fd1d7c27750ff`; its latest run [#46289421594](https://github.com/samjuniors/Orbit-Core/actions/runs/46289421594) has four Ubuntu jobs passed and Windows Python 3.12 still in progress.
+- Keep PRs #191, #193 and #194 draft. No merge, v0.34.0 publication, install, deployment or host permission change.
