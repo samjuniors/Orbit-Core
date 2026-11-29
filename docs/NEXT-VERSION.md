@@ -1,3 +1,34 @@
+## 2026-11-29 06:06 IST — current v0.34.0 acceptance gate
+
+**Decision: v0.34.0 remains HOLD.** No merge or publication is authorized by this checkpoint.
+
+### Candidate and evidence
+- Integrated draft [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, head `cdc764762c06774293dad5e8e341e79b4a632661`, based on main `fae73b3027c7ac88d1386754093014c960e1b321`.
+- Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. The candidate has 59 MCP tools and four package artifacts whose SHA-256 sidecars were checked. Artifacts are not a published release.
+- PR #191 remains draft with 19 unresolved review threads; automated review comments are not independent human security approval. Signed-in Claude Code/Codex/Antigravity acceptance is not recorded.
+- Windows descendant operations still use pathname opens followed by final-path verification. Do not describe this as fully handle-relative.
+- Candidate #183 changes use 128-bit `FILE_ID_INFO` and fail closed where unavailable, but filesystem support and descendant-open semantics need independent acceptance.
+- Candidate #184 uses locator-only `evidence_ref_sha256`; not merged to main.
+- Candidate #189 uses a Windows global named mutex and POSIX per-user pinned directory/flock. Validate named-object namespace/DACL, ownership, temp-directory trust, and cross-user/session behavior.
+
+### PR #192 — BLOCKED
+- Head `538807a31cd274da1b3e8bf0c586900adc2288d9`, based on older candidate `a306a3025288b6a625e6ef15acf873b2a8ddeaec`; it diverges from #191 `cdc7647`.
+- Exact-head [CI #46169632228](https://github.com/samjuniors/Orbit-Core/actions/runs/46169632228): five unit-matrix jobs fail before tests due to stale MCPB source parity; two stress jobs pass.
+- Patch currently changes POSIX byte accounting only; Windows scan loop is unchanged while the regression is Windows-specific. Implement and test both platform paths, rebuild the bundle, reconcile to current #191 and rerun exact-head CI. Do not weaken parity.
+
+### Reliability
+- #188 stress artifacts independently show 400 iterations / 1,600 child processes on Ubuntu Python 3.10 and 3.13 with no failures or faulthandler reports. The original native crash root cause is still unknown; keep the issue open.
+- #191 contains updater cancellation and bounded shutdown/join hardening, but this does not prove it caused or fully resolves the earlier crash.
+- Keep the mission supervisor foreground-only and Codex CLI-only until actual Claude Code/Antigravity host adapters and permission/identity evidence are verified.
+
+### Release channel and next order
+- Main is `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`. Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5.
+- v0.33.1 is published as a prerelease (2026-11-28 06:44:29 UTC); v0.30.0 remains latest stable. No v0.34.0 release exists.
+- PR #193 documentation branch push and PR CI [#46171124858](https://github.com/samjuniors/Orbit-Core/actions/runs/46171124858) and [#46171129608](https://github.com/samjuniors/Orbit-Core/actions/runs/46171129608) both passed 5/5; its latest prior head was `d9e846a4f43b0dc20b459406d68e428c81fdf72f`.
+- P0 order: repair #192 on both platforms and prove package parity; resolve #191 review threads; independent filesystem/security review of #183/#184/#189; document NTFS/ReFS/SMB support; complete signed-in host acceptance. Then owner go/no-go.
+- Main is unprotected and no rulesets were returned; configure required CI and human-review enforcement before production merges.
+- Remote Arc DESKTOP-AND1FUJ remains offline. No local tests, host-profile acceptance, `.orbit` or SQLite inspection occurred in this checkpoint. Orbit ChatGPT plugin connector is not exposed.
+
 # Orbit Core — current v0.34 integration and acceptance gate (2026-11-28)
 
 ## 2026-11-28 22:53 IST — current release decision
