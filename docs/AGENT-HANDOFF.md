@@ -239,3 +239,14 @@ At the end of each meaningful task, update **this single handoff record** only f
 - Superseded run [#46289283414](https://github.com/samjuniors/Orbit-Core/actions/runs/46289283414) failed compileall due the new test's invalid doubled line-continuation; fixed before the current head.
 - PR #193's documentation head is `7a5bb065d679e554500f7ace1e6fd1d7c27750ff`; its latest run [#46289421594](https://github.com/samjuniors/Orbit-Core/actions/runs/46289421594) has four Ubuntu jobs passed and Windows Python 3.12 still in progress.
 - Keep PRs #191, #193 and #194 draft. No merge, v0.34.0 publication, install, deployment or host permission change.
+
+
+## 2026-11-29 23:04 IST — release workflow parity and current source-audit PR
+
+- Current [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) head `b87da46953c8d79b9f368ba1deeed2ddf5a13013` (11 commits / 9 files), based on PR #191 head `cdc7647`.
+- The current fix caps aggregate source reads on POSIX/Windows, charges invalid UTF-8/unstable bytes, synchronizes the Claude Code runtime snapshot, and adds cross-platform regression coverage.
+- Candidate packaging now uses explicit `--rebuild-content-drift` in CI, manual release and exact-tag recovery workflows. The preparer remains fail-closed by default; tests verify explicit opt-in and prior immutable bundle preservation.
+- Exact-head CI [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) is queued. Previous head #0888 run #46289548717 had 4 Ubuntu matrix jobs + 2 MCP stress jobs passing; Windows Python 3.12 was still in progress at last check. Python 3.12 logged 941 tests / 23 skips, including the new invalid-UTF-8 budget regression.
+- Stress artifacts for Python 3.10 and 3.13 were downloaded and inspected: 100 updater-enabled + 100 updater-disabled iterations per version, four MCP child processes each; all 1,600 child processes and 400 parent invocations returned 0. Evidence is recorded in [issue #188 comment #7259719587](https://github.com/samjuniors/Orbit-Core/issues/188#issuecomment-7259719587); root cause remains unproven.
+- PR #193 current documentation head is `bc10b4d8d0c82fdc6f64c39601af35449a663e8b`; its exact-head CI [#46289748202](https://github.com/samjuniors/Orbit-Core/actions/runs/46289748202) is still running at this snapshot. Prior docs head `7a5bb06` passed 5/5.
+- Keep #191, #193 and #194 draft. No merge, v0.34.0 publication, installation, deployment or host permission change.
