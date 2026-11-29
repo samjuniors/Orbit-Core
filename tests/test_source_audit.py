@@ -99,7 +99,7 @@ class SourceAuditTests(unittest.TestCase):
         # many rejected files could bypass the scanner's MAX_TOTAL_BYTES limit.
         for name in ("a.py", "b.py", "c.py"):
             (self.root / name).write_bytes(b"\xff" * 4)
-        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \\
+        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \
                 mock.patch.object(orbit_source_audit, "MAX_FILE_BYTES", 8):
             result = orbit_source_audit.scan_source(self.root)
         self.assertEqual(result["status"], "INCOMPLETE")
