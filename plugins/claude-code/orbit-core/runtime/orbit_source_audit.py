@@ -182,6 +182,9 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
     entries_seen = 0
     try:
         while stack:
+            if total_bytes >= MAX_TOTAL_BYTES:
+                truncated = True
+                break
             parts, depth = stack.pop()
             directory_fd = os.dup(root_fd)
             try:
@@ -207,6 +210,9 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
 
                 child_dirs = []
                 for name in names:
+                    if total_bytes >= MAX_TOTAL_BYTES:
+                        truncated = True
+                        break
                     try:
                         info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                     except OSError:
@@ -261,7 +267,11 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                             if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
                                 truncated = True
                                 break
-                            raw = handle.read(MAX_FILE_BYTES + 1)
+                            remaining_bytes = MAX_TOTAL_BYTES - total_bytes
+                            raw = handle.read(min(MAX_FILE_BYTES + 1, remaining_bytes))
+                            # Charge bytes as soon as they are read, including data
+                            # later rejected as invalid UTF-8 or changed during the read.
+                            total_bytes += len(raw)
                             after = os.fstat(handle.fileno())
                             if (len(raw) != actual.st_size or len(raw) > MAX_FILE_BYTES
                                     or (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_nlink)
@@ -283,7 +293,6 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     digest.update(encoded_path)
                     digest.update(len(raw).to_bytes(8, "big"))
                     digest.update(hashlib.sha256(raw).digest())
-                    total_bytes += len(raw)
                     files_read += 1
                     languages[suffix] += 1
                     name_low = name.casefold()
@@ -339,7 +348,7 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     "languages_by_extension": dict(sorted(languages.items()))},
         "findings": findings, "findings_count": len(findings),
         "audit_scope_description": "Deterministic static review leads only. No semantic architecture proof, dependency advisory scan, runtime test, exploitability determination or vulnerability certification.",
-        "data_written": False, "source_contents_read": files_read > 0,
+        "data_written": False, "source_contents_read": total_bytes > 0,
         "source_contents_returned": False, "source_contents_persisted": False,
         "project_scripts_executed": False, "project_files_written": False,
         "external_network_access": False,
@@ -494,6 +503,9 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
     findings_truncated = False
 
     for path, observed in candidates:
+        if total_bytes >= MAX_TOTAL_BYTES:
+            truncated = True
+            break
         rel = path.relative_to(root).as_posix()
         try:
             if pins is not None:
@@ -515,9 +527,12 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
                     continue
                 if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
                     truncated = True
-                    stack.clear()
                     break
-                raw = handle.read(MAX_FILE_BYTES + 1)
+                remaining_bytes = MAX_TOTAL_BYTES - total_bytes
+                raw = handle.read(min(MAX_FILE_BYTES + 1, remaining_bytes))
+                # Charge bytes immediately, even when the file later fails
+                # stability checks or UTF-8 decoding.
+                total_bytes += len(raw)
                 after = os.fstat(handle.fileno())
                 if (len(raw) > MAX_FILE_BYTES or len(raw) != actual.st_size
                         or (after.st_size, after.st_mtime_ns) != (actual.st_size, actual.st_mtime_ns)):
@@ -540,7 +555,6 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
         digest.update(encoded_path)
         digest.update(len(raw).to_bytes(8, "big"))
         digest.update(content_hash)
-        total_bytes += len(raw)
         files_read += 1
         suffix = path.suffix.casefold()
         languages[suffix] += 1
@@ -593,7 +607,7 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
         "findings_count": len(findings),
         "audit_scope_description": "Deterministic static review leads only. No semantic architecture proof, dependency advisory scan, runtime test, exploitability determination or vulnerability certification.",
         "data_written": False,
-        "source_contents_read": files_read > 0,
+        "source_contents_read": total_bytes > 0,
         "source_contents_returned": False,
         "source_contents_persisted": False,
         "project_scripts_executed": False,
