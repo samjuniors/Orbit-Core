@@ -367,3 +367,13 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 - Earlier run #46289283414 failed Python compilation due test syntax, corrected before current head. Preserve these superseded failures in the evidence trail.
 - [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193) documentation head `7a5bb065d679e554500f7ace1e6fd1d7c27750ff`; run #46289421594 has four Ubuntu jobs passed and Windows still running.
 - Keep v0.34.0 on HOLD; no merge or release until all exact-head jobs, human security review and host acceptance are complete.
+
+
+## 2026-11-29 23:04 IST — v0.34 source-budget and release workflow checkpoint
+
+- [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) head `b87da46953c8d79b9f368ba1deeed2ddf5a13013` (11 commits / 9 files), stacked on #191 head `cdc7647`.
+- POSIX/Windows source audit now charges actual bytes immediately, caps reads to remaining budget, and has an invalid-UTF-8 regression. Claude Code plugin runtime snapshot is synchronized to canonical source.
+- Candidate preparer has explicit `--rebuild-content-drift`; CI, manual release and exact-tag recovery workflows pass it explicitly. Default remains fail-closed. Tests cover explicit opt-in and immutable prior bundle preservation.
+- Exact-head CI [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) queued. Previous head #0888 run #46289548717 had four Ubuntu matrix jobs and both stress jobs passed; Windows was still running. Stress artifacts prove 400 iterations / 1,600 child processes across Python 3.10/3.13 returned 0, but do not prove original native crash root cause (issue #188).
+- PR #193 current docs head `bc10b4d8d0c82fdc6f64c39601af35449a663e8b`; run #46289748202 in progress. Prior docs head `7a5bb06` passed 5/5.
+- Keep all draft PRs pending exact-head CI and human review. v0.34.0 remains HOLD.
