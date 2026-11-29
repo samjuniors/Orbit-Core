@@ -94,6 +94,21 @@ class SourceAuditTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(key_file.stat().st_mode & 0o777, 0o600)
 
+    def test_aggregate_byte_budget_counts_invalid_utf8_on_all_platforms(self):
+        # Invalid UTF-8 must still consume the aggregate read budget. Otherwise
+        # many rejected files could bypass the scanner's MAX_TOTAL_BYTES limit.
+        for name in ("a.py", "b.py", "c.py"):
+            (self.root / name).write_bytes(b"\\xff" * 4)
+        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \\
+                mock.patch.object(orbit_source_audit, "MAX_FILE_BYTES", 8):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["summary"]["source_bytes_read"], 8)
+        self.assertEqual(result["summary"]["source_files"], 0)
+        self.assertTrue(result["source_contents_read"])
+        self.assertEqual(set(result["unreadable_paths"]), {"a.py", "b.py"})
+
     def test_oversized_source_marks_scan_incomplete(self):
         path = self.root / "large.py"
         path.write_bytes(b"x" * (orbit_source_audit.MAX_FILE_BYTES + 1))
