@@ -329,3 +329,31 @@ Neither published prerelease nor these host reports constitute production certif
 ## v0.26.0 source candidate (2026-10-29)
 
 The M3 engineering improvements and M4.1 optional compact project resume are merged into development source. `release/v0.26.0-candidate` is preparing a compatible **minor** candidate because the accumulated work adds user-facing capabilities, not just fixes. Its `VERSION=0.26.0` and `NEXT_VERSION=0.26.1` are **source metadata** until a separately authorized release. CI builds unpublished test ZIP/MCPB artifacts and checks bundle parity, SQLite upgrade behavior and Linux/Windows regressions. Do not mark the live native-host, installer, browser or Issue #9 security gates PASS based on this work; publication is separately approval-gated.
+
+
+## 2026-11-29 22:47 IST — v0.34 execution checkpoint
+
+**Release decision: v0.34.0 remains HOLD.**
+
+### P0 — source-audit aggregate byte budget
+
+- [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) is the current fix, based on #191 head `cdc7647`; current head `c7b0abf3bd897c234c9ea64fd17a7a9a34f2f835` (7 commits / 5 files).
+- POSIX and Windows loops now cap each read to the remaining aggregate budget and charge actual bytes immediately, including invalid UTF-8 or unstable files. `source_contents_read` reflects actual bytes read. A cross-platform regression uses three invalid UTF-8 files and an 8-byte budget; only 8 bytes should be consumed.
+- CI now explicitly invokes `prepare_release_candidate.py --rebuild-content-drift`. The option is opt-in; default preparation still rejects content drift. The new test checks explicit opt-in and verifies the previous immutable bundle is unchanged.
+- Exact-head CI [#46289349595](https://github.com/samjuniors/Orbit-Core/actions/runs/46289349595) is queued. Earlier run #46289283414 failed compile due a doubled line-continuation in the new test; corrected in current head. Do not claim pass until #46289349595 completes all 7 jobs.
+
+### P0 — integrated candidate review
+
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7.
+- Nineteen review threads remain unresolved. Require independent human security review, filesystem/lock threat-model acceptance and signed-in Claude Code/Codex/Antigravity owner-profile acceptance.
+
+### Superseded work and reliability
+
+- [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is based on stale #191 ancestor `a306a30`, with platform/test mismatch and failed strict MCPB parity. Keep open until #194 passes, then close as superseded with a cross-reference.
+- [Issue #188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open. The 400-iteration / 1,600-child sample is clean but does not identify the original native crash root cause.
+
+### Governance / environment
+
+- Main `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) 5/5. v0.33.1 prerelease published; v0.30.0 latest stable.
+- Main has no rulesets; branch-protection API returned 403. Remote Arc Windows device offline; no local tests or .orbit/SQLite inspection. Orbit ChatGPT plugin connector not exposed; GitHub and Notion were used.
+- No merge, release, deployment, installation or paid spend. Keep Orbit Commander paused.
