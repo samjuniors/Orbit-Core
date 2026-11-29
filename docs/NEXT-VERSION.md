@@ -357,3 +357,13 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 - Main `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) 5/5. v0.33.1 prerelease published; v0.30.0 latest stable.
 - Main has no rulesets; branch-protection API returned 403. Remote Arc Windows device offline; no local tests or .orbit/SQLite inspection. Orbit ChatGPT plugin connector not exposed; GitHub and Notion were used.
 - No merge, release, deployment, installation or paid spend. Keep Orbit Commander paused.
+
+
+## 2026-11-29 23:00 IST — current PR #194 CI checkpoint
+
+- [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) current head `0888b5b587eb73fd6680296aef3d4f3ee7491cfe`, 8 commits / 6 files, based on #191 head `cdc7647`.
+- Four Ubuntu matrix jobs in [exact-head CI #46289548717](https://github.com/samjuniors/Orbit-Core/actions/runs/46289548717) passed; Python 3.12 log confirms the invalid-UTF-8 aggregate-budget regression passed (941 tests, 23 skips). Windows Python 3.12 and two MCP subprocess stress jobs were still running at this snapshot.
+- Current branch also synchronizes the Claude Code plugin runtime snapshot to canonical source after prior run #46289349595 exposed a stale snapshot. Current-head CI must verify the fix.
+- Earlier run #46289283414 failed Python compilation due test syntax, corrected before current head. Preserve these superseded failures in the evidence trail.
+- [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193) documentation head `7a5bb065d679e554500f7ace1e6fd1d7c27750ff`; run #46289421594 has four Ubuntu jobs passed and Windows still running.
+- Keep v0.34.0 on HOLD; no merge or release until all exact-head jobs, human security review and host acceptance are complete.
