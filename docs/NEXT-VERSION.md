@@ -402,3 +402,8 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 - Remote Arc is offline; no local Windows tests or `.orbit`/SQLite inspection occurred.
 
 No v0.34 merge, publication, installation, deployment, paid spend or host permission change.
+
+
+### 2026-11-30 07:06 IST — release tag verification
+- [v0.33.1 release](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is still a prerelease with eight package/checksum assets. Its annotated tag object is `6c2af9f0659c577850381e78bcbbc22c2a229c66`, targeting main commit `fae73b3027c7ac88d1386754093014c960e1b321`.
+- GitHub's tag verification result is `verified=false`, reason `unsigned`. The target main commit itself is signed/verified. Record the unsigned tag as a supply-chain/release-process risk; do not confuse a verified commit signature with a signed tag.
