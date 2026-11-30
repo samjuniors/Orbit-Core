@@ -24,7 +24,7 @@ This record separates implementation evidence from security certification, nativ
 
 The earlier 2026-11-30 instructions-only A/B result (0/6 automatic multi-step calls) is superseded for Claude Code by the default prompt-router evidence above. This is a host-specific acceptance result, not a general guarantee for all prompts, models or permission modes.
 
-Local follow-up checks: full Windows unittest suite **949 tests, 67 skipped, 0 failures** (172.474s); `claude plugin validate` PASS WITH WARNING (missing marketplace listing icon; network-host declarations not analyzed); `prepare_release_candidate.py --rebuild-content-drift` rebuilt the MCPB (SHA-256 `5fa0…`); `check_version.py --strict-bundle` PASS; `check_release_readiness.py` PASS for metadata only; `build_release.py --verify` PASS; `smoke_release_zip.py` PASS with 59 tools. These checks do not replace independent security review, exact-head CI or signed-in Codex/Antigravity acceptance.
+Local follow-up checks: full Windows unittest suite **949 tests, 67 skipped, 0 failures** (172.474s); GitHub Actions returned no PR-triggered workflow run for head `352d5ac` so exact-head CI is NOT VERIFIED; `claude plugin validate` PASS WITH WARNING (missing marketplace listing icon; network-host declarations not analyzed); `prepare_release_candidate.py --rebuild-content-drift` rebuilt the MCPB (SHA-256 `5fa0…`); `check_version.py --strict-bundle` PASS; `check_release_readiness.py` PASS for metadata only; `build_release.py --verify` PASS; `smoke_release_zip.py` PASS with 59 tools. These checks do not replace independent security review, exact-head CI or signed-in Codex/Antigravity acceptance.
 
 ## Current gate summary — 2026-11-28
 
