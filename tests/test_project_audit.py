@@ -15,7 +15,7 @@ class ProjectAuditTests(unittest.TestCase):
     @unittest.skipUnless(orbit_project_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_empty_directory_change_changes_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             (root / "src").mkdir()
             (root / "src" / "main.py").write_text("print('hello')", encoding="utf-8")
             before = orbit_project_audit.scan_project(root)
@@ -27,7 +27,7 @@ class ProjectAuditTests(unittest.TestCase):
     @unittest.skipUnless(orbit_project_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_reports_structural_signals_without_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             (root / "src").mkdir()
             (root / "src" / "main.py").write_text("print('hello')", encoding="utf-8")
             (root / "pyproject.toml").write_text("[project]\nname='sample'\n", encoding="utf-8")
@@ -48,7 +48,7 @@ class ProjectAuditTests(unittest.TestCase):
     @unittest.skipUnless(orbit_project_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_recognizes_test_directory_and_ci_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             (root / "src").mkdir()
             (root / "tests").mkdir()
             (root / ".github" / "workflows").mkdir(parents=True)
@@ -63,14 +63,14 @@ class ProjectAuditTests(unittest.TestCase):
     @unittest.skipUnless(orbit_project_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_high_assurance_profile_adds_security_documentation_review(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             (root / "main.py").write_text("pass", encoding="utf-8")
             result = orbit_project_audit.scan_project(root, {"complexity": "high-assurance"})
             self.assertTrue(any(x["id"] == "SECURITY_DOCUMENTATION_NOT_FOUND" for x in result["findings"]))
 
     def test_windows_structural_audit_fails_closed_without_opening_directories(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             (root / "src").mkdir()
             (root / "src" / "test_secret.py").write_text("x = 1", encoding="utf-8")
             with mock.patch.object(orbit_project_audit, "_WINDOWS_SAFE_RELATIVE_SCAN", False):
@@ -96,7 +96,7 @@ class ProjectAuditTests(unittest.TestCase):
 
     def test_rejects_symlink_root(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             target = root / "target"
             target.mkdir()
             link = root / "link"
@@ -130,7 +130,7 @@ class ProjectAuditTests(unittest.TestCase):
     @unittest.skipUnless(orbit_posix_fs.SAFE, "POSIX dir_fd/O_NOFOLLOW support required")
     def test_posix_structural_scan_marks_hard_linked_file_incomplete(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() if os.name == "nt" else Path(tmp)
             source = root / "main.py"
             source.write_text("pass", encoding="utf-8")
             try:

@@ -388,6 +388,16 @@ def open_source_file_fd(parent, name):
     return fd, identity
 
 
+def source_file_metadata(parent, name):
+    """Return size and last-write timestamp from a validated relative handle."""
+    fd, _ = open_source_file_fd(parent, name)
+    try:
+        info = os.fstat(fd)
+        return info.st_size, info.st_mtime_ns
+    finally:
+        os.close(fd)
+
+
 def open_regular_file_fd(path: Path | str, *, create_new=False, write=False):
     """Open a single-link regular file without following reparse points or allowing rename."""
     path = Path(path)

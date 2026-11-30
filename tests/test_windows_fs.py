@@ -219,27 +219,74 @@ class WindowsFilesystemTests(unittest.TestCase):
         victim.mkdir()
         secret = self.outside / "outside-secret.py"
         secret.write_text("SHOULD_NEVER_BE_INVENTORIED", encoding="utf-8")
-        original_pin = orbit_windows_fs.PinSet.pin
+        original_pin = orbit_windows_fs.pin_source_child
         swapped = False
 
-        def swap_before_pin(pin_set, path):
+        def swap_before_pin(pin_set, parent, name):
             nonlocal swapped
-            candidate = Path(path)
-            if (candidate.name.casefold() == victim.name.casefold()
-                    and candidate.parent.name.casefold() == self.root.name.casefold()
-                    and not swapped):
+            if parent.path == self.root and name == victim.name and not swapped:
                 swapped = True
                 os.rename(victim, self.root / "victim-original")
                 self._junction(victim, self.outside)
-            return original_pin(pin_set, path)
+            return original_pin(pin_set, parent, name)
 
-        with mock.patch.object(orbit_windows_fs.PinSet, "pin", swap_before_pin):
+        with mock.patch.object(orbit_windows_fs, "pin_source_child", side_effect=swap_before_pin):
             result = orbit_project_audit.scan_project(self.root)
         self.assertTrue(swapped, "The junction replacement must occur before the descendant pin")
         self.assertEqual(result["status"], "INCOMPLETE")
         self.assertEqual(result["summary"]["files"], 0)
         self.assertFalse(any("outside-secret.py" in path
                              for path in result["discovered"]["test_files"]))
+
+    def test_structural_scan_never_uses_pathname_descendant_io(self):
+        src = self.root / "src"
+        src.mkdir()
+        (src / "test_main.py").write_bytes(b"value = 1")
+        fail = AssertionError("Unexpected pathname fallback or content read")
+        with mock.patch.object(os, "scandir", side_effect=fail), \
+                mock.patch.object(os, "read", side_effect=fail), \
+                mock.patch.object(orbit_windows_fs, "open_regular_file_fd", side_effect=fail):
+            result = orbit_project_audit.scan_project(self.root)
+        self.assertEqual(result["status"], "SCANNED")
+        self.assertEqual(result["discovered"]["test_files"], ["src/test_main.py"])
+        self.assertFalse(result["source_contents_read"])
+
+    def test_mcp_structural_scan_blocks_metadata_on_reparse_root_selection(self):
+        alias = self.root / "junction"
+        outside_root = self.outside / "nested"
+        outside_root.mkdir()
+        (outside_root / "README.md").write_text("not a selected project", encoding="utf-8")
+        self._junction(alias, self.outside)
+        args = {"project_root": str(alias / "nested"), "project": "sample"}
+        self.assertEqual(orbit_mcp.project_root(args), outside_root)
+        with mock.patch.object(orbit_mcp, "snapshot", side_effect=AssertionError("checkpoint read")), \
+                mock.patch.object(orbit_windows_fs, "source_directory_entries") as entries:
+            result = orbit_mcp.scan(args)
+        entries.assert_not_called()
+        self.assertEqual(result["project_audit"]["scan_mode"], "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL")
+        self.assertEqual(result["docs_found"], [])
+        self.assertEqual(result["checkpoint"]["revision"], "UNAVAILABLE")
+
+    def test_mcp_structural_scan_keeps_ancillary_reads_inside_project(self):
+        (self.root / "README.md").write_text("sample", encoding="utf-8")
+        (self.outside / "STATE.md").write_text("external checkpoint", encoding="utf-8")
+        self._junction(self.root / ".orbit", self.outside)
+        args = {"project_root": str(self.root), "project": "sample"}
+        with mock.patch.object(orbit_mcp, "snapshot", side_effect=AssertionError("pathname read")):
+            result = orbit_mcp.scan(args)
+        self.assertEqual(result["docs_found"], ["README.md"])
+        self.assertEqual(result["checkpoint"]["revision"], "UNAVAILABLE")
+        self.assertEqual(result["checkpoint"]["content"], "")
+
+    def test_mcp_structural_scan_reads_regular_local_checkpoint(self):
+        args = {"project_root": str(self.root), "project": "sample"}
+        self.assertEqual(orbit_mcp.scan(args)["checkpoint"]["revision"], "MISSING")
+        folder = self.root / ".orbit"
+        folder.mkdir()
+        (folder / "STATE.md").write_bytes(b"checkpoint\r\nline\r\n")
+        result = orbit_mcp.scan(args)
+        self.assertIn(".orbit/STATE.md", result["docs_found"])
+        self.assertEqual(result["checkpoint"], orbit_mcp.snapshot(self.root))
 
     def test_source_scan_fails_closed_when_an_enumerated_directory_cannot_be_pinned(self):
         child = self.root / "child"

@@ -5,6 +5,12 @@
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 
+## 2026-11-30 — #183 Windows structural inventory slice (draft review)
+
+- Branch `codex/v034-183-windows-inventory`, isolated from source-audit draft #196 at `c9aa2a0bf402ebeeac815bc3e36c5beb1cd32902`; no existing worktree or operational checkpoint changed. The prior implementation re-opened descendant paths for enumeration and metadata after pinning ancestors. The new path enumerates and opens relative to held NTFS handles. It uses the original root selection for reparse checks, preserves the canonical policy root, and does not fall back to pathnames. Rejected entries mark the inventory incomplete rather than silently disappearing. Fixed-name docs and bounded checkpoint reads exposed by this Windows scan also use handle-relative opens; refused checkpoint metadata is `UNAVAILABLE`, not `MISSING`.
+- Native Windows CPython 3.12.10: `py -3.12 -m unittest discover -s tests -p <pattern>` PASS: `test_windows_fs.py` 27/27, `test_project_audit.py` 5 passed/3 skipped, `test_source_audit.py` 10 passed/3 skipped, `test_protocol_validation.py` 10/10, `test_visual_inventory.py` 16 passed/4 skipped, `test_readiness.py` 16/16. Includes real disposable junction tests, a no-pathname-fallback regression, and ordinary checkpoint compatibility. Exact-head Linux/Windows CI and independent ChatGPT Chat review are separate gates.
+- #183 remains open: Windows agent-candidate writes are still pathname-based and broader checkpoint call sites are not part of this slice. #184, #189, #188, interpreter discovery and release-host acceptance are separate. v0.34.0 remains HOLD. Next: verified relative creation for the Windows candidate writer or an explicit fail-closed unsupported boundary; retain #196 without rebasing or merging it.
+
 ## 2026-11-30 — #183 Windows source-audit containment slice (draft review)
 
 **v0.34.0 remains on HOLD.** The owner approved this bounded slice and switched implementation to Codex; ChatGPT Work was not used. Independent ChatGPT Chat review is still pending.

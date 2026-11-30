@@ -302,6 +302,8 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False):
                                 access | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE,
                                 ctypes.byref(attributes), ctypes.byref(status_block),
                                 None, 0, 3 if strict else 7, 1, options, None, 0)
+    if strict and status & 0xFFFFFFFF == 0xC0000034:  # STATUS_OBJECT_NAME_NOT_FOUND
+        raise FileNotFoundError("Relative object does not exist")
     if status < 0 or not handle.value:
         raise UnsafeVisualSourceError(f"Relative open failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})")
     try:
