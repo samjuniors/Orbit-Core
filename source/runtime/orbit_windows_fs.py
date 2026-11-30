@@ -305,18 +305,18 @@ def pin_directory_chain(path: Path | str) -> PinSet:
         raise
 
 
-def _source_relative_handle(parent, name, *, directory):
+def _source_relative_handle(parent, name, *, directory, create=False):
     from orbit_specialists import _visual_win_check_handle, _visual_win_open_relative
 
     if parent.closed:
         raise UnsafePathError("Source directory handle is closed")
     _visual_win_check_handle(parent.handle, directory=True)
-    return _visual_win_open_relative(parent.handle, name, directory=directory, strict=True)
+    return _visual_win_open_relative(parent.handle, name, directory=directory, strict=True, create=create)
 
 
-def pin_source_child(pins, parent, name):
+def pin_source_child(pins, parent, name, *, create=False):
     """Pin one named child directory without resolving any ancestor pathname."""
-    handle = _source_relative_handle(parent, name, directory=True)
+    handle = _source_relative_handle(parent, name, directory=True, create=create)
     try:
         pinned = PinnedDirectory(parent.path / name, handle, None)
         pins.handles.append(pinned)
@@ -386,6 +386,71 @@ def open_source_file_fd(parent, name):
         _CloseHandle(handle)
         raise
     return fd, identity
+
+
+class CandidateFileWriteError(OSError):
+    def __init__(self, rolled_back):
+        super().__init__("Candidate write failed after exclusive creation")
+        self.rolled_back = rolled_back
+
+
+def source_relative_exists(root, requested, parts):
+    """Test a fixed project-relative name through verified, held directory handles."""
+    pins, parent = pin_source_root(requested, expected_path=root)
+    with pins:
+        try:
+            for part in parts[:-1]:
+                parent = pin_source_child(pins, parent, part)
+            handle = _source_relative_handle(parent, parts[-1], directory=None)
+        except FileNotFoundError:
+            return False
+        _CloseHandle(handle)
+        return True
+
+
+def pin_or_create_child(pins, parent, name):
+    try:
+        return pin_source_child(pins, parent, name), False
+    except FileNotFoundError:
+        try:
+            return pin_source_child(pins, parent, name, create=True), True
+        except FileExistsError:
+            return pin_source_child(pins, parent, name), False
+
+
+def write_new_relative_file(parent, name, content):
+    """Exclusively create and write a file; roll back using the created handle only."""
+    from orbit_specialists import _visual_win_check_handle
+
+    raw = content.encode("utf-8")
+    handle = _source_relative_handle(parent, name, directory=False, create=True)
+    fd = None
+    try:
+        _visual_win_check_handle(handle, directory=False)
+        info = _BY_HANDLE_FILE_INFORMATION()
+        if (not _GetFileInformationByHandle(handle, ctypes.byref(info))
+                or info.nNumberOfLinks != 1):
+            raise UnsafePathError("New candidate is not a verified single-link file")
+        fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+        remain = memoryview(raw)
+        while remain:
+            written = os.write(fd, remain)
+            if written <= 0:
+                raise OSError("Candidate write did not advance")
+            remain = remain[written:]
+        os.fsync(fd)
+    except BaseException as exc:
+        delete = ctypes.c_ubyte(1)
+        rolled_back = bool(_SetFileInformationByHandle(handle, _FILE_DISPOSITION_INFO_CLASS,
+                                                       ctypes.byref(delete), ctypes.sizeof(delete)))
+        if not isinstance(exc, Exception):
+            raise
+        raise CandidateFileWriteError(rolled_back) from exc
+    finally:
+        if fd is None:
+            _CloseHandle(handle)
+        else:
+            os.close(fd)
 
 
 def source_file_metadata(parent, name):

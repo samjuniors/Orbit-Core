@@ -421,14 +421,16 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertTrue(any(x["id"].startswith("SOURCE_DYNAMIC_CODE_")
                             for x in source["findings"]))
 
-    def test_candidate_write_is_exclusive_and_project_scoped(self):
-        args = {
+    def _confirmed_candidate_args(self):
+        return {
             "role": "specialist-qa",
             "mission": "Review test architecture and improve deterministic test coverage.",
             "acceptance": "Deliver a reviewed test matrix with reproducible passing evidence.",
             "resource_review": "Inspect existing project test tools before proposing new dependencies.",
             "confirm_write": True,
         }
+    def test_candidate_write_is_exclusive_and_project_scoped(self):
+        args = self._confirmed_candidate_args()
         result = orbit_agent_factory.candidate(self.root, "sample", args)
         self.assertEqual(result["status"], "AGENT_CANDIDATE_DRAFTED")
         path = self.root / ".orbit" / "agent-candidates" / "orbit-specialist-qa" / "AGENT.md"
@@ -436,6 +438,42 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertIn("Candidate specialist", path.read_text(encoding="utf-8"))
         again = orbit_agent_factory.candidate(self.root, "sample", args)
         self.assertEqual(again["status"], "HOLD_EXISTING_CANDIDATE")
+
+    def test_candidate_writer_has_no_pathname_fallback(self):
+        fail = AssertionError("Unexpected pathname operation")
+        with mock.patch.object(orbit_windows_fs, "safe_exists", side_effect=fail), \
+                mock.patch.object(orbit_windows_fs, "create_directory", side_effect=fail), \
+                mock.patch.object(orbit_windows_fs, "write_new_file", side_effect=fail):
+            outcome = orbit_agent_factory.candidate(self.root, "sample", self._confirmed_candidate_args())
+        self.assertEqual(outcome["status"], "AGENT_CANDIDATE_DRAFTED")
+
+    def test_candidate_refuses_reparse_parent_before_relative_creation(self):
+        parent = self.root / ".orbit"
+        parent.mkdir()
+        victim = parent / "agent-candidates"
+        victim.mkdir()
+        original = orbit_windows_fs.pin_or_create_child
+
+        def pin_parent(pins, directory, name):
+            if name == "agent-candidates":
+                victim.rename(parent / "original")
+                self._junction(victim, self.outside)
+            return original(pins, directory, name)
+
+        with mock.patch.object(orbit_windows_fs, "pin_or_create_child", side_effect=pin_parent):
+            result = orbit_agent_factory.candidate(self.root, "sample", self._confirmed_candidate_args())
+        self.assertEqual(result["status"], "HOLD_UNSAFE_CANDIDATE_PATH")
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+    def test_candidate_failed_write_rolls_back_only_the_exclusive_leaf(self):
+        with mock.patch.object(os, "fsync", side_effect=OSError("fixture fsync failure")):
+            result = orbit_agent_factory.candidate(self.root, "sample", self._confirmed_candidate_args())
+        self.assertEqual(result["status"], "HOLD_CANDIDATE_WRITE_FAILED")
+        self.assertTrue(result["rolled_back"])
+        self.assertFalse(result["partial_file_may_exist"])
+        self.assertTrue(result["state_written"])  # Newly created local directories remain.
+        candidate = self.root / ".orbit/agent-candidates/orbit-specialist-qa/AGENT.md"
+        self.assertFalse(candidate.exists())
 
     def test_ensure_directories_and_new_file_rejects_overwrite(self):
         pins, parent = orbit_windows_fs.ensure_directories(
