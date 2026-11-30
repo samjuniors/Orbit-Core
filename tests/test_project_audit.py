@@ -104,8 +104,15 @@ class ProjectAuditTests(unittest.TestCase):
                 link.symlink_to(target, target_is_directory=True)
             except (OSError, NotImplementedError):
                 self.skipTest("Symlink creation unavailable")
-            with self.assertRaises((ValueError, OSError)):
-                orbit_project_audit.scan_project(link)
+            if os.name == "nt":
+                with mock.patch.object(orbit_project_audit.orbit_windows_fs, "source_directory_entries") as entries:
+                    result = orbit_project_audit.scan_project(link)
+                entries.assert_not_called()
+                self.assertEqual(result["scan_mode"], "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL")
+                self.assertIsNone(result["inventory_snapshot_sha256"])
+            else:
+                with self.assertRaises((ValueError, OSError)):
+                    orbit_project_audit.scan_project(link)
 
 
     @unittest.skipUnless(orbit_posix_fs.SAFE, "POSIX dir_fd/O_NOFOLLOW support required")
