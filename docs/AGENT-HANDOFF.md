@@ -1,5 +1,11 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-11-30 - #189 Windows supervisor upgrade exclusion (draft review)
+
+- `fix/v034-189-windows-mission-interop`, stacked on #202 `930bccf7e86a40261500cb40a3d8fa3f8abc3190`. Windows now explicitly preserves the original Global mutex name and handle-existence protocol across upgrades; unknown Win32 results are unsafe, not acquired. Do not switch to waiting for ownership: older versions create the mutex unowned. The default DACL is unchanged.
+- Native Windows 3.12.10: `py -3.12 -m unittest discover -s tests -p test_windows_mission_interop.py -v` PASS (2/2). With a disposable mission identity, separate legacy and updated processes excluded each other in both directions and acquired after release. This is same-account/same-session evidence only; cross-session, other-user DACL and independent review remain open under #189.
+- Codex's already connected Orbit MCP answered a read-only resume for the #200 worktree (`MISSING`, `NO_BUILD`, no writes). No candidate was installed. Claude Code/Antigravity v0.34 workflow, Windows fresh-profile install, and Notion refresh not verified. v0.34.0 HOLD; next implementation is Windows source-key storage and legacy recovery (#184).
+
 ## 2026-11-30 - #184 POSIX key admission and publication (draft review)
 
 - Branch `fix/v034-184-posix-key-publication`, stacked on #201 `de98599e61e43af41005063940fdbb1695e8a77e`. The former key path used resolved database spelling and exposed the final key name during the write. POSIX key lookup checks original spelling and pins trusted ancestors. It preserves safe existing 32-byte keys, fsyncs an exclusive temporary file, publishes by no-replace rename (no hard-link window), and validates the winning file. Unsupported publication returns no installation key. No change to the SQLite opening path or Windows key handling.

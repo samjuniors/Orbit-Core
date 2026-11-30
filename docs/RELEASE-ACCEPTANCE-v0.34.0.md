@@ -1,5 +1,12 @@
 # v0.34.0 — Release candidate acceptance record
 
+## 2026-11-30 - Later draft stack evidence (release HOLD)
+
+- #200 POSIX lock-parent exact-head CI: [46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397), 7/7 PASS at `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`.
+- Later drafts: #201 (`de98599e61e43af41005063940fdbb1695e8a77e`) narrows Windows one-click Setup interpreter discovery. #202 (`930bccf7e86a40261500cb40a3d8fa3f8abc3190`) atomically publishes the POSIX source-audit key. The Windows interop follow-up keeps old and new supervisors on the same Global lock protocol. Do not substitute any older package or CI result for the exact final head.
+- Native Windows CPython 3.12.10: Setup discovery 5/5; same-account Windows upgrade exclusion 2/2; source audit 12 passed/8 skipped (including Linux-only source key tests); MCP protocol 10/10. Local full suite on #201: FAIL (968 collected, 57 failures, 68 skips; Git fixture setup reported missing `GIT_CONFIG_VALUE_0`). Disposable ZIP/MCP stdio smoke exposed 59 tools; does not certify IDE behavior.
+- Open: Windows audit-key migration, staging and original-path admission, Windows lock DACL and other-account/session verification, independent #183 review, #188 original crash root cause, fresh Windows profile and all candidate native-host acceptance. Notion was not reverified. Release remains HOLD.
+
 **Status:** REVIEW HOLD — draft PR #191; not merged or published
 **Repository:** samjuniors/Orbit-Core
 **Branch:** claude/funny-bell-sxccz9
