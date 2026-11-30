@@ -152,8 +152,27 @@ def _python_signals(text, rel):
 _PROCESS_SNAPSHOT_KEY = secrets.token_bytes(32)
 
 
-def _snapshot_digest(key):
-    return hmac.new(key or _PROCESS_SNAPSHOT_KEY, digestmod=hashlib.sha256)
+_SNAPSHOT_FORMAT = "orbit-source-snapshot/v2"
+_SNAPSHOT_SEMANTICS = (
+    "Keyed HMAC-SHA256 over sorted repository-relative paths, byte lengths and "
+    "per-file SHA256 of stable bounded reads, including files that cannot be decoded. "
+    "Coverage may be incomplete; this is not a Git revision."
+)
+
+
+def _snapshot_digest(key, records):
+    digest = hmac.new(key if key is not None else _PROCESS_SNAPSHOT_KEY,
+                      _SNAPSHOT_FORMAT.encode("ascii") + b"\0", hashlib.sha256)
+    for encoded_path, byte_count, content_hash in sorted(records):
+        digest.update(len(encoded_path).to_bytes(4, "big"))
+        digest.update(encoded_path)
+        digest.update(byte_count.to_bytes(8, "big"))
+        digest.update(content_hash)
+    return digest.hexdigest()
+
+
+def _snapshot_record(relative, raw):
+    return (relative.encode("utf-8", "surrogatepass"), len(raw), hashlib.sha256(raw).digest())
 
 
 def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
@@ -171,7 +190,7 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
         os.close(root_fd)
         raise ValueError("Select a specific project directory")
 
-    digest = _snapshot_digest(snapshot_key)
+    snapshot_records = []
     languages = Counter()
     unreadable = []
     findings = []
@@ -203,7 +222,7 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     if entries_seen > MAX_TOTAL_ENTRIES:
                         truncated = True
                         entries = entries[:remaining_entries]
-                    names = sorted((entry.name for entry in entries), key=str.casefold)
+                    names = sorted((entry.name for entry in entries), key=lambda name: (name.casefold(), name))
                 except OSError:
                     unreadable.append("/".join(parts) or ".")
                     continue
@@ -282,17 +301,16 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     except OSError:
                         unreadable.append(relative)
                         continue
+                    snapshot_records.append(_snapshot_record(relative, raw))
                     try:
                         text = raw.decode("utf-8")
                     except UnicodeDecodeError:
                         unreadable.append(relative)
+                        if len(snapshot_records) >= MAX_FILES:
+                            truncated = True
+                            break
                         continue
 
-                    encoded_path = relative.encode("utf-8", "surrogatepass")
-                    digest.update(len(encoded_path).to_bytes(4, "big"))
-                    digest.update(encoded_path)
-                    digest.update(len(raw).to_bytes(8, "big"))
-                    digest.update(hashlib.sha256(raw).digest())
                     files_read += 1
                     languages[suffix] += 1
                     name_low = name.casefold()
@@ -311,17 +329,17 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                                 findings.append(item)
                             else:
                                 truncated = True
-                    if files_read >= MAX_FILES:
+                    if len(snapshot_records) >= MAX_FILES:
                         truncated = True
                         break
-                if files_read >= MAX_FILES:
+                if len(snapshot_records) >= MAX_FILES:
                     break
                 stack.extend(reversed(child_dirs))
             except OSError:
                 unreadable.append("/".join(parts) or ".")
             finally:
                 os.close(directory_fd)
-            if files_read >= MAX_FILES:
+            if len(snapshot_records) >= MAX_FILES:
                 stack.clear()
                 break
     finally:
@@ -332,8 +350,10 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
         "audit_scope": "SOURCE",
         "scan_mode": "BOUNDED_DESCRIPTOR_RELATIVE_POSIX_SOURCE_CONTENT_ANALYSIS",
         "root_identity": root_identity,
-        "inventory_snapshot_sha256": digest.hexdigest(),
-        "snapshot_semantics": "Keyed HMAC-SHA256 over repository-relative source paths, byte lengths and per-file content SHA256; local to this installation, not a Git revision.",
+        "inventory_snapshot_sha256": _snapshot_digest(snapshot_key, snapshot_records),
+        "snapshot_format": _SNAPSHOT_FORMAT,
+        "snapshot_key_scope": "INSTALLATION" if snapshot_key is not None else "PROCESS",
+        "snapshot_semantics": _SNAPSHOT_SEMANTICS,
         "limits": {"max_files": MAX_FILES, "max_depth": MAX_DEPTH,
                    "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
                    "max_total_entries": MAX_TOTAL_ENTRIES,
@@ -394,6 +414,8 @@ def scan_source(root: Path, snapshot_key=None, *, windows_requested_root=None) -
     snapshot_key keys the inventory snapshot so it can be compared across runs on
     this installation but not reproduced elsewhere from guessed file contents.
     """
+    if snapshot_key is not None and (not isinstance(snapshot_key, bytes) or len(snapshot_key) != 32):
+        raise ValueError("Source audit snapshot key must be 32 bytes")
     root = Path(root)
     if os.name != "nt":
         return _scan_source_posix(root, snapshot_key)
@@ -435,7 +457,7 @@ def _scan_source_windows(root, pins, root_directory, snapshot_key):
                 truncated = True
                 entries = entries[:limit]
             entries_seen += len(entries)
-            entries.sort(key=lambda entry: entry[0].casefold())
+            entries.sort(key=lambda entry: (entry[0].casefold(), entry[0]))
         except OSError:
             unreadable.append(folder.as_posix())
             continue
@@ -484,7 +506,7 @@ def _scan_source_windows(root, pins, root_directory, snapshot_key):
             candidates.append((rel, path, directory, name, info, identity))
 
     candidates.sort(key=lambda item: (item[0].casefold(), item[0]))
-    digest = _snapshot_digest(snapshot_key)
+    snapshot_records = []
     languages = Counter()
     test_files = 0
     python_files = 0
@@ -525,18 +547,13 @@ def _scan_source_windows(root, pins, root_directory, snapshot_key):
             unreadable.append(rel)
             continue
 
+        snapshot_records.append(_snapshot_record(rel, raw))
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             unreadable.append(rel)
             continue
 
-        content_hash = hashlib.sha256(raw).digest()
-        encoded_path = rel.encode("utf-8", "surrogatepass")
-        digest.update(len(encoded_path).to_bytes(4, "big"))
-        digest.update(encoded_path)
-        digest.update(len(raw).to_bytes(8, "big"))
-        digest.update(content_hash)
         files_read += 1
         suffix = path.suffix.casefold()
         languages[suffix] += 1
@@ -563,8 +580,10 @@ def _scan_source_windows(root, pins, root_directory, snapshot_key):
         "audit_scope": "SOURCE",
         "scan_mode": "BOUNDED_READ_ONLY_SOURCE_CONTENT_ANALYSIS",
         "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
-        "inventory_snapshot_sha256": digest.hexdigest(),
-        "snapshot_semantics": "Keyed HMAC-SHA256 over repository-relative source paths, byte lengths and per-file content SHA256; local to this installation, not a Git revision.",
+        "inventory_snapshot_sha256": _snapshot_digest(snapshot_key, snapshot_records),
+        "snapshot_format": _SNAPSHOT_FORMAT,
+        "snapshot_key_scope": "INSTALLATION" if snapshot_key is not None else "PROCESS",
+        "snapshot_semantics": _SNAPSHOT_SEMANTICS,
         "limits": {
             "max_files": MAX_FILES,
             "max_depth": MAX_DEPTH,

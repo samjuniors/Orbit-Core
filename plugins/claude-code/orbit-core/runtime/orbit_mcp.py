@@ -1256,17 +1256,22 @@ def execute(conn, name, a):
             # selection so the audit pins every component rather than trusting that resolution.
             requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
                               if os.name == 'nt' else None)
+            key = source_snapshot_key()
             if a.get('confirm_write') is not True:
                 audit = orbit_source_audit.scan_source(
-                    root, source_snapshot_key(), windows_requested_root=requested_root)
+                    root, key, windows_requested_root=requested_root)
                 return {'status': 'PREVIEW_ONLY', 'audit_scope': 'SOURCE',
                         'source_audit': audit, 'data_written': False,
                         'note': 'No source contents or findings were persisted. Set confirm_write=true to save readiness metadata and SOURCE-scope findings.'}
+            if key is None:
+                return {'status': 'HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE',
+                        'message': 'A process-only snapshot cannot be stored as durable audit evidence.',
+                        'source_contents_read': False, 'data_written': False}
             orbit_readiness.setup(conn)
             token = orbit_readiness.begin_source_scan(conn, project, root)
             try:
                 audit = orbit_source_audit.scan_source(
-                    root, source_snapshot_key(), windows_requested_root=requested_root)
+                    root, key, windows_requested_root=requested_root)
                 readiness = orbit_readiness.complete_source_scan(conn, project, root, token, audit)
             except Exception as exc:
                 orbit_readiness.fail_source_scan(conn, project, root, token, type(exc).__name__)

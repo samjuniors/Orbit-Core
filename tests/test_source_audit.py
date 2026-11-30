@@ -88,6 +88,48 @@ class SourceAuditTests(unittest.TestCase):
         plain.update(len(raw).to_bytes(8, "big")); plain.update(hashlib.sha256(raw).digest())
         self.assertNotEqual(first["inventory_snapshot_sha256"], plain.hexdigest())
 
+    @unittest.skipUnless(orbit_source_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
+    def test_snapshot_matches_canonical_hmac_and_commits_invalid_utf8(self):
+        import hashlib
+        import hmac
+
+        (self.root / "a").mkdir()
+        files = {"z.py": b"value = 1", "a/inside.py": b"value = 2", "bad.py": b"\xff"}
+        for relative, raw in files.items():
+            (self.root / relative).write_bytes(raw)
+        key = b"k" * 32
+        result = orbit_source_audit.scan_source(self.root, key)
+        expected = hmac.new(key, b"orbit-source-snapshot/v2\0", hashlib.sha256)
+        for relative, raw in sorted(files.items()):
+            encoded = relative.encode("utf-8")
+            expected.update(len(encoded).to_bytes(4, "big") + encoded)
+            expected.update(len(raw).to_bytes(8, "big") + hashlib.sha256(raw).digest())
+        self.assertEqual(result["inventory_snapshot_sha256"], expected.hexdigest())
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["snapshot_key_scope"], "INSTALLATION")
+        self.assertEqual(result["summary"]["source_files"], 2)
+        (self.root / "bad.py").write_bytes(b"\xfe")
+        updated = orbit_source_audit.scan_source(self.root, key)
+        self.assertNotEqual(updated["inventory_snapshot_sha256"], result["inventory_snapshot_sha256"])
+        self.assertEqual(updated["summary"], result["summary"])
+        self.assertEqual(orbit_source_audit.scan_source(self.root)["snapshot_key_scope"], "PROCESS")
+        with self.assertRaises(ValueError):
+            orbit_source_audit.scan_source(self.root, b"")
+
+    def test_confirmed_reconcile_does_not_persist_process_snapshot(self):
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {"project_root": str(self.root), "project": "sample",
+                "action": "source_reconcile", "confirm_read": True, "confirm_write": True}
+        with mock.patch.object(orbit_mcp, "source_snapshot_key", return_value=None), \
+                mock.patch.object(orbit_source_audit, "scan_source") as scan, \
+                mock.patch.object(orbit_mcp.orbit_readiness, "begin_source_scan") as begin:
+            result = orbit_mcp.execute(conn, "orbit_project_findings", args)
+        self.assertEqual(result["status"], "HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE")
+        self.assertFalse(result["data_written"])
+        scan.assert_not_called()
+        begin.assert_not_called()
+
     def test_source_snapshot_key_persists_privately(self):
         import os
         with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(Path(self.temp.name) / "db" / "m.sqlite3")}):
