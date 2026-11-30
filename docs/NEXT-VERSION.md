@@ -377,3 +377,28 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 - Exact-head CI [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) queued. Previous head #0888 run #46289548717 had four Ubuntu matrix jobs and both stress jobs passed; Windows was still running. Stress artifacts prove 400 iterations / 1,600 child processes across Python 3.10/3.13 returned 0, but do not prove original native crash root cause (issue #188).
 - PR #193 current docs head `bc10b4d8d0c82fdc6f64c39601af35449a663e8b`; run #46289748202 in progress. Prior docs head `7a5bb06` passed 5/5.
 - Keep all draft PRs pending exact-head CI and human review. v0.34.0 remains HOLD.
+
+
+## 2026-11-30 06:57 IST — v0.34 acceptance checkpoint
+
+**Release decision: v0.34.0 remains HOLD.**
+
+### P0 — integrated candidate security review
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, but all 19 review threads remain unresolved.
+- Review the POSIX `openat2` post-open rename/write window: lookup confinement and post-write revalidation do not prevent a same-user move between open and write. Decide whether best-effort detection meets the accepted threat model or stronger write semantics are required.
+- Review Windows descendant pathname opens/final-path verification; do not call this fully handle-relative. Validate NTFS/ReFS/SMB behavior and fail closed where guarantees are unavailable.
+- Independently accept #183 filesystem identity/reparse behavior, #184 digest/key storage and #189 mutex namespace/DACL plus POSIX parent trust. Automated review comments are leads, not human security approval.
+
+### P0 — source-audit budget and package parity
+- [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`, based on #191. Exact-head [CI #46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed **7/7**, including Windows and both MCP stress jobs.
+- Cross-platform aggregate byte accounting, invalid-UTF-8 regression, Claude Code runtime snapshot sync and explicit candidate rebuild workflow are green. Keep strict package parity enabled. PR remains draft; review and stack integration still required.
+- [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is superseded but still open; close with a cross-reference only after #194 review.
+
+### P1 — reliability, host acceptance and governance
+- [Issue #188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open. #194 stress jobs each passed 200/200 iterations on Python 3.10 and 3.13 (400 iterations / 1,600 child processes total); this sample does not establish the original native crash root cause.
+- [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193) docs head `47961697bb19e8eb80105b9f86f3717677c20194`; exact-head push/PR CI #46290013518 and #46290018744 passed 5/5. This checkpoint adds documentation commits; wait for their new exact-head CI.
+- Complete signed-in Claude Code, Codex and Antigravity owner-profile acceptance. Disposable upgrade rehearsals are not native host acceptance.
+- Main is `fae73b3027c7ac88d1386754093014c960e1b321`; v0.33.1 prerelease is published, v0.30.0 latest stable. Main reports protection disabled; configure required CI and human-review enforcement.
+- Remote Arc is offline; no local Windows tests or `.orbit`/SQLite inspection occurred.
+
+No v0.34 merge, publication, installation, deployment, paid spend or host permission change.
