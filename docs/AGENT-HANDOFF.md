@@ -294,3 +294,8 @@ At the end of each meaningful task, update **this single handoff record** only f
 3. Review #194's green exact-head CI and integrate only through the approved #191 stack; close stale #192 with a cross-reference after review.
 4. Keep #188 open for root-cause/recurrence monitoring despite clean stress samples.
 5. Enable main branch protection and required CI/human review.
+
+
+### 2026-11-30 07:06 IST — release tag verification
+- [v0.33.1 release](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is still a prerelease with eight package/checksum assets. Its annotated tag object is `6c2af9f0659c577850381e78bcbbc22c2a229c66`, targeting main commit `fae73b3027c7ac88d1386754093014c960e1b321`.
+- GitHub's tag verification result is `verified=false`, reason `unsigned`. The target main commit itself is signed/verified. Record the unsigned tag as a supply-chain/release-process risk; do not confuse a verified commit signature with a signed tag.
