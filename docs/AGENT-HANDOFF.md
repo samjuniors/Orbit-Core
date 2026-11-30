@@ -1,5 +1,10 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-11-30 - #184 POSIX key admission and publication (draft review)
+
+- Branch `fix/v034-184-posix-key-publication`, stacked on #201 `de98599e61e43af41005063940fdbb1695e8a77e`. The former key path used resolved database spelling and exposed the final key name during the write. POSIX key lookup checks original spelling and pins trusted ancestors. It preserves safe existing 32-byte keys, fsyncs an exclusive temporary file, publishes by no-replace rename (no hard-link window), and validates the winning file. Unsupported publication returns no installation key. No change to the SQLite opening path or Windows key handling.
+- Native Windows 3.12: Linux-specific tests skip; source-audit, package and protocol checks exercise unchanged Windows key behavior. Source-audit fixtures now always use a disposable DB/key directory. Hosted Linux CI is required for the synchronized publication test. Darwin native runtime behavior is not verified. Keep #184 open for Windows DPAPI, legacy migration and independent review; release remains HOLD.
+
 ## 2026-11-30 - Windows Setup interpreter discovery (draft review)
 
 - `fix/v034-windows-setup-python-discovery`, based on #200 `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`. The old one-click setup used bare `py` while in the package directory. The new Windows Setup entry point calls system PowerShell by absolute path, avoids helper command discovery, rejects workspace/reparse/Store alias paths, prefers a supported PATH interpreter with Tk, and falls back to PEP 514 registrations. An explicit invalid `ORBIT_PYTHON` fails without fallback.
