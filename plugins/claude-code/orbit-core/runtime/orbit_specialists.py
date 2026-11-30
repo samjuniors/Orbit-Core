@@ -273,7 +273,7 @@ def _visual_win_check_handle(handle, *, directory):
         raise UnsafeVisualSourceError("Opened handle is a reparse point or wrong kind")
 
 
-def _visual_win_open_relative(parent, name, *, directory):
+def _visual_win_open_relative(parent, name, *, directory, strict=False):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
             or any(c in name for c in "\\/:\0")):
@@ -284,20 +284,24 @@ def _visual_win_open_relative(parent, name, *, directory):
     # unpaired surrogates that _visual_win_list decoded the same way.
     encoded = name.encode("utf-16-le", "surrogatepass")
     size = len(encoded)
+    if size > 65532:
+        raise UnsafeVisualSourceError("Source path component is too long")
     buffer = ctypes.create_string_buffer(encoded + b"\0\0")
     object_name = UnicodeString(size, size, ctypes.cast(buffer, wintypes.LPWSTR))
+    # OBJ_DONT_REPARSE and exact spelling for audited children on NTFS.
+    object_flags = 0x1000 if strict else 0x40  # otherwise OBJ_CASE_INSENSITIVE
     attributes = ObjectAttributes(ctypes.sizeof(ObjectAttributes), parent,
-                                  ctypes.pointer(object_name), 0x40, None, None)
+                                  ctypes.pointer(object_name), object_flags, None, None)
     status_block = IoStatusBlock()
     handle = wintypes.HANDLE()
     access = (_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE if directory else _WIN_FILE_READ_DATA)
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
-    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition; share read/write/delete.
+    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Audits deny delete sharing.
     options = (0x1 if directory else 0x40) | 0x20 | 0x200000
     status = ntdll.NtCreateFile(ctypes.byref(handle),
                                 access | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE,
                                 ctypes.byref(attributes), ctypes.byref(status_block),
-                                None, 0, 7, 1, options, None, 0)
+                                None, 0, 3 if strict else 7, 1, options, None, 0)
     if status < 0 or not handle.value:
         raise UnsafeVisualSourceError(f"Relative open failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})")
     try:
@@ -378,10 +382,17 @@ def _visual_win_list(handle):
         info_class = 14
         offset = 0
         while True:
+            header_size = 68  # FIELD_OFFSET(FILE_FULL_DIR_INFO, FileName)
+            if offset + header_size > len(buffer):
+                raise UnsafeVisualSourceError("Invalid directory record header")
             next_offset, = struct.unpack_from("<L", buffer, offset)
             attributes, name_length = struct.unpack_from("<LL", buffer, offset + 56)
-            name = ctypes.string_at(ctypes.addressof(buffer) + offset + 68,
-                                    name_length).decode("utf-16-le", "surrogatepass")
+            record_end = offset + next_offset if next_offset else len(buffer)
+            start = offset + header_size
+            if (record_end > len(buffer) or (next_offset and next_offset % 8)
+                    or not name_length or name_length % 2 or start + name_length > record_end):
+                raise UnsafeVisualSourceError("Invalid directory record extent")
+            name = buffer[start:start + name_length].decode("utf-16-le", "surrogatepass")
             yield name, attributes
             if not next_offset:
                 break

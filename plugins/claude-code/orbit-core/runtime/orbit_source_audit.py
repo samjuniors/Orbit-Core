@@ -48,7 +48,7 @@ MAX_FILE_BYTES = 512 * 1024
 MAX_TOTAL_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 100
 MAX_LINES_PER_SIGNAL = 20
-# Windows scans require the packaged Win32 handle-pinning adapter.
+# Windows scans require the packaged handle-relative adapter.
 _WINDOWS_SAFE_RELATIVE_SCAN = (
     os.name != "nt" or (orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE)
 )
@@ -355,7 +355,40 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
     }
 
 
-def scan_source(root: Path, snapshot_key=None) -> dict:
+def _blocked_windows_scan(root):
+    return {
+        "status": "INCOMPLETE",
+        "audit_scope": "SOURCE",
+        "scan_mode": "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL",
+        "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
+        "inventory_snapshot_sha256": None,
+        "snapshot_semantics": "No source files were opened; no snapshot was produced.",
+        "limits": {
+            "max_files": MAX_FILES, "max_depth": MAX_DEPTH,
+            "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
+            "max_file_bytes": MAX_FILE_BYTES, "max_total_bytes": MAX_TOTAL_BYTES,
+            "max_findings": MAX_FINDINGS,
+        },
+        "truncated": True,
+        "unreadable_paths": [],
+        "symlinks_skipped": 0,
+        "summary": {
+            "source_files": 0, "source_bytes_read": 0,
+            "python_files": 0, "python_files_parsed": 0,
+            "test_files": 0, "todo_markers": 0,
+            "languages_by_extension": {},
+        },
+        "findings": [], "findings_count": 0,
+        "audit_scope_description": "Source audit requires a verified local NTFS project root and handle-relative traversal. No source content was read.",
+        "scan_block_reason": "WINDOWS_REPARSE_POINT_SAFE_RELATIVE_OPEN_UNAVAILABLE",
+        "data_written": False, "source_contents_read": False,
+        "source_contents_returned": False, "source_contents_persisted": False,
+        "project_scripts_executed": False, "project_files_written": False,
+        "external_network_access": False,
+    }
+
+
+def scan_source(root: Path, snapshot_key=None, *, windows_requested_root=None) -> dict:
     """Read bounded source files and emit content-hash-backed static review leads.
 
     snapshot_key keys the inventory snapshot so it can be compared across runs on
@@ -366,131 +399,91 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
         return _scan_source_posix(root, snapshot_key)
     if not root.is_absolute():
         raise ValueError("Project root must be an absolute directory")
-    if not _WINDOWS_SAFE_RELATIVE_SCAN:
-        # Fail closed on Windows until traversal and file opens are relative to
-        # verified directory handles. O_NOFOLLOW on the leaf does not protect
-        # intermediate junction/reparse-point components from replacement.
-        return {
-            "status": "INCOMPLETE",
-            "audit_scope": "SOURCE",
-            "scan_mode": "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL",
-            "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
-            "inventory_snapshot_sha256": None,
-            "snapshot_semantics": "No source files were opened; no snapshot was produced.",
-            "limits": {
-                "max_files": MAX_FILES, "max_depth": MAX_DEPTH,
-                "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
-                "max_file_bytes": MAX_FILE_BYTES, "max_total_bytes": MAX_TOTAL_BYTES,
-                "max_findings": MAX_FINDINGS,
-            },
-            "truncated": True,
-            "unreadable_paths": [],
-            "symlinks_skipped": 0,
-            "summary": {
-                "source_files": 0, "source_bytes_read": 0,
-                "python_files": 0, "python_files_parsed": 0,
-                "test_files": 0, "todo_markers": 0,
-                "languages_by_extension": {},
-            },
-            "findings": [], "findings_count": 0,
-            "audit_scope_description": "Source audit is blocked on Windows until handle-relative reparse-safe traversal is implemented. No source content was read.",
-            "scan_block_reason": "WINDOWS_REPARSE_POINT_SAFE_RELATIVE_OPEN_UNAVAILABLE",
-            "data_written": False, "source_contents_read": False,
-            "source_contents_returned": False, "source_contents_persisted": False,
-            "project_scripts_executed": False, "project_files_written": False,
-            "external_network_access": False,
-        }
-    pins = None
-    if os.name == "nt" and _WINDOWS_SAFE_RELATIVE_SCAN:
-        pins = orbit_windows_fs.pin_directory_chain(root)
-        root = pins.root_path
-    else:
-        if root.is_symlink() or not root.is_dir():
-            raise ValueError("Project root must be an absolute, existing non-symlink directory")
-        root = root.resolve(strict=True)
-    if root == Path(root.anchor) or root == Path.home().resolve():
-        if pins is not None:
-            pins.close()
+    if root == Path(root.anchor) or root == Path.home():
         raise ValueError("Select a specific project directory")
+    if not _WINDOWS_SAFE_RELATIVE_SCAN:
+        return _blocked_windows_scan(root)
+    requested = root if windows_requested_root is None else Path(windows_requested_root)
+    try:
+        pins, directory = orbit_windows_fs.pin_source_root(requested, expected_path=root)
+    except OSError:
+        return _blocked_windows_scan(root)
+    with pins:
+        return _scan_source_windows(root, pins, directory, snapshot_key)
 
+
+def _scan_source_windows(root, pins, root_directory, snapshot_key):
     candidates = []
     unreadable = []
     skipped_symlinks = 0
     truncated = False
     entries_seen = 0
-    stack = [(root, 0)]
+    stack = [(root_directory, 0)]
     while stack:
-        folder, depth = stack.pop()
-        # Aggregate budget: a tree of empty directories must not pin handles and
-        # grow the stack without bound before any file limit is reached.
+        directory, depth = stack.pop()
+        # Result labels only. Neither pathname is used for filesystem I/O.
+        folder = directory.path.relative_to(root_directory.path)
         remaining = MAX_TOTAL_ENTRIES - entries_seen
         if remaining <= 0:
             truncated = True
             break
         try:
-            with os.scandir(folder) as iterator:
-                limit = min(MAX_ENTRIES_PER_DIR, remaining)
-                entries = list(islice(iterator, limit + 1))
-                if len(entries) > limit:
-                    truncated = True
-                    entries = entries[:limit]
-                entries_seen += len(entries)
-                entries.sort(key=lambda entry: entry.name.casefold())
+            limit = min(MAX_ENTRIES_PER_DIR, remaining)
+            iterator = orbit_windows_fs.source_directory_entries(directory)
+            entries = list(islice((row for row in iterator if row[0] not in {".", ".."}), limit + 1))
+            if len(entries) > limit:
+                truncated = True
+                entries = entries[:limit]
+            entries_seen += len(entries)
+            entries.sort(key=lambda entry: entry[0].casefold())
         except OSError:
-            unreadable.append(folder.relative_to(root).as_posix() or ".")
+            unreadable.append(folder.as_posix())
             continue
-        for entry in entries:
-            if entry.is_symlink():
+        for name, attrs in entries:
+            if not name or any(character in name for character in "\\/:\0"):
+                unreadable.append(folder.as_posix())
+                continue
+            path = folder / name
+            rel = path.as_posix()
+            if attrs & orbit_windows_fs._FILE_ATTRIBUTE_REPARSE_POINT:
                 skipped_symlinks += 1
+                unreadable.append(rel)
+                continue
+            if attrs & orbit_windows_fs._FILE_ATTRIBUTE_DIRECTORY:
+                low_name = name.casefold()
+                if low_name in SKIP_DIRS or low_name in SENSITIVE_DIRS or name.startswith("."):
+                    continue
+                if depth >= MAX_DEPTH:
+                    truncated = True
+                    continue
+                try:
+                    child = orbit_windows_fs.pin_source_child(pins, directory, name)
+                    stack.append((child, depth + 1))
+                except OSError:
+                    unreadable.append(rel)
+                continue
+            if path.suffix.casefold() not in SOURCE_SUFFIXES or not _safe_name(name):
                 continue
             try:
-                if entry.is_dir(follow_symlinks=False):
-                    low_name = entry.name.casefold()
-                    if low_name in SKIP_DIRS or low_name in SENSITIVE_DIRS:
-                        continue
-                    if entry.name.startswith("."):
-                        continue
-                    if depth >= MAX_DEPTH:
-                        truncated = True
-                    else:
-                        child = Path(entry.path)
-                        try:
-                            if pins is not None:
-                                pins.pin(child)
-                            stack.append((child, depth + 1))
-                        except OSError:
-                            unreadable.append(child.relative_to(root).as_posix())
-                elif entry.is_file(follow_symlinks=False):
-                    suffix = Path(entry.name).suffix.casefold()
-                    if suffix not in SOURCE_SUFFIXES or not _safe_name(entry.name):
-                        continue
-                    if any(part.casefold() in SENSITIVE_DIRS for part in Path(entry.path).relative_to(root).parts[:-1]):
-                        continue
-                    try:
-                        if pins is not None:
-                            fd = orbit_windows_fs.open_regular_file_fd(entry.path)
-                            try:
-                                info = os.fstat(fd)
-                            finally:
-                                os.close(fd)
-                        else:
-                            info = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        unreadable.append(Path(entry.path).relative_to(root).as_posix())
-                        continue
-                    if info.st_size > MAX_FILE_BYTES:
-                        unreadable.append(Path(entry.path).relative_to(root).as_posix())
-                        truncated = True
-                        continue
-                    if len(candidates) >= MAX_FILES:
-                        truncated = True
-                        stack.clear()
-                        break
-                    candidates.append((Path(entry.path), info))
+                fd, identity = orbit_windows_fs.open_source_file_fd(directory, name)
+                try:
+                    info = os.fstat(fd)
+                finally:
+                    os.close(fd)
             except OSError:
-                unreadable.append(Path(entry.path).relative_to(root).as_posix())
+                unreadable.append(rel)
+                continue
+            if info.st_size > MAX_FILE_BYTES:
+                unreadable.append(rel)
+                truncated = True
+                continue
+            if len(candidates) >= MAX_FILES:
+                truncated = True
+                stack.clear()
+                break
+            candidates.append((rel, path, directory, name, info, identity))
 
-    candidates.sort(key=lambda pair: pair[0].relative_to(root).as_posix().casefold())
+    candidates.sort(key=lambda item: (item[0].casefold(), item[0]))
     digest = _snapshot_digest(snapshot_key)
     languages = Counter()
     test_files = 0
@@ -502,27 +495,16 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
     findings = []
     findings_truncated = False
 
-    for path, observed in candidates:
+    for rel, path, directory, name, observed, observed_identity in candidates:
         if total_bytes >= MAX_TOTAL_BYTES:
             truncated = True
             break
-        rel = path.relative_to(root).as_posix()
         try:
-            if pins is not None:
-                fd = orbit_windows_fs.open_regular_file_fd(path)
-            else:
-                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-                fd = os.open(str(path), flags)
+            fd, identity = orbit_windows_fs.open_source_file_fd(directory, name)
             with os.fdopen(fd, "rb") as handle:
                 actual = os.fstat(handle.fileno())
-                if not stat.S_ISREG(actual.st_mode):
-                    unreadable.append(rel)
-                    continue
-                # Windows file identity fields (st_dev/st_ino) are not
-                # consistently comparable between DirEntry.stat() and fstat().
-                # Size is checked against discovery metadata; mtime is checked
-                # on the same open handle before/after the bounded read.
-                if actual.st_size != observed.st_size:
+                if (not stat.S_ISREG(actual.st_mode) or identity != observed_identity
+                        or (actual.st_size, actual.st_mtime_ns) != (observed.st_size, observed.st_mtime_ns)):
                     unreadable.append(rel)
                     continue
                 if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
