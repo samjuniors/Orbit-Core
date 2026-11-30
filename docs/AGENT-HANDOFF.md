@@ -5,6 +5,12 @@
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 
+## 2026-11-30 — #189 POSIX mission-lock parent slice (draft review)
+
+- Branch `fix/v034-189-mission-lock-parent`, isolated and stacked on #199 at `1901ae5d768a3fac1f92569daa5c9ad9dcc7ff87`. Previously the per-user lock directory was created from an absolute temporary path before its immediate directory handle was verified; ancestors were not checked. The new code opens the full temporary-parent chain without following symlinks, checks ownership and write modes, then creates/opens the lock directory and lock file relative to validated descriptors. Root-owned sticky `/tmp` is allowed; untrusted ancestors and unexpected flock errors are refusals, not contention. Root/same-UID namespace mutation, remote-filesystem semantics and symlinked temp-path aliases are outside the supported claim.
+- Native Windows 3.12.10 compile and strict bundle/ZIP verification PASS; the focused `py -3.12 -m unittest discover -s tests -p test_autopilot_mission.py -k MissionLockDirectoryTests` collected nine POSIX tests, all SKIPPED on Windows. The two new Linux cases cover symlinked and broadly writable temporary ancestors and no lock-directory creation. Exact-head Linux CI is the runtime evidence. Windows Global mutex namespace/DACL and cross-session/cross-user acceptance are unchanged and still need independent review.
+- Keep #189 open and v0.34.0 HOLD. Next: collect CI, then verify Windows mutex security and complete the #184 persistent key boundary. No native IDE acceptance or release action.
+
 ## 2026-11-30 — #184 source snapshot digest slice (draft review)
 
 - Branch `fix/v034-184-source-digest`, stacked on #198 at `d69d1457c12da8d6b6a12295fb011ec9fa3694ee`. The former digest depended on traversal order and omitted stable bounded bytes rejected as non-UTF-8. Both adapters now use the same versioned, domain-separated HMAC transcript over sorted path, length and content digest records. Stable non-UTF-8 data contributes without returning source contents or changing its incomplete audit status. Process-only preview fingerprints are labeled and cannot be persisted when key loading fails. First v2 snapshot need not match the old format even for unchanged source.

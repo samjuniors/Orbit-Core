@@ -693,7 +693,7 @@ class MissionLockDirectoryTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.base = Path(self.tmp.name)
+        self.base = Path(self.tmp.name).resolve()
         patcher = mock.patch.object(mission.tempfile, "gettempdir",
                                     return_value=str(self.base))
         patcher.start()
@@ -717,6 +717,25 @@ class MissionLockDirectoryTests(unittest.TestCase):
     def test_private_directory_is_created_and_lock_acquired(self):
         self.assertEqual(self.lock_state(), mission.LOCK_ACQUIRED)
         self.assertEqual(self.folder.stat().st_mode & 0o777, 0o700)
+
+    def test_symlinked_temp_ancestor_fails_before_lock_directory_creation(self):
+        real = self.outside / "inner"
+        real.mkdir()
+        alias = self.base / "alias"
+        alias.symlink_to(self.outside, target_is_directory=True)
+        with mock.patch.object(mission.tempfile, "gettempdir", return_value=str(alias / "inner")):
+            self.assertEqual(self.lock_state(), mission.LOCK_UNSAFE)
+        self.assertEqual(list(real.iterdir()), [])
+
+    def test_shared_nonsticky_temp_ancestor_fails_before_mkdir(self):
+        shared = self.base / "shared"
+        shared.mkdir()
+        shared.chmod(0o777)
+        inner = shared / "inner"
+        inner.mkdir()
+        with mock.patch.object(mission.tempfile, "gettempdir", return_value=str(inner)):
+            self.assertEqual(self.lock_state(), mission.LOCK_UNSAFE)
+        self.assertEqual(list(inner.iterdir()), [])
 
     def test_symlinked_lock_directory_fails_closed(self):
         self.folder.symlink_to(self.outside, target_is_directory=True)
