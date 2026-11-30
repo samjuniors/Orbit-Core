@@ -216,6 +216,7 @@ class UnsafeVisualSourceError(OSError):
 
 _WIN_FILE_LIST_DIRECTORY = _WIN_FILE_READ_DATA = 0x1
 _WIN_FILE_TRAVERSE, _WIN_FILE_READ_ATTRIBUTES, _WIN_SYNCHRONIZE = 0x20, 0x80, 0x100000
+_WIN_READ_CONTROL = 0x00020000
 _WIN_ATTR_DIRECTORY, _WIN_ATTR_REPARSE_POINT = 0x10, 0x400
 _win_api = None
 
@@ -297,7 +298,7 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
     handle = wintypes.HANDLE()
     if create and (not strict or directory is None):
         raise ValueError("Relative creation requires a verified explicit object type")
-    access = (_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE if directory
+    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL) if directory
               else (0 if directory is None else _WIN_FILE_READ_DATA))
     if create and directory is False:
         access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
