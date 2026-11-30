@@ -250,3 +250,47 @@ At the end of each meaningful task, update **this single handoff record** only f
 - Stress artifacts for Python 3.10 and 3.13 were downloaded and inspected: 100 updater-enabled + 100 updater-disabled iterations per version, four MCP child processes each; all 1,600 child processes and 400 parent invocations returned 0. Evidence is recorded in [issue #188 comment #7259719587](https://github.com/samjuniors/Orbit-Core/issues/188#issuecomment-7259719587); root cause remains unproven.
 - PR #193 current documentation head is `bc10b4d8d0c82fdc6f64c39601af35449a663e8b`; its exact-head CI [#46289748202](https://github.com/samjuniors/Orbit-Core/actions/runs/46289748202) is still running at this snapshot. Prior docs head `7a5bb06` passed 5/5.
 - Keep #191, #193 and #194 draft. No merge, v0.34.0 publication, installation, deployment or host permission change.
+
+
+## 2026-11-30 06:57 IST — exact-head revalidation
+
+**Evidence snapshot only; not authorization to merge, install or release.**
+
+### Main and release
+- Main: `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`, `NEXT_VERSION=0.34.0`.
+- [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) remains the latest prerelease; v0.30.0 remains latest stable. No v0.34.0 release exists.
+- Main reports `protected=false`, protection disabled and required checks enforcement off. No rulesets were returned in the previous governance read; branch-protection administration read returned 403.
+
+### PR #194 — source-audit byte budget and reproducible packaging
+- [Draft PR #194](https://github.com/samjuniors/Orbit-Core/pull/194), branch `fix/v034-source-audit-budget-20261129`, head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`, 11 commits / 9 files, based on #191 head `cdc764762c06774293dad5e8e341e79b4a632661`.
+- Exact-head [CI #46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) completed **7/7 PASS**: Ubuntu Python 3.10–3.13, Windows Python 3.12, MCP stress Python 3.10 and 3.13.
+- Windows job ran 942 tests / 37 skips. The four Ubuntu jobs ran 942 tests / 23 skips in the recorded nightly output. Both stress jobs report 200/200 iterations passed (100 update-check enabled + 100 disabled per Python version), four child processes per iteration: 400 iterations / 1,600 child processes total, all successful in this sample.
+- POSIX and Windows source-audit reads are capped by remaining aggregate bytes; actual bytes are charged immediately including invalid UTF-8/unstable reads; scan stops before the next file when exhausted. The Claude Code runtime snapshot is synchronized.
+- Candidate/release/recovery workflows explicitly pass `--rebuild-content-drift`; helper default remains fail-closed. Strict source/package parity was not weakened.
+- PR #194 remains draft/unmerged. CI is not security approval or release authorization.
+
+### PR #191 — integrated candidate
+- [Draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, head `cdc764762c06774293dad5e8e341e79b4a632661`, base main, 220 commits / 95 files, 59 MCP tools.
+- Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. All 19 review threads remain unresolved; no independent human security sign-off or signed-in host acceptance.
+- Residual review risks: Windows descendant opens remain pathname-based with final-path checks, not fully handle-relative. POSIX `openat2` confines lookup/create location but cannot prevent a same-user post-open directory rename before writing; post-write revalidation is best-effort detection, not prevention. These need explicit threat-model decision and adversarial acceptance.
+- #183 filesystem, #184 privacy/key-storage, #189 mission-lock issues remain open. #188's original native crash root cause remains unknown.
+
+### PR #192 / #193
+- [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) remains open but is superseded by #194. Close only with a cross-reference after owner review of #194.
+- [Draft PR #193](https://github.com/samjuniors/Orbit-Core/pull/193), branch `docs/live-handoff-20261128`, prior head `47961697bb19e8eb80105b9f86f3717677c20194`, base main. Exact-head push [#46290013518](https://github.com/samjuniors/Orbit-Core/actions/runs/46290013518) and PR [#46290018744](https://github.com/samjuniors/Orbit-Core/actions/runs/46290018744) both passed 5/5. This checkpoint adds a new docs commit and will trigger fresh CI.
+
+### Previous nightly — actual execution
+- Orbit Nightly Build run `35fdf6cd-2d40-8330-b682-3570ee857d64` actually executed: scheduled 2026-11-29 16:30 UTC, started 17:17:25.889 UTC, completed 17:34:16.859 UTC; recorded `completed`, matching result, no failure message, no user action, not truncated; delivery status unknown.
+- Its final report snapshot showed PR #194 at 4/7 with Windows and both stress jobs still running. The GitHub run subsequently completed 7/7. Automation completion did not wait for CI completion.
+
+### Environment and guardrails
+- Remote Arc DESKTOP-AND1FUJ remains offline (last seen 2026-11-27 11:51 UTC); container Git clone failed GitHub DNS. No local Windows tests, signed-in host acceptance, or `.orbit`/SQLite inspection occurred in this report.
+- GitHub and Notion integrations were available; Orbit ChatGPT plugin connector remains unexposed.
+- No merge, v0.34 publication, installation, deployment, paid spend or host permission change. Keep v0.34.0 on HOLD and Orbit Commander paused.
+
+### Next actions
+1. Resolve/review all 19 #191 threads; independently assess POSIX post-open rename/write and Windows descendant pathname-open boundaries.
+2. Complete independent #183/#184/#189 security acceptance and signed-in Claude Code/Codex/Antigravity host acceptance.
+3. Review #194's green exact-head CI and integrate only through the approved #191 stack; close stale #192 with a cross-reference after review.
+4. Keep #188 open for root-cause/recurrence monitoring despite clean stress samples.
+5. Enable main branch protection and required CI/human review.
