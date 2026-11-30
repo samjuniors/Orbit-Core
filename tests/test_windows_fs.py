@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -40,6 +41,45 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertEqual(len(id_a), 16)
         self.assertEqual(vol_a, vol_b)
         self.assertNotEqual(id_a, id_b)
+
+    def test_source_audit_temp_root_can_be_pinned(self):
+        # Check admission directly rather than the generic public scan failure.
+        # Keep diagnostic output independent of the runner's absolute paths.
+        fs = orbit_windows_fs
+        component_opens = 0
+        pin_child = fs.pin_source_child
+
+        def count_open(*args):
+            nonlocal component_opens
+            component_opens += 1
+            return pin_child(*args)
+
+        with mock.patch.object(fs, "pin_source_child", side_effect=count_open):
+            try:
+                pins, _ = fs.pin_source_root(self.root, expected_path=self.root)
+            except OSError as error:
+                ntstatus = re.search(r"\bNTSTATUS 0x[0-9A-F]{8}\b", str(error))
+                drive_type = fs._GetDriveTypeW(self.root.anchor)
+                filesystem = "unavailable"
+                try:
+                    with fs.pin_directory(self.root.anchor) as anchor:
+                        name = fs.ctypes.create_unicode_buffer(32)
+                        if fs._GetVolumeInformationByHandleW(
+                                anchor.handle, None, 0, None, None, None, name, len(name)):
+                            filesystem = name.value if name.value in {"NTFS", "ReFS"} else "other"
+                except OSError:
+                    pass
+                # Do not chain the raw exception: it may carry an absolute path.
+                raise AssertionError(
+                    "Disposable source root refused: "
+                    f"drive_type={drive_type}, filesystem={filesystem}, "
+                    f"component_opens={component_opens}/{len(self.root.parts) - 1}, "
+                    f"error_type={type(error).__name__}, "
+                    f"os_code={getattr(error, 'winerror', None) or error.errno}, "
+                    f"native_status={ntstatus.group() if ntstatus else 'unavailable'}"
+                ) from None
+            else:
+                pins.close()
 
     def test_rooted_relative_path_and_nul_component_are_rejected(self):
         with self.assertRaises(ValueError):
