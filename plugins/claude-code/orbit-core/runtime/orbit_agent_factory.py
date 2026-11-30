@@ -56,21 +56,7 @@ def _location(root, role):
     directory = base / "agent-candidates"
     folder = directory / ("orbit-" + role)
     path = folder / "AGENT.md"
-    if os.name == "nt" and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
-        for relative in (".orbit", ".orbit/agent-candidates"):
-            try:
-                orbit_windows_fs.safe_exists(root, relative, expected="directory")
-            except (OSError, ValueError) as exc:
-                raise ValueError("Agent candidate parent is not a safe project directory") from exc
-        try:
-            orbit_windows_fs.safe_exists(
-                root, ".orbit/agent-candidates/" + folder.name, expected="any"
-            )
-            orbit_windows_fs.safe_exists(
-                root, ".orbit/agent-candidates/" + folder.name + "/AGENT.md", expected="any"
-            )
-        except (OSError, ValueError) as exc:
-            raise ValueError("Agent candidate path contains an unsafe reparse point") from exc
+    if os.name == "nt":
         return base, directory, folder, path
     if os.name != "nt" and orbit_posix_fs is not None and orbit_posix_fs.SAFE:
         for relative in (".orbit", ".orbit/agent-candidates"):
@@ -91,7 +77,7 @@ def _location(root, role):
     return base, directory, folder, path
 
 
-def candidate(root, project, args):
+def candidate(root, project, args, *, windows_requested_root=None):
     role = args["role"]
     if not isinstance(role, str) or not _ROLE.fullmatch(role):
         raise ValueError("Use a simple lowercase specialist role identifier")
@@ -120,6 +106,7 @@ def candidate(root, project, args):
     # Detect custom owner-authored project role profiles and reuse rather
     # than generate a second agent with competing responsibilities.
     source_root = Path(root)
+    requested = source_root if windows_requested_root is None else windows_requested_root
     profile_paths = (
         Path(".agents/agents") / ("orbit-" + role + ".md"),
         Path(".claude/agents") / ("orbit-" + role + ".md"),
@@ -130,7 +117,7 @@ def candidate(root, project, args):
         candidate_path = source_root / relative
         if os.name == "nt" and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
             try:
-                exists = orbit_windows_fs.safe_exists(source_root, relative, expected="any")
+                exists = orbit_windows_fs.source_relative_exists(source_root, requested, relative.parts)
             except (OSError, ValueError):
                 return {"status": "HOLD_OWNER_PROFILE_UNSAFE_PATH", "state_written": False,
                         "agent_spawned": False}
@@ -186,14 +173,8 @@ def candidate(root, project, args):
     }
     if os.name == "nt" and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
         try:
-            already_exists = (
-                orbit_windows_fs.safe_exists(
-                    root, ".orbit/agent-candidates/" + folder.name, expected="any"
-                )
-                or orbit_windows_fs.safe_exists(
-                    root, ".orbit/agent-candidates/" + folder.name + "/AGENT.md", expected="any"
-                )
-            )
+            already_exists = orbit_windows_fs.source_relative_exists(
+                root, requested, (".orbit", "agent-candidates", folder.name))
         except (OSError, ValueError):
             return {"status": "HOLD_UNSAFE_CANDIDATE_PATH", "state_written": False,
                     "agent_spawned": False}
@@ -225,29 +206,30 @@ def candidate(root, project, args):
             "reason": "No safe descriptor-relative filesystem adapter is available; preview remains available and writes fail closed.",
         }
     if os.name == "nt":
-        pins = None
+        fs = orbit_windows_fs
+        created_directories = False
         try:
-            pins, parent = orbit_windows_fs.ensure_directories(
-                root, (".orbit", "agent-candidates")
-            )
-            created = orbit_windows_fs.create_directory(parent / folder.name)
-            if not created:
-                return {"status": "HOLD_EXISTING_CANDIDATE", "state_written": False,
-                        **{k: v for k, v in proposal.items() if k != "candidate_markdown"}}
-            candidate_folder = parent / folder.name
-            pins.pin(candidate_folder)
-            # Use the resolved, pinned parent chain rather than the caller's
-            # original root spelling (which may contain ancestor junctions).
-            orbit_windows_fs.write_new_file(candidate_folder / "AGENT.md", body)
+            pins, parent = fs.pin_source_root(requested, expected_path=root)
+            with pins:
+                for part in (".orbit", "agent-candidates"):
+                    parent, created = fs.pin_or_create_child(pins, parent, part)
+                    created_directories |= created
+                candidate = fs.pin_source_child(pins, parent, folder.name, create=True)
+                created_directories = True
+                fs.write_new_relative_file(candidate, "AGENT.md", body)
         except FileExistsError:
-            return {"status": "HOLD_EXISTING_CANDIDATE", "state_written": False,
+            return {"status": "HOLD_EXISTING_CANDIDATE", "state_written": created_directories,
                     **{k: v for k, v in proposal.items() if k != "candidate_markdown"}}
-        except (OSError, ValueError):
-            return {"status": "HOLD_UNSAFE_CANDIDATE_PATH", "state_written": False,
+        except fs.CandidateFileWriteError as exc:
+            return {"status": ("HOLD_CANDIDATE_WRITE_FAILED" if exc.rolled_back
+                               else "HOLD_CANDIDATE_CLEANUP_FAILED"),
+                    "state_written": created_directories, "rolled_back": exc.rolled_back,
+                    "partial_file_may_exist": not exc.rolled_back,
+                    "candidate_relative_path": proposal["candidate_relative_path"],
                     "agent_spawned": False}
-        finally:
-            if pins is not None:
-                pins.close()
+        except (OSError, ValueError):
+            return {"status": "HOLD_UNSAFE_CANDIDATE_PATH", "state_written": created_directories,
+                    "agent_spawned": False}
         return {"status": "AGENT_CANDIDATE_DRAFTED", "state_written": True,
                 **{k: v for k, v in proposal.items() if k != "candidate_markdown"}}
     if os.name != "nt":

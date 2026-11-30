@@ -1046,7 +1046,9 @@ def execute(conn, name, a):
             return orbit_improvement.context(conn, root, project, a)
         if name == 'orbit_improvement_promote':
             return orbit_improvement.promote(conn, root, project, a)
-        return orbit_agent_factory.candidate(root, project, a)
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
+        return orbit_agent_factory.candidate(root, project, a, windows_requested_root=requested_root)
     if name == "orbit_project_transfer":
         root=project_root(a)
         return orbit_portable.transfer(conn,root,project_key(a),a,snapshot(root))
