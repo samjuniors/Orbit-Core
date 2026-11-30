@@ -1,0 +1,17 @@
+{
+  "description": "Adds project-scoped Orbit coordination context for multi-step work; no background tool calls or file writes.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/orbit-auto-route.js"],
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

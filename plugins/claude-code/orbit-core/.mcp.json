@@ -1,8 +1,9 @@
 {
   "mcpServers": {
     "orbit-core-mcp": {
-      "command": "${ORBIT_PYTHON:-python}",
+      "command": "node",
       "args": [
+        "${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js",
         "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"
       ]
     }

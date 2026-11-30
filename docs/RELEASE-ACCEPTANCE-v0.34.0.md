@@ -1,6 +1,6 @@
 # v0.34.0 — Release candidate acceptance record
 
-**Status:** REVIEW HOLD — draft PR #191; not merged or published
+**Status:** REVIEW HOLD — candidate PR #191 with stacked PRs #194/#195 and security follow-ups #200–#203; not merged or published
 **Repository:** samjuniors/Orbit-Core
 **Branch:** claude/funny-bell-sxccz9
 **Reviewed source HEAD:** `a306a3025288b6a625e6ef15acf873b2a8ddeaec`
@@ -8,6 +8,23 @@
 **Decision authority:** Owner approval is required for PR/merge, release version bump, installation, host configuration and publication.
 
 This record separates implementation evidence from security certification, native-host acceptance and publication. It does not authorize those actions.
+
+
+## 2026-11-30 follow-up — Claude Code automatic routing
+
+| Check | Result | Evidence |
+|---|---|---|
+| Default Claude Code prompt router | PASS | The plugin's default `UserPromptSubmit` hook injects project-scoped context for multi-step/multi-file software prompts only; it does not call tools or write files. |
+| Multi-step Orbit invocation | PASS | On Windows with Claude Code 2.1.332 / Opus 5.5 and `--permission-mode auto`, a prompt that did not mention Orbit produced `ToolSearch`, `orbit_project_resume`, `orbit_project_scan` and `orbit_task_plan(confirm_write=false)`. The request was plan-only; no project files changed. |
+| One-step bypass | PASS | A factual one-step question produced no injected Orbit context and no Orbit tool calls. |
+| Windows Python launcher | PASS | Node launcher discovered the supported Python runtime and started the MCP server without a manual `ORBIT_PYTHON` override; Microsoft Store execution alias is rejected. |
+| Claude Code optional lifecycle-event delivery | NOT VERIFIED | The separate lifecycle event hooks remain opt-in; synthetic adapter tests do not prove native SessionStart/SessionEnd delivery. |
+| Codex signed-in automatic routing | BLOCKED | Codex CLI 0.166.0 with an isolated v0.34 MCP override returned 401 Unauthorized (missing bearer); global MCP still targets 0.32.0 and no Orbit Codex plugin is installed. No global settings were changed. |
+| Antigravity signed-in automatic routing | NOT VERIFIED | Generic skill/server instructions are updated, but no new native-host acceptance was run in this follow-up. |
+
+The earlier 2026-11-30 instructions-only A/B result (0/6 automatic multi-step calls) is superseded for Claude Code by the default prompt-router evidence above. This is a host-specific acceptance result, not a general guarantee for all prompts, models or permission modes.
+
+Local follow-up checks: full Windows unittest suite **949 tests, 67 skipped, 0 failures** (172.474s); GitHub Actions returned no PR-triggered workflow run for head `352d5ac` so exact-head CI is NOT VERIFIED; `claude plugin validate` PASS WITH WARNING (missing marketplace listing icon; network-host declarations not analyzed); `prepare_release_candidate.py --rebuild-content-drift` rebuilt the MCPB (SHA-256 `5fa0…`); `check_version.py --strict-bundle` PASS; `check_release_readiness.py` PASS for metadata only; `build_release.py --verify` PASS; `smoke_release_zip.py` PASS with 59 tools. These checks do not replace independent security review, exact-head CI or signed-in Codex/Antigravity acceptance.
 
 ## Current gate summary — 2026-11-28
 
@@ -21,7 +38,7 @@ This record separates implementation evidence from security certification, nativ
 - POSIX confirmed candidate writes now fail closed unless Linux 5.6+ `openat2` is available on an allowlisted 64-bit ABI. The project root must be owned by the effective user and not group/other writable; `.orbit`, `.orbit/agent-candidates` and the candidate directory must be owned by that user with mode 0700. Existing projects with a 0755 `.orbit` need its permissions corrected before confirmed candidate writes; previews remain available. Same-UID post-create renames are explicitly outside the OS security boundary and are reported by a best-effort post-write check.
 - CodeRabbit's review of prior head `6538313` reported 22 Major findings. The owner recorded fixes for three Codex findings and selected CodeRabbit findings, but 19 Major findings and lower-severity comments from that review remain untriaged. A fresh CodeRabbit review request was rate-limited; Codex review could not run because a repository review environment is not configured.
 - Open privacy follow-up: `orbit_source_audit.inventory_snapshot_sha256` remains an unkeyed content-derived digest persisted in the readiness ledger. It needs a locally persisted key or a redesigned non-content-derived identifier; the per-process HMAC in the security-review planner does **not** fix this separate field.
-- Independent human security review: **NOT DONE**. Signed-in native-host acceptance (Codex, Claude Code, Antigravity): **NOT VERIFIED**.
+- Independent human security review: **NOT DONE**. Claude Code multi-step automatic routing is PASS for the tested scope; Codex CLI acceptance is **BLOCKED** by 401 Unauthorized and Antigravity signed-in acceptance is **NOT VERIFIED**, so full native-host acceptance is still PARTIAL.
 - Publication and merge: **NOT APPROVED**. Keep PR #191 in draft; do not publish while security/review gates remain open.
 
 The full-suite result above is one commit behind the exact current head; the latest head has focused local validation plus the exact-head CI matrix in progress.
@@ -35,7 +52,8 @@ The full-suite result above is one commit behind the exact current head; the lat
 | Findings ledger and reconciliation | IMPLEMENTED / TESTED | Stable finding identity, scope separation, review/disposition and revision-guarded task linking; no automatic task creation from unreviewed findings. |
 | Audit-to-plan preview | IMPLEMENTED / TESTED | Read-only planning and dependency previews; consequential task creation requires review/confirmation. |
 | Specialist candidate | IMPLEMENTED / Windows tested; POSIX adapter added | Windows uses pinned Win32 handles. POSIX uses root-relative openat2 exclusive creation on allowlisted 64-bit Linux ABIs, with private-directory ownership/mode checks; unsupported systems remain preview-only. Same-UID post-create renames are outside the OS boundary and are reported as unverified. POSIX regression tests passed in exact-head Linux CI; no host agent is registered, installed or activated. |
-| Claude Code lifecycle adapter | Adapter IMPLEMENTED / synthetic smoke PASS | Optional hooks are not auto-loaded. Actual native Claude Code event delivery remains NOT VERIFIED. |
+| Claude Code default prompt router | PASS for tested multi-step scope | Native UserPromptSubmit hook injected context; Claude Code used resume, scan and read-only task-plan preview without Orbit being named. One-step factual prompt bypassed. |
+| Claude Code optional lifecycle adapter | IMPLEMENTED / synthetic smoke PASS | Separate lifecycle hooks remain opt-in. Actual native lifecycle-event delivery remains NOT VERIFIED. |
 | Model selection | ADVISORY ONLY | Host-reported model names inform recommendations. Orbit does not switch the active model, provider or account. |
 | Quota/capacity | ADVISORY / UNKNOWN without host evidence | Caller-reported context/rate/worker signals are not authoritative subscription quota or billing telemetry. |
 | Checkpoint/recovery context | IMPLEMENTED / TESTED | Readiness, finding and resume state are revision/scope-aware. |
@@ -50,11 +68,12 @@ The full-suite result above is one commit behind the exact current head; the lat
 | Python / GUI compilation | PASS | Focused py_compile completed without errors. |
 | Full Windows test suite | PASS | Python 3.12: 858 tests, 46 skipped, zero failures after the plugin README and canonical package-inventory changes. POSIX-only tests are skipped on Windows; remaining skips are platform-specific or require symlink privileges. |
 | Exact-head GitHub CI | PASS | Review head `92d9eb961f24725ef090bd3b3c89e786b0e4a790`; run [#45992428500](https://github.com/samjuniors/Orbit-Core/actions/runs/45992428500) passed 5/5: Ubuntu Python 3.10/3.11/3.12/3.13 and Windows Python 3.12. |
-| Claude Code plugin directory validation | PASS WITH WARNING | Plugin manifest and marketplace validate; plugin-specific README and marketplace install command are included from canonical source. The validator reports only the non-blocking missing listing-icon warning. |
+| Claude Code plugin directory validation | PASS WITH WARNING | Manifest, marketplace, Node launcher and default prompt hook validate. The validator reports a missing listing-icon warning and does not analyze network-host declarations. |
 | Independent review packet | PREPARED / REVIEW NOT DONE | [SECURITY-REVIEW-PACKET-v0.34.md](SECURITY-REVIEW-PACKET-v0.34.md) defines the threat model, adversarial checklist and required report. A qualified independent reviewer has not yet returned findings. |
 | Release packaging / ZIP smoke | PASS | Disposable copy built the 0.33.1 candidate MCPB, passed readiness and strict bundle parity, generated all three ZIP packages/checksums, and passed extracted ZIP/MCP stdio smoke with 58 tools. No tracked/published artifact was modified; this is not a v0.34 release. |
 | Independent security review | REQUIRED | Review Win32 API semantics, POSIX path traversal/writes, network shares, unusual filesystems and concurrent mutation. |
-| Claude lifecycle native integration | NOT VERIFIED | Synthetic adapter payload tests pass and the plugin directory validates. A session-only native host smoke did not complete under the current Claude CLI provider configuration; no active plugin or user settings were changed. Hook event delivery remains unverified. |
+| Claude Code default prompt routing and MCP use | PASS (tested scope) | Live Claude Code 2.1.332 run invoked project resume, scan and task-plan preview for a multi-file prompt; one-step factual prompt bypassed. |
+| Optional Claude lifecycle-event delivery | NOT VERIFIED | Synthetic adapter payload tests pass. Native SessionStart/PreCompact/PostCompact/SessionEnd delivery remains unverified; no active user plugin or settings were changed. |
 | Active model switching | NOT IMPLEMENTED | Current router recommends models; it does not switch active host models. |
 | Public release / native host certification | NOT APPROVED / NOT VERIFIED | Draft PRs #182, #186 and #187 are open; no merge, version bump, tag, release, plugin install, hook activation or live host certification. |
 

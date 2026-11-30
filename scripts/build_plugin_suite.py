@@ -91,11 +91,14 @@ def claude_code_files(root=ROOT, source=None):
     source = build_files(root) if source is None else source
     claude = {name: blob for name, blob in source.items()
               if name.startswith(("runtime/", "skills/"))}
-    optional_hooks = root / "source" / "claude-code" / "hooks" / "optional" / "orbit-lifecycle.hooks.json"
-    if optional_hooks.is_file():
-        # Kept under hooks/optional: Claude Code does not auto-load this path.
-        # The owner must explicitly copy it to hooks/hooks.json to activate.
-        claude["hooks/optional/orbit-lifecycle.hooks.json"] = optional_hooks.read_bytes()
+    launcher = root / "source" / "runtime" / "orbit-launcher.js"
+    if launcher.is_file():
+        claude["runtime/orbit-launcher.js"] = launcher.read_bytes()
+    hooks_dir = root / "source" / "claude-code" / "hooks"
+    for path in sorted(hooks_dir.rglob("*")) if hooks_dir.is_dir() else ():
+        if path.is_file():
+            # Root hooks.json is the context-only router; optional/ remains inert.
+            claude["hooks/" + path.relative_to(hooks_dir).as_posix()] = path.read_bytes()
     claude[".claude-plugin/plugin.json"] = json_bytes({
         "name": "orbit-core", "version": version,
         "displayName": "Orbit Core",
@@ -104,7 +107,13 @@ def claude_code_files(root=ROOT, source=None):
         "homepage": "https://github.com/samjuniors/Orbit-Core",
         "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT"})
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
-        "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
+        "command": "node", "args": [
+            "${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js",
+            "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
+    claude_skills = root / "source" / "claude-code" / "skills"
+    for path in sorted(claude_skills.rglob("*")) if claude_skills.is_dir() else ():
+        if path.is_file():
+            claude["skills/" + path.relative_to(claude_skills).as_posix()] = path.read_bytes()
     readme = root / "source" / "claude-code" / "README.md"
     if not readme.is_file():
         raise ValueError("Claude Code plugin README missing from canonical source")
