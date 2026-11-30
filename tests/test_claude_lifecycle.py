@@ -26,17 +26,38 @@ class ClaudeLifecycleTests(unittest.TestCase):
         orbit_claude_lifecycle.setup(self.conn)
 
 
-    def test_optional_hook_configuration_is_not_auto_discovered(self):
+    def test_default_prompt_router_loads_but_lifecycle_hooks_remain_opt_in(self):
         plugin_root = Path(__file__).resolve().parents[1] / "plugins" / "claude-code" / "orbit-core"
         optional = plugin_root / "hooks" / "optional" / "orbit-lifecycle.hooks.json"
         auto_loaded = plugin_root / "hooks" / "hooks.json"
         self.assertTrue(optional.is_file())
-        self.assertFalse(auto_loaded.exists())
-        config = json.loads(optional.read_text(encoding="utf-8"))
+        self.assertTrue(auto_loaded.is_file())
+
+        default_config = json.loads(auto_loaded.read_text(encoding="utf-8"))
+        self.assertEqual(set(default_config["hooks"]), {"UserPromptSubmit"})
+        [group] = default_config["hooks"]["UserPromptSubmit"]
+        [handler] = group["hooks"]
+        self.assertEqual(handler["type"], "command")
+        self.assertEqual(handler["command"], "node")
+        self.assertEqual(handler["args"], [
+            "${CLAUDE_PLUGIN_ROOT}/hooks/orbit-auto-route.js",
+        ])
+        self.assertNotIn("SessionStart", default_config["hooks"])
+        self.assertNotIn("PreToolUse", default_config["hooks"])
+
+        optional_config = json.loads(optional.read_text(encoding="utf-8"))
         self.assertEqual(
-            set(config["hooks"]),
+            set(optional_config["hooks"]),
             {"SessionStart", "PreCompact", "PostCompact", "SessionEnd"},
         )
+        for groups in optional_config["hooks"].values():
+            for optional_group in groups:
+                for optional_handler in optional_group["hooks"]:
+                    self.assertEqual(optional_handler["command"], "node")
+                    self.assertEqual(
+                        optional_handler["args"][0],
+                        "${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js",
+                    )
 
     def test_only_allowlisted_events_are_recorded(self):
         result = orbit_claude_hook.process_payload({
