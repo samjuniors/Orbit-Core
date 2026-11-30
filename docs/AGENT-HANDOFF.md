@@ -25,13 +25,15 @@
   | D debug | 0 Orbit calls | 0 Orbit calls | FAIL (same) |
   | E pause → new process | not run | `orbit_project_checkpoint` preview + confirmed write; restart recovered state by reading `.orbit/STATE.md`, not `orbit_project_resume` | PARTIAL |
   | M multi-step coupon feature (4 files), n=3 per arm, after scoping instructions to multi-step work | 0/3 runs called Orbit | 0/3 runs called Orbit | FAIL: instructions alone do not make Claude register tasks; it plans with native tools |
+  | O `/orbit-core:orbit <coupon task>` (user-invoked, plan/checkpoint pre-approved in the prompt), n=3 | not available | 3/3: `orbit_project_resume` → `orbit_project_scan` → 4 previews + 4 confirmed `orbit_task_plan` → implementation → 4× `orbit_task_scope_check` (all in scope). Run 3 also saved `orbit_project_checkpoint` (runs 1–2 were blocked by a missing harness allowlist entry). Tests were not runnable inside the harness; independently re-run afterwards: 15/15 pass | PASS |
   | F opt-out ("without Orbit") | 0 Orbit calls | 0 Orbit calls | PASS |
   | G fresh profile | user settings excluded; owner auth and cached plugins remain | same | PARTIAL |
 
   **Owner decision (2026-11-30):** Orbit should coordinate multi-step work only; skipping it for one-step edits is correct, so C/D are expected behaviour. Instructions and skill now say so.
   Conclusion: Orbit is used for resume/checkpoint moments but **not** automatically for small feature/debug work; do not claim automatic use for those. n=1 per cell; model behaviour varies between runs. Multi-step feature and new-project (A-new) scenarios NOT RUN. The CLI needed the desktop app's inherited `CLAUDE*`/`ANTHROPIC_*` variables cleared, and the owner's user settings route the CLI to a third-party inference gateway that returned 503, hence `--setting-sources project`.
 - **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex and Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
-- **Next safe action:** find a supported lever that makes Claude register multi-step work in Orbit (e.g. a `/orbit` entry skill users can invoke, or loading task tools non-deferred), re-test with n≥3 per arm, then repeat the harness for Codex and Antigravity. Do not claim automatic task coordination until then.
+- **Change (this branch):** new user-invoked skill `source/claude-code/skills/orbit/SKILL.md` (`disable-model-invocation: true`), packaged by `scripts/build_plugin_suite.py` as `/orbit-core:orbit`. Automatic use still comes only from server instructions and `orbit-workflow-skill`.
+- **Next safe action:** owner tries `/orbit-core:orbit <task>` in the desktop app after installing the candidate plugin; then repeat the harness for Codex and Antigravity. Do not claim automatic multi-step coordination: only the explicit command is demonstrated.
 
 ## 2026-11-27 — v0.34 Windows handle-pinning and POSIX descriptor-relative source-audit implementation
 

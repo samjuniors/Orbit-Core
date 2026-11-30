@@ -105,6 +105,10 @@ def claude_code_files(root=ROOT, source=None):
         "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT"})
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
         "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
+    claude_skills = root / "source" / "claude-code" / "skills"
+    for path in sorted(claude_skills.rglob("*")) if claude_skills.is_dir() else ():
+        if path.is_file():
+            claude["skills/" + path.relative_to(claude_skills).as_posix()] = path.read_bytes()
     readme = root / "source" / "claude-code" / "README.md"
     if not readme.is_file():
         raise ValueError("Claude Code plugin README missing from canonical source")

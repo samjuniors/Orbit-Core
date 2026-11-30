@@ -39,6 +39,21 @@ class ProtocolValidationTests(unittest.TestCase):
         self.assertTrue(named)
         self.assertEqual(named - tool_names, set())
 
+    def test_orbit_command_is_user_invoked_and_names_real_tools(self):
+        import re
+        skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit/SKILL.md'
+                 ).read_text(encoding='utf-8')
+        header = skill.split('\n---\n', 1)[0]
+        self.assertIn('name: orbit', header)
+        # Only the user starts /orbit; automatic use stays with orbit-workflow-skill.
+        self.assertIn('disable-model-invocation: true', header)
+        self.assertIn('$ARGUMENTS', skill)
+        named = set(re.findall(r'`(orbit_[a-z_]+)`', skill))
+        self.assertEqual(named - {tool['name'] for tool in orbit_mcp.TOOLS}, set())
+        for step in ('orbit_project_resume', 'orbit_task_plan',
+                     'orbit_task_scope_check', 'orbit_project_checkpoint'):
+            self.assertIn(step, named)
+
     def test_host_tool_inventory_declares_array_items(self):
         # Antigravity's model rejects an entire tool inventory if an array has
         # no item definition. Inspect the actual tools/list response.
