@@ -31,7 +31,17 @@
 
   **Owner decision (2026-11-30):** Orbit should coordinate multi-step work only; skipping it for one-step edits is correct, so C/D are expected behaviour. Instructions and skill now say so.
   Conclusion: Orbit is used for resume/checkpoint moments but **not** automatically for small feature/debug work; do not claim automatic use for those. n=1 per cell; model behaviour varies between runs. Multi-step feature and new-project (A-new) scenarios NOT RUN. The CLI needed the desktop app's inherited `CLAUDE*`/`ANTHROPIC_*` variables cleared, and the owner's user settings route the CLI to a third-party inference gateway that returned 503, hence `--setting-sources project`.
-- **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex and Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
+- **Codex headless A/B (2026-11-30, codex-cli 0.166.0, ChatGPT sign-in, `codex exec --ignore-user-config` with Orbit attached via `-c mcp_servers.orbit-core-native…`; baseline = installed Universal v0.32.0 runtime, candidate = this branch's `source/runtime/orbit_mcp.py`; owner config not modified):**
+
+  | Scenario | v0.32.0 | Candidate | Status |
+  |---|---|---|---|
+  | Instructions reach model | `NONE` | `NONE` | FAIL: Codex did not surface MCP `instructions` to the model in this run |
+  | A reopen existing project (read-only sandbox) | `orbit_project_scan`, `orbit_project_resume` (1 failed, retried OK) | `orbit_project_resume`, `orbit_project_scan`, `orbit_project_findings`, `orbit_task_list` | PASS both, no attributable uplift |
+  | M multi-step feature, n=2 | BLOCKED | BLOCKED | Elevated Windows sandbox could not start any shell from this session: `CryptUnprotectData failed: 2148073483`; no files changed. With the default sandbox every command was `blocked by policy`. Not bypassed. |
+  | F opt-out | BLOCKED (shell failed); 0 Orbit calls | BLOCKED; 0 Orbit calls | opt-out respected, task not completed |
+
+  Codex has no `/orbit` equivalent in this branch; its installed `~/.codex/skills/orbit` was shared by both arms. Orbit's MCP server ran outside Codex's sandbox, so Orbit tools worked even when shell commands did not.
+- **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex M/F need a run from the owner's own terminal or the Codex app, where the elevated sandbox can decrypt its credentials. Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
 - **Change (this branch):** new user-invoked skill `source/claude-code/skills/orbit/SKILL.md` (`disable-model-invocation: true`), packaged by `scripts/build_plugin_suite.py` as `/orbit-core:orbit`. Automatic use still comes only from server instructions and `orbit-workflow-skill`.
 - **Next safe action:** owner tries `/orbit-core:orbit <task>` in the desktop app after installing the candidate plugin; then repeat the harness for Codex and Antigravity. Do not claim automatic multi-step coordination: only the explicit command is demonstrated.
 
