@@ -24,7 +24,7 @@ Always pass the absolute `project_root` and one stable short `project` key.
 | User intent | Orbit calls (preview first; `confirm_write` only after approval) |
 |---|---|
 | Start or resume a project | `orbit_project_resume` (`compact=true`, `objective`), `orbit_project_scan` |
-| Build a feature / debug | `orbit_task_plan` per scoped step (`depends_on` for order), `orbit_task_list` |
+| Multi-step feature, refactor or debug | `orbit_task_plan` per scoped step (`depends_on` for order), `orbit_task_list`; skip Orbit for one-step edits |
 | Review changes | `orbit_task_review`, `orbit_task_scope_check` |
 | Autonomous mission | `orbit_autopilot_charter`, `orbit_autopilot_next` (bounded; human approval for sensitive steps) |
 | Inspect progress | `orbit_task_list`, `orbit_build_status` |

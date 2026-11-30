@@ -24,12 +24,14 @@
   | C small feature | 0 Orbit calls | 0 Orbit calls | FAIL (model judged Orbit unnecessary for a one-line change) |
   | D debug | 0 Orbit calls | 0 Orbit calls | FAIL (same) |
   | E pause → new process | not run | `orbit_project_checkpoint` preview + confirmed write; restart recovered state by reading `.orbit/STATE.md`, not `orbit_project_resume` | PARTIAL |
+  | M multi-step coupon feature (4 files), n=3 per arm, after scoping instructions to multi-step work | 0/3 runs called Orbit | 0/3 runs called Orbit | FAIL: instructions alone do not make Claude register tasks; it plans with native tools |
   | F opt-out ("without Orbit") | 0 Orbit calls | 0 Orbit calls | PASS |
   | G fresh profile | user settings excluded; owner auth and cached plugins remain | same | PARTIAL |
 
+  **Owner decision (2026-11-30):** Orbit should coordinate multi-step work only; skipping it for one-step edits is correct, so C/D are expected behaviour. Instructions and skill now say so.
   Conclusion: Orbit is used for resume/checkpoint moments but **not** automatically for small feature/debug work; do not claim automatic use for those. n=1 per cell; model behaviour varies between runs. Multi-step feature and new-project (A-new) scenarios NOT RUN. The CLI needed the desktop app's inherited `CLAUDE*`/`ANTHROPIC_*` variables cleared, and the owner's user settings route the CLI to a third-party inference gateway that returned 503, hence `--setting-sources project`.
 - **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex and Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
-- **Next safe action:** decide whether Orbit should be used for small feature/debug tasks at all; if yes, test a stronger but still optional instruction (e.g. register a task before multi-file changes) with n≥3 runs per arm on a multi-step feature, then run the same harness for Codex and Antigravity.
+- **Next safe action:** find a supported lever that makes Claude register multi-step work in Orbit (e.g. a `/orbit` entry skill users can invoke, or loading task tools non-deferred), re-test with n≥3 per arm, then repeat the harness for Codex and Antigravity. Do not claim automatic task coordination until then.
 
 ## 2026-11-27 — v0.34 Windows handle-pinning and POSIX descriptor-relative source-audit implementation
 

@@ -1,6 +1,6 @@
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
-v0.34.0 requires that a connected Claude Code agent is shown to **actually invoke** Orbit in an existing project without being told the tool names. The 2026-11-30 investigation and fix are recorded in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). Gate status: server instructions and skill triggers implemented and Windows-tested; headless A/B shows Orbit used for resume and checkpoint but not for small feature/debug tasks (see AGENT-HANDOFF.md table); fresh-Windows `python` Store-stub launch risk open. Acceptance scenarios A–G (new project, existing project, feature, debug, pause/restart recovery, opt-out, fresh profile) must be recorded with transcripts showing tool calls before release.
+v0.34.0 requires that a connected Claude Code agent is shown to **actually invoke** Orbit in an existing project without being told the tool names. The 2026-11-30 investigation and fix are recorded in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). Gate status: server instructions and skill triggers implemented and Windows-tested; headless A/B shows Orbit used for resume and checkpoint, correctly skipped for one-step edits (owner decision: multi-step work only), but 0/6 runs registered a multi-step feature in Orbit (see AGENT-HANDOFF.md table); fresh-Windows `python` Store-stub launch risk open. Acceptance scenarios A–G (new project, existing project, feature, debug, pause/restart recovery, opt-out, fresh profile) must be recorded with transcripts showing tool calls before release.
 
 ---
 
