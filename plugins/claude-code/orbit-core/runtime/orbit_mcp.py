@@ -356,6 +356,53 @@ def checkpoint(conn, a):
             conn.rollback()  # no DB rows changed; just release the cross-process lock
 
 
+def _unavailable_scan_checkpoint():
+    return {'exists': None, 'revision': 'UNAVAILABLE', 'content': '', 'content_trust': UNTRUSTED}
+
+
+def _windows_scan_details(requested, root, candidates):
+    """Keep the scan's ancillary docs and checkpoint inside the same path policy."""
+    import orbit_windows_fs as fs
+
+    try:
+        pins, directory = fs.pin_source_root(requested, expected_path=root)
+    except OSError:
+        return [], _unavailable_scan_checkpoint()
+    existing = []
+    state = _unavailable_scan_checkpoint()
+    with pins:
+        # Fixed doc names only. Never use these strings as filesystem paths.
+        parents = {(): directory}
+        for candidate in candidates:
+            parts = tuple(candidate.split('/'))
+            prefix, leaf = parts[:-1], parts[-1]
+            try:
+                if prefix not in parents:
+                    parents[prefix] = fs.pin_source_child(pins, directory, prefix[0])
+                parent = parents[prefix]
+                if candidate == '.orbit/STATE.md':
+                    fd, _ = fs.open_source_file_fd(parent, leaf)
+                    with os.fdopen(fd, 'rb') as stream:
+                        if os.fstat(stream.fileno()).st_size > MAX_STATE_BYTES:
+                            continue
+                        raw = stream.read(MAX_STATE_BYTES + 1)
+                    if len(raw) > MAX_STATE_BYTES:
+                        continue
+                    body = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+                    state = {'revision': hashlib.sha256(body.encode('utf-8')).hexdigest(),
+                             'content': body[:6000], 'exists': True, 'content_trust': UNTRUSTED}
+                else:
+                    fs.source_file_metadata(parent, leaf)
+            except FileNotFoundError:
+                if candidate == '.orbit/STATE.md':
+                    state = {'revision': 'MISSING', 'content': '', 'exists': False, 'content_trust': UNTRUSTED}
+                continue
+            except (OSError, UnicodeError):
+                continue
+            existing.append(candidate)
+    return existing, state
+
+
 def scan(a, conn=None, persist_readiness=True):
     root, project = project_root(a), project_key(a)
     token = None
@@ -366,13 +413,22 @@ def scan(a, conn=None, persist_readiness=True):
         token = orbit_readiness.begin_scan(conn, project, root)
     try:
         candidates = ('README.md','docs/README.md','docs/ARCHITECTURE.md','ARCHITECTURE.md','PRD.md','REQUIREMENTS.md','ROADMAP.md','.orbit/STATE.md','.orbit/PROJECT.md')
-        existing = [x for x in candidates if not (root / x).is_symlink() and (root/x).is_file()]
         profile = None
         if conn is not None:
             intake = orbit_intake.status(conn, root, {'project': project})
             if intake.get('status') == 'APPROVED':
                 profile = intake.get('profile')
-        audit = orbit_project_audit.scan_project(root, profile=profile)
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
+        audit = orbit_project_audit.scan_project(root, profile=profile, windows_requested_root=requested_root)
+        blocked = audit['scan_mode'] == 'BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL'
+        if blocked:
+            existing, checkpoint_result = [], _unavailable_scan_checkpoint()
+        elif os.name == 'nt':
+            existing, checkpoint_result = _windows_scan_details(requested_root, root, candidates)
+        else:
+            existing = [x for x in candidates if not (root / x).is_symlink() and (root / x).is_file()]
+            checkpoint_result = snapshot(root)
         readiness = orbit_readiness.complete_scan(conn, project, root, token, audit) if token is not None else None
     except Exception as exc:
         if token is not None:
@@ -382,7 +438,7 @@ def scan(a, conn=None, persist_readiness=True):
         'project': project,
         'root': str(root),
         'docs_found': existing,
-        'checkpoint': snapshot(root),
+        'checkpoint': checkpoint_result,
         'project_audit': audit,
         'readiness': readiness,
         'notice': 'Bounded read-only structural audit; no source contents read or project scripts executed. Findings are review leads, not confirmed defects.',

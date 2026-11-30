@@ -56,7 +56,7 @@ _WINDOWS_SAFE_RELATIVE_SCAN = (
 
 
 def _blocked_windows_scan(root: Path) -> dict:
-    """Return an explicit no-traversal result until handle-relative scan exists."""
+    """Return an explicit no-traversal result when the Windows root is unverifiable."""
     return {
         "status": "INCOMPLETE",
         "scan_mode": "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL",
@@ -96,8 +96,8 @@ def _blocked_windows_scan(root: Path) -> dict:
         "findings": [],
         "findings_count": 0,
         "audit_scope": (
-            "Structural metadata scan blocked on Windows until handle-relative, "
-            "reparse-safe directory traversal is implemented. No directory entries "
+            "Structural metadata scan requires a verified local NTFS root and "
+            "reparse-safe handle-relative traversal. No directory entries "
             "were read."
         ),
         "scan_block_reason": "WINDOWS_REPARSE_POINT_SAFE_RELATIVE_OPEN_UNAVAILABLE",
@@ -171,99 +171,88 @@ def _scan_posix_inventory(root):
     return files, directories, skipped[0], unreadable, truncated or walk_truncated[0]
 
 
-def scan_project(root: Path, profile: dict | None = None) -> dict:
+def _scan_windows_inventory(pins, root_handle):
+    """Inspect bounded names and metadata through live Windows directory handles."""
+    fs = orbit_windows_fs
+    files, directories, unreadable = [], [], []
+    skipped = 0
+    truncated = False
+    stack = [(root_handle, Path(), 0)]
+    while stack:
+        parent, folder, depth = stack.pop()
+        limit = MAX_FILES + MAX_DIRECTORIES
+        try:
+            children = (row for row in fs.source_directory_entries(parent)
+                        if row[0] not in {".", ".."})
+            entries = list(islice(children, limit + 1))
+        except OSError:
+            unreadable.append(folder.as_posix())
+            continue
+        if len(entries) > limit:
+            truncated = True
+            entries.pop()
+        for name, attrs in sorted(entries, key=lambda row: row[0].casefold()):
+            if not name or any(c in name for c in "\\/:\0"):
+                unreadable.append(folder.as_posix())
+                continue
+            rel = (folder / name).as_posix()
+            if attrs & fs._FILE_ATTRIBUTE_REPARSE_POINT:
+                skipped += 1
+                unreadable.append(rel)
+                continue
+            if attrs & fs._FILE_ATTRIBUTE_DIRECTORY:
+                if name.casefold() in SKIP_DIRS:
+                    continue
+                if len(directories) >= MAX_DIRECTORIES:
+                    truncated = True
+                    continue
+                try:
+                    child = fs.pin_source_child(pins, parent, name)
+                except OSError:
+                    unreadable.append(rel)
+                    continue
+                directories.append(rel)
+                if depth < MAX_DEPTH:
+                    stack.append((child, folder / name, depth + 1))
+                else:
+                    truncated = True
+                continue
+            try:
+                size, mtime_ns = fs.source_file_metadata(parent, name)
+            except OSError:
+                unreadable.append(rel)
+                continue
+            files.append({"path": rel, "name": name, "size": size,
+                          "mtime_ns": mtime_ns, "suffix": Path(name).suffix.lower()})
+            if len(files) >= MAX_FILES:
+                return files, directories, skipped, unreadable, True
+    return files, directories, skipped, unreadable, truncated
+
+
+def scan_project(root: Path, profile: dict | None = None, *, windows_requested_root=None) -> dict:
     """Return a bounded inventory and conservative structural gap signals."""
     root = Path(root)
     if not root.is_absolute():
         raise ValueError("Project root must be an absolute directory")
-    pins = None
-    if os.name == "nt" and _WINDOWS_SAFE_RELATIVE_SCAN:
-        pins = orbit_windows_fs.pin_directory_chain(root)
-        # All resolved ancestors, including the volume/share root, remain
-        # pinned for the complete traversal. Descendant path opens cannot be
-        # redirected by replacing a parent component.
-        root = pins.root_path
+    if not _WINDOWS_SAFE_RELATIVE_SCAN:
+        return _blocked_windows_scan(root)
+    if os.name == "nt":
+        if root == Path(root.anchor) or root == Path.home().resolve():
+            raise ValueError("Select a specific project directory")
+        requested = root if windows_requested_root is None else windows_requested_root
+        try:
+            pins, directory = orbit_windows_fs.pin_source_root(requested, expected_path=root)
+        except OSError:
+            return _blocked_windows_scan(root)
+        with pins:
+            files, directories, skipped_symlinks, unreadable, truncated = _scan_windows_inventory(pins, directory)
     else:
         if root.is_symlink() or not root.is_dir():
             raise ValueError("Project root must be an absolute, existing non-symlink directory")
         root = root.resolve(strict=True)
-    if root == Path(root.anchor) or root == Path.home().resolve():
-        if pins is not None:
-            pins.close()
-        raise ValueError("Select a specific project directory")
-    if not _WINDOWS_SAFE_RELATIVE_SCAN:
-        return _blocked_windows_scan(root)
-
-    if os.name != "nt":
+        if root == Path(root.anchor) or root == Path.home().resolve():
+            raise ValueError("Select a specific project directory")
         files, directories, skipped_symlinks, unreadable, truncated = _scan_posix_inventory(root)
-        stack = []
-    else:
-        files = []
-        directories = []
-        skipped_symlinks = 0
-        unreadable = []
-        truncated = False
-        stack = [(root, 0)]
-    while stack:
-        folder, depth = stack.pop()
-        try:
-            with os.scandir(folder) as iterator:
-                entries = sorted(islice(iterator, MAX_FILES + MAX_DIRECTORIES + 1), key=lambda entry: entry.name.casefold())
-                if len(entries) >= MAX_FILES + MAX_DIRECTORIES + 1:
-                    truncated = True
-        except OSError:
-            unreadable.append(folder.relative_to(root).as_posix() or ".")
-            continue
-        for entry in entries:
-            if entry.is_symlink():
-                skipped_symlinks += 1
-                continue
-            try:
-                if entry.is_dir(follow_symlinks=False):
-                    if entry.name in SKIP_DIRS:
-                        continue
-                    if len(directories) >= MAX_DIRECTORIES:
-                        truncated = True
-                        continue
-                    rel = Path(entry.path).relative_to(root).as_posix()
-                    directories.append(rel)
-                    if depth < MAX_DEPTH:
-                        child = Path(entry.path)
-                        try:
-                            if pins is not None:
-                                pins.pin(child)
-                            stack.append((child, depth + 1))
-                        except OSError:
-                            unreadable.append(child.relative_to(root).as_posix())
-                    else:
-                        truncated = True
-                elif entry.is_file(follow_symlinks=False):
-                    rel = Path(entry.path).relative_to(root).as_posix()
-                    try:
-                        if pins is not None:
-                            fd = orbit_windows_fs.open_regular_file_fd(entry.path)
-                            try:
-                                stat = os.fstat(fd)
-                            finally:
-                                os.close(fd)
-                        else:
-                            stat = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        unreadable.append(rel)
-                        continue
-                    files.append({
-                        "path": rel,
-                        "name": entry.name,
-                        "size": stat.st_size,
-                        "mtime_ns": stat.st_mtime_ns,
-                        "suffix": Path(entry.name).suffix.lower(),
-                    })
-                    if len(files) >= MAX_FILES:
-                        truncated = True
-                        stack.clear()
-                        break
-            except OSError:
-                unreadable.append(Path(entry.path).relative_to(root).as_posix())
 
     files.sort(key=lambda item: item["path"].casefold())
     directories.sort(key=str.casefold)
