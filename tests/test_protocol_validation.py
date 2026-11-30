@@ -14,6 +14,31 @@ import orbit_mcp
 
 
 class ProtocolValidationTests(unittest.TestCase):
+    def test_initialize_tells_hosts_when_to_use_orbit(self):
+        # Claude Code only surfaces deferred tool names; server instructions are
+        # the supported channel that makes a connected agent actually use Orbit.
+        response = orbit_mcp.handle(None, {
+            'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
+            'params': {'protocolVersion': '2025-11-25'}})
+        text = response['result']['instructions']
+        tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
+        for name in ('orbit_project_resume', 'orbit_project_scan', 'orbit_task_plan',
+                     'orbit_task_list', 'orbit_project_checkpoint'):
+            self.assertIn(name, text)
+            self.assertIn(name, tool_names)
+        self.assertIn('optional', text)
+        self.assertLess(len(text), 2048)
+
+    def test_claude_skill_workflows_name_real_tools(self):
+        skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit-workflow-skill/SKILL.md'
+                 ).read_text(encoding='utf-8')
+        self.assertIn('description: Use when', skill)
+        tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
+        import re
+        named = set(re.findall(r'`(orbit_[a-z_]+)`', skill))
+        self.assertTrue(named)
+        self.assertEqual(named - tool_names, set())
+
     def test_host_tool_inventory_declares_array_items(self):
         # Antigravity's model rejects an entire tool inventory if an array has
         # no item definition. Inspect the actual tools/list response.

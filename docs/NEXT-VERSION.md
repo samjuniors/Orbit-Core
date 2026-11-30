@@ -1,3 +1,9 @@
+# Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
+
+v0.34.0 requires that a connected Claude Code agent is shown to **actually invoke** Orbit in an existing project without being told the tool names. The 2026-11-30 investigation and fix are recorded in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). Gate status: server instructions and skill triggers implemented and Windows-tested; real model behaviour NOT VERIFIED (CLI not signed in); fresh-Windows `python` Store-stub launch risk open. Acceptance scenarios A–G (new project, existing project, feature, debug, pause/restart recovery, opt-out, fresh profile) must be recorded with transcripts showing tool calls before release.
+
+---
+
 # Orbit Core — current v0.33 integration and acceptance gate (2026-11-18)
 
 **Continuity note (2026-11-22):** Cross-agent resumption rules are maintained in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). This v0.33 candidate intentionally uses the manual-main-only release workflow documented in [RELEASE-PROCESS.md](RELEASE-PROCESS.md); do not copy the current mainline tag-push prerelease trigger into this candidate. Revalidate host/SQLite state and exact branch heads before resuming. This note does not authorize publication.
