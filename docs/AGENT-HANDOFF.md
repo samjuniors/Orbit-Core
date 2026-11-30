@@ -5,6 +5,15 @@
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 
+## 2026-11-30 — #183 Windows source-audit containment slice (draft review)
+
+**v0.34.0 remains on HOLD.** The owner approved this bounded slice and switched implementation to Codex; ChatGPT Work was not used. Independent ChatGPT Chat review is still pending.
+
+- Workstream: [#183](https://github.com/samjuniors/Orbit-Core/issues/183), Windows source reads only. Branch `fix/v034-183-windows-source-containment`, based on draft [#195](https://github.com/samjuniors/Orbit-Core/pull/195) at `f8e738c59335c475e69cd63e7557917d1dd55b69`. Tested implementation commit: `888d854144c9cb043e1a1cee44a1a792df133060`; this handoff entry is documentation only.
+- The prior source-audit path enumerated and reopened descendants by pathname after pinning directories. The new path pins the unresolved root from a verified local fixed NTFS drive and enumerates/opens relative to held directory handles, with no pathname fallback. It checks scope against the canonical host-policy path, rejects reparse points and multiply linked files, and compares full file identities before reading. #194 aggregate byte limits remain in effect. Non-NTFS, remote, or unverifiable roots remain blocked rather than being silently scanned.
+- Native Windows x64 CPython 3.12.10 on the implementation commit: `py -3.12 -m unittest discover -s tests -p test_windows_fs.py` **PASS** (21 tests, 0 skips); `test_source_audit.py` **PASS** (13 tests, 3 skips); `test_visual_inventory.py` **PASS** (20 tests, 4 skips), using the same command with the respective pattern. Strict MCPB parity and release-readiness metadata **PASS** (`py -3.12 scripts/prepare_release_candidate.py`, `py -3.12 scripts/check_release_readiness.py`, `py -3.12 scripts/check_version.py --strict-bundle`). Unpublished MCPB SHA-256: `2c84e2dbf5a9453f58dca237a80f7ccf1e3077aa3639c6ecaf1cb75d24d204ed`. Full-suite and exact-head CI evidence are tracked in the linked GitHub issue/draft PR. No new host acceptance or owner-machine installation was attempted.
+- The isolated worktree had no existing Orbit checkpoint (`MISSING`, `NO_BUILD`); no checkpoint was overwritten. Structural inventory and candidate writes remain separate #183 work. This slice does not resolve #184, #189, #188 or Windows interpreter discovery. Next: independently review the Windows handle boundary and exact-head CI before extending #183 to other callers. Keep all PRs draft; do not merge or publish.
+
 ## 2026-11-30 — Claude Code adoption: why Orbit was not used, and the fix
 
 **Evidence snapshot; not authorization to merge, install or release. v0.34.0 stays on HOLD.**
