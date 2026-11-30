@@ -1194,15 +1194,21 @@ def execute(conn, name, a):
                 return {'status': 'READ_CONSENT_REQUIRED',
                         'message': 'Source inspection reads bounded project source files. Set confirm_read=true only when this read is authorized.',
                         'source_contents_read': False, 'data_written': False}
+            # Scope checks use the canonical path. On Windows, also pass the original
+            # selection so the audit pins every component rather than trusting that resolution.
+            requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                              if os.name == 'nt' else None)
             if a.get('confirm_write') is not True:
-                audit = orbit_source_audit.scan_source(root, source_snapshot_key())
+                audit = orbit_source_audit.scan_source(
+                    root, source_snapshot_key(), windows_requested_root=requested_root)
                 return {'status': 'PREVIEW_ONLY', 'audit_scope': 'SOURCE',
                         'source_audit': audit, 'data_written': False,
                         'note': 'No source contents or findings were persisted. Set confirm_write=true to save readiness metadata and SOURCE-scope findings.'}
             orbit_readiness.setup(conn)
             token = orbit_readiness.begin_source_scan(conn, project, root)
             try:
-                audit = orbit_source_audit.scan_source(root, source_snapshot_key())
+                audit = orbit_source_audit.scan_source(
+                    root, source_snapshot_key(), windows_requested_root=requested_root)
                 readiness = orbit_readiness.complete_source_scan(conn, project, root, token, audit)
             except Exception as exc:
                 orbit_readiness.fail_source_scan(conn, project, root, token, type(exc).__name__)

@@ -1,15 +1,17 @@
 """Windows filesystem primitives that pin directory identities during project I/O.
 
-The caller must keep every ancestor PinnedDirectory alive while operating on
-its descendants. Handles intentionally omit FILE_SHARE_DELETE so an attacker
-cannot rename/replace a pinned directory while path-based Win32 opens are
-resolved beneath it. Every leaf open uses FILE_FLAG_OPEN_REPARSE_POINT and
-rejects reparse points; regular files with multiple hard links are rejected.
+The legacy pathname APIs serve structural inventory and candidate writes.
+Callers hold ancestor directories without delete sharing, which prevents
+ordinary renames but does not lock reparse attributes. Leaf opens check the
+resulting path and reject reparse points and multiply linked files.
+
+The source-audit APIs use a separate, handle-relative read path.
 """
 from __future__ import annotations
 
 import ctypes
 import os
+import re
 from pathlib import Path
 
 if os.name == "nt":
@@ -35,6 +37,7 @@ if WINDOWS_SAFE:
     _DELETE = 0x00010000
     _FILE_DISPOSITION_INFO_CLASS = 4  # FILE_INFO_BY_HANDLE_CLASS.FileDispositionInfo
     _FILE_LIST_DIRECTORY = 0x0001
+    _FILE_TRAVERSE = 0x0020
     _FILE_READ_ATTRIBUTES = 0x0080
     _FILE_SHARE_READ = 0x00000001
     _FILE_SHARE_WRITE = 0x00000002
@@ -106,6 +109,16 @@ if WINDOWS_SAFE:
     _CreateDirectoryW = _kernel32.CreateDirectoryW
     _CreateDirectoryW.argtypes = [wintypes.LPCWSTR, wintypes.LPVOID]
     _CreateDirectoryW.restype = wintypes.BOOL
+
+    _GetDriveTypeW = _kernel32.GetDriveTypeW
+    _GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+    _GetDriveTypeW.restype = wintypes.UINT
+    _GetVolumeInformationByHandleW = _kernel32.GetVolumeInformationByHandleW
+    _GetVolumeInformationByHandleW.argtypes = [
+        wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPDWORD,
+        wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPWSTR, wintypes.DWORD,
+    ]
+    _GetVolumeInformationByHandleW.restype = wintypes.BOOL
 
 
 def _win_path(path: Path | str) -> str:
@@ -207,7 +220,7 @@ class PinSet:
 
 
 class PinnedDirectory:
-    """Open directory handle that prevents rename/reparse replacement until closed."""
+    """Open directory handle with delete sharing denied until closed."""
 
     def __init__(self, path: Path, handle, info):
         self.path = Path(path)
@@ -290,6 +303,89 @@ def pin_directory_chain(path: Path | str) -> PinSet:
         if selected is not None and selected not in pins.handles:
             selected.close()
         raise
+
+
+def _source_relative_handle(parent, name, *, directory):
+    from orbit_specialists import _visual_win_check_handle, _visual_win_open_relative
+
+    if parent.closed:
+        raise UnsafePathError("Source directory handle is closed")
+    _visual_win_check_handle(parent.handle, directory=True)
+    return _visual_win_open_relative(parent.handle, name, directory=directory, strict=True)
+
+
+def pin_source_child(pins, parent, name):
+    """Pin one named child directory without resolving any ancestor pathname."""
+    handle = _source_relative_handle(parent, name, directory=True)
+    try:
+        pinned = PinnedDirectory(parent.path / name, handle, None)
+        pins.handles.append(pinned)
+        return pinned
+    except BaseException:
+        _CloseHandle(handle)
+        raise
+
+
+def pin_source_root(root, *, expected_path):
+    """Pin the unresolved root path component by component from a real NTFS drive root."""
+    root = Path(root)
+    anchor = root.anchor
+    parts = root.parts[1:]
+    if (not re.fullmatch(r"[A-Za-z]:\\", anchor) or not parts
+            or _GetDriveTypeW(anchor) != 3):  # DRIVE_FIXED
+        raise UnsafePathError("Source audit requires a specific directory on a local fixed drive")
+
+    pins = PinSet()
+    try:
+        handle, info = _open_handle(anchor, _FILE_LIST_DIRECTORY | _FILE_TRAVERSE
+                                    | _FILE_READ_ATTRIBUTES, _FILE_FLAG_BACKUP_SEMANTICS)
+        parent = PinnedDirectory(Path(anchor), handle, info)
+        pins.handles.append(parent)
+        fs_name = ctypes.create_unicode_buffer(32)
+        if (info.dwFileAttributes & _FILE_ATTRIBUTE_REPARSE_POINT
+                or not info.dwFileAttributes & _FILE_ATTRIBUTE_DIRECTORY
+                or _final_path(handle) != os.path.normcase(anchor)
+                or not _GetVolumeInformationByHandleW(handle, None, 0, None, None, None,
+                                                        fs_name, len(fs_name))
+                or fs_name.value != "NTFS"):
+            raise UnsafePathError("Source audit requires a verified local NTFS volume root")
+        volume, _ = _file_id(handle, anchor)
+        for part in parts:
+            parent = pin_source_child(pins, parent, part)
+        if (_file_id(parent.handle, root)[0] != volume
+                or _final_path(parent.handle) != os.path.normcase(os.path.normpath(expected_path))):
+            raise UnsafePathError("Opened source root does not match the validated project root")
+        return pins, parent
+    except BaseException:
+        pins.close()
+        raise
+
+
+def source_directory_entries(parent):
+    """Yield names and attributes via a live directory handle, not by path."""
+    from orbit_specialists import _visual_win_check_handle, _visual_win_list
+
+    if parent.closed:
+        raise UnsafePathError("Source directory handle is closed")
+    _visual_win_check_handle(parent.handle, directory=True)
+    yield from _visual_win_list(parent.handle)
+
+
+def open_source_file_fd(parent, name):
+    """Open a single-link regular source file relative to its pinned parent."""
+    handle = _source_relative_handle(parent, name, directory=False)
+    try:
+        info = _BY_HANDLE_FILE_INFORMATION()
+        if (not _GetFileInformationByHandle(handle, ctypes.byref(info))
+                or info.dwFileAttributes & (_FILE_ATTRIBUTE_DIRECTORY | _FILE_ATTRIBUTE_REPARSE_POINT)
+                or info.nNumberOfLinks != 1):
+            raise UnsafePathError("Refusing to read an unverifiable or multiply-linked source file")
+        identity = _file_id(handle, name)
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        _CloseHandle(handle)
+        raise
+    return fd, identity
 
 
 def open_regular_file_fd(path: Path | str, *, create_new=False, write=False):

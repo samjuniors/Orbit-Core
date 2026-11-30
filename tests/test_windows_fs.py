@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ import orbit_windows_fs
 import orbit_project_audit
 import orbit_source_audit
 import orbit_agent_factory
+import orbit_mcp
 
 
 @unittest.skipUnless(os.name == "nt", "Windows handle semantics required")
@@ -28,6 +30,11 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.root.mkdir()
         self.outside = Path(self.temp.name) / "outside"
         self.outside.mkdir()
+        # tempfile can inherit an 8.3 path. Direct audits take the canonical
+        # root; retain the original spelling for the separate admission check.
+        self.requested_root = self.root
+        self.root = self.root.resolve(strict=True)
+        self.outside = self.outside.resolve(strict=True)
 
     def test_root_identity_uses_128_bit_file_id(self):
         # ReFS file IDs are 128-bit; the 64-bit index is not unique there.
@@ -38,6 +45,45 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertEqual(len(id_a), 16)
         self.assertEqual(vol_a, vol_b)
         self.assertNotEqual(id_a, id_b)
+
+    def test_source_audit_temp_root_pins_against_canonical_path(self):
+        # Confirm whether the original runner fixture explains the old CI
+        # failure. Emit the outcome without leaking any host path components.
+        fs = orbit_windows_fs
+        differs = self.requested_root != self.root
+        if differs:
+            with self.assertRaisesRegex(fs.UnsafePathError, "does not match the validated project root"):
+                fs.pin_source_root(self.requested_root, expected_path=self.requested_root)[0].close()
+        pins, _ = fs.pin_source_root(self.requested_root, expected_path=self.root)
+        with pins:
+            print(f"Windows source fixture: raw/canonical spelling differs={differs}; "
+                  "canonical admission passed")
+
+    def test_mcp_source_scan_accepts_ntfs_short_spelling_of_validated_root(self):
+        import ctypes
+        from ctypes import wintypes
+
+        project = self.root / "Long Windows source fixture"
+        project.mkdir()
+        contents = b"value = 1\n"
+        (project / "main.py").write_bytes(contents)
+        get_short_path = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+        get_short_path.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        get_short_path.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(32768)
+        count = get_short_path(str(project), buf, len(buf))
+        if not count or count >= len(buf) or Path(buf.value) == project:
+            self.skipTest("Disposable volume did not supply a distinct 8.3 path")
+        alias = Path(buf.value)
+        self.assertEqual(alias.resolve(strict=True), project)
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {"project_root": str(alias), "project": "sample",
+                "action": "source_reconcile", "confirm_read": True}
+        with mock.patch.object(orbit_mcp, "source_snapshot_key", return_value=b"k" * 32):
+            result = orbit_mcp.execute(conn, "orbit_project_findings", args)["source_audit"]
+        self.assertEqual(result["status"], "SCANNED")
+        self.assertEqual(result["summary"]["source_bytes_read"], len(contents))
 
     def test_rooted_relative_path_and_nul_component_are_rejected(self):
         with self.assertRaises(ValueError):
@@ -156,8 +202,9 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertNotIn("junction/outside-secret.py",
                          structural["discovered"]["test_files"])
         source = orbit_source_audit.scan_source(self.root)
-        self.assertNotIn("junction/outside-secret.py",
-                         source["unreadable_paths"])
+        self.assertEqual(source["status"], "INCOMPLETE")
+        self.assertEqual(source["unreadable_paths"], ["junction"])
+        self.assertFalse(source["source_contents_read"])
 
     def _junction(self, link, target):
         result = subprocess.run(
@@ -194,55 +241,119 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertFalse(any("outside-secret.py" in path
                              for path in result["discovered"]["test_files"]))
 
-    def test_source_scan_rejects_junction_swapped_after_enumeration(self):
-        victim = self.root / "victim"
-        victim.mkdir()
-        secret = self.outside / "outside-secret.py"
-        secret.write_text("SHOULD_NEVER_BE_READ", encoding="utf-8")
-        original_pin = orbit_windows_fs.PinSet.pin
-        swapped = False
+    def test_source_scan_fails_closed_when_an_enumerated_directory_cannot_be_pinned(self):
+        child = self.root / "child"
+        child.mkdir()
+        (child / "main.py").write_text("value = 1", encoding="utf-8")
+        original = orbit_windows_fs.pin_source_child
+        observed = []
 
-        def swap_before_pin(pin_set, path):
-            nonlocal swapped
-            candidate = Path(path)
-            if (candidate.name.casefold() == victim.name.casefold()
-                    and candidate.parent.name.casefold() == self.root.name.casefold()
-                    and not swapped):
-                swapped = True
-                os.rename(victim, self.root / "victim-original")
-                self._junction(victim, self.outside)
-            return original_pin(pin_set, path)
+        def stale_child(pins, parent, name):
+            if parent.path == self.root and name == child.name:
+                observed.extend(pins.handles)
+                raise orbit_windows_fs.UnsafePathError("Synthetic child identity failure")
+            return original(pins, parent, name)
 
-        with mock.patch.object(orbit_windows_fs.PinSet, "pin", swap_before_pin):
+        with mock.patch.object(orbit_windows_fs, "pin_source_child", side_effect=stale_child), \
+                mock.patch.object(orbit_windows_fs, "open_source_file_fd") as open_file:
             result = orbit_source_audit.scan_source(self.root)
-        self.assertTrue(swapped, "The junction replacement must occur before the descendant pin")
+        open_file.assert_not_called()
         self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["unreadable_paths"], ["child"])
         self.assertFalse(result["source_contents_read"])
-        self.assertNotIn("SHOULD_NEVER_BE_READ", str(result))
+        self.assertTrue(observed)
+        self.assertTrue(all(pin.closed for pin in observed))
 
-    def test_source_scan_rejects_hardlink_inserted_before_open(self):
+    def test_source_scan_rejects_a_multiply_linked_file_without_reading(self):
         source = self.root / "main.py"
-        source.write_text("value = 1\\n", encoding="utf-8")
-        external = self.outside / "external.py"
-        external.write_text("EXTERNAL_CONTENT_MUST_NOT_BE_READ", encoding="utf-8")
-        original_open = orbit_windows_fs.open_regular_file_fd
-        swapped = False
-
-        def replace_with_hardlink(path, **kwargs):
-            nonlocal swapped
-            candidate = Path(path)
-            if candidate.name.casefold() == source.name.casefold() and candidate.parent.name.casefold() == self.root.name.casefold() and not swapped:
-                swapped = True
-                source.unlink()
-                os.link(external, source)
-            return original_open(path, **kwargs)
-
-        with mock.patch.object(orbit_windows_fs, "open_regular_file_fd", replace_with_hardlink):
-            result = orbit_source_audit.scan_source(self.root)
-        self.assertTrue(swapped, "The hard-link replacement must occur before the file open")
+        source.write_text("value = 1", encoding="utf-8")
+        os.link(source, self.root / "linked.py")
+        result = orbit_source_audit.scan_source(self.root)
         self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(set(result["unreadable_paths"]), {"main.py", "linked.py"})
+        self.assertEqual(result["summary"]["source_bytes_read"], 0)
+
+    def test_source_scan_revalidates_file_identity_before_reading(self):
+        (self.root / "main.py").write_text("value = 1", encoding="utf-8")
+        original = orbit_windows_fs.open_source_file_fd
+        calls = 0
+
+        def open_file(parent, name):
+            nonlocal calls
+            calls += 1
+            fd, (volume, file_id) = original(parent, name)
+            if calls == 2:
+                file_id = bytes([file_id[0] ^ 1]) + file_id[1:]
+            return fd, (volume, file_id)
+
+        with mock.patch.object(orbit_windows_fs, "open_source_file_fd", side_effect=open_file):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(calls, 2)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["unreadable_paths"], ["main.py"])
+        self.assertEqual(result["summary"]["source_bytes_read"], 0)
+
+    def test_source_scan_has_no_pathname_enumeration_or_leaf_fallback(self):
+        nested = self.root / "src"
+        nested.mkdir()
+        contents = b"value = 1"
+        (nested / "main.py").write_bytes(contents)
+        fail = AssertionError("Source audit unexpectedly used a pathname operation")
+        with mock.patch.object(os, "scandir", side_effect=fail), \
+                mock.patch.object(orbit_windows_fs, "pin_directory_chain", side_effect=fail), \
+                mock.patch.object(orbit_windows_fs, "open_regular_file_fd", side_effect=fail):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(result["status"], "SCANNED")
+        self.assertEqual(result["summary"]["source_files"], 1)
+        self.assertEqual(result["summary"]["source_bytes_read"], len(contents))
+
+    def test_source_scan_holds_a_directory_open_until_the_read_finishes(self):
+        child = self.root / "src"
+        child.mkdir()
+        (child / "main.py").write_text("value = 1", encoding="utf-8")
+        original = orbit_windows_fs.open_source_file_fd
+        observed = []
+
+        def open_file(parent, name):
+            if parent.path == child:
+                observed.append(parent)
+                with self.assertRaises(PermissionError):
+                    child.rename(self.root / "renamed")
+            return original(parent, name)
+
+        with mock.patch.object(orbit_windows_fs, "open_source_file_fd", side_effect=open_file):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(result["status"], "SCANNED")
+        self.assertEqual(result["summary"]["source_files"], 1)
+        self.assertEqual(len(observed), 2)
+        self.assertTrue(all(pin.closed for pin in observed))
+        child.rename(self.root / "renamed")
+
+    def test_source_scan_blocks_unverified_volume_without_enumerating(self):
+        with mock.patch.object(orbit_windows_fs, "_GetDriveTypeW", return_value=4), \
+                mock.patch.object(orbit_windows_fs, "_open_handle") as open_anchor:
+            result = orbit_source_audit.scan_source(self.root)
+        open_anchor.assert_not_called()
+        self.assertEqual(result["scan_mode"], "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL")
+        self.assertIsNone(result["inventory_snapshot_sha256"])
         self.assertFalse(result["source_contents_read"])
-        self.assertNotIn("EXTERNAL_CONTENT_MUST_NOT_BE_READ", str(result))
+
+    def test_mcp_source_scan_rejects_reparse_ancestor_in_original_selection(self):
+        canonical = self.root / "nested"
+        canonical.mkdir()
+        alias = Path(self.temp.name) / "alias"
+        self._junction(alias, self.root)
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {"project_root": str(alias / "nested"), "project": "sample",
+                "action": "source_reconcile", "confirm_read": True}
+        self.assertEqual(orbit_mcp.project_root(args), canonical.resolve())
+        with mock.patch.object(orbit_mcp, "source_snapshot_key", return_value=b"k" * 32), \
+                mock.patch.object(orbit_windows_fs, "source_directory_entries") as entries:
+            result = orbit_mcp.execute(conn, "orbit_project_findings", args)["source_audit"]
+        entries.assert_not_called()
+        self.assertEqual(result["scan_mode"], "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL")
+        self.assertFalse(result["source_contents_read"])
 
     def test_safe_structural_and_source_scans_work(self):
         (self.root / "src").mkdir()
