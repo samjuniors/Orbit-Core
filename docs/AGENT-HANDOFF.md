@@ -1,5 +1,21 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-11-30 - #184 Windows DPAPI source-audit key (draft PR #204)
+
+- Branch `fix/v034-184-windows-dpapi-key-20261130`, commit `e4dfebc95a7a2533f6c37fa83ad25b3a05d5781b`, stacked on draft [#203](https://github.com/samjuniors/Orbit-Core/pull/203) → [#202](https://github.com/samjuniors/Orbit-Core/pull/202) → [#201](https://github.com/samjuniors/Orbit-Core/pull/201). Draft [PR #204](https://github.com/samjuniors/Orbit-Core/pull/204) is open, mergeable, not approved or merged.
+- Windows now stores the 32-byte source-audit key as a versioned DPAPI **CurrentUser** blob (UI forbidden; no LocalMachine flag). Legacy raw 32-byte keys are protected and atomically replaced without changing the key bytes, preserving keyed snapshot identity. New keys are staged exclusively, flushed and published with no-replace/write-through semantics; concurrent creators validate the winner. Corrupt, malformed or unprotectable keys fail closed.
+- Key admission uses the original configured DB path, requires an absolute local NTFS path, pins the parent chain, rejects reparse/junction and hard-linked DB/key files, verifies current-user ownership and rejects DACL write access for other principals. **SQLite's database-open path is not changed.** DPAPI blobs are bound to the current Windows user profile and are not portable across accounts/devices.
+- Native Windows x64 CPython 3.12.10 on disposable LocalAppData test directories only: `test_windows_source_key.py` 13/13; `test_source_audit.py` 12 PASS/3 skips; `test_windows_fs.py` 30/30; `test_protocol_validation.py` 10/10; `test_windows_mission_interop.py` 2/2; `test_release_cli_setup.py` 11/11; `test_plugin_suite.py` 5/5; `test_universal.py` 31 PASS/2 skips. No existing DB/key/profile was read or modified.
+- `prepare_release_candidate.py --rebuild-content-drift` regenerated the unpublished v0.34.0 MCPB (SHA-256 `139aea5fe60b3e9ab3fcab640e0748950c93fd9a9ad329c00297f38824527eb5`). Strict bundle and release readiness passed. ZIP verification passed: Universal Setup `23328518c5f69a247968dc4efabd48e75690079b9de2af67af83ac10c9685c5b`; Antigravity `18130510f39ed857df1ffe121d99477af4ac4f71d22778ebcc859e626ed216e3`; Plugin Suite `e6d4d6305fd4217015c03df7f059d8e6fd02f3b89a69564d8590e9c4ac12fc20`. Disposable ZIP/MCP stdio smoke: 59 tools, PASS; no real IDE/UI/browser acceptance.
+- Full local `unittest discover` exceeded the 120-second tool limit; no full-suite result is claimed. Exact-head hosted CI and independent security review are pending. Fresh Windows profile, second-user/profile and actual DPAPI recovery acceptance remain NOT VERIFIED.
+- Issue #184 stays OPEN. Issues #183, #188 and #189 remain separate open gates. v0.34.0 remains **HOLD**; keep PRs #200–#204 draft. No merge, release, installation, deployment or existing-profile migration.
+
+## 2026-11-30 - #201 PowerShell downloaded-launch policy follow-up
+
+- PR #201 head is `aebadd403d294282776965b03973a040e024f329` (two commits). The launcher checks MachinePolicy/UserPolicy and refuses if Group Policy is configured; otherwise it uses a disclosed child-process-only PowerShell Bypass for the bootstrap, without changing saved CurrentUser/LocalMachine settings.
+- Native Windows CPython 3.12.10: setup discovery/policy tests 8/8 and plugin suite 5/5 PASS. Mark-of-the-Web was simulated under this machine's RemoteSigned policy. A real GPO-managed host and fresh Windows profile were not tested. Earlier full-suite attempt at the prior #201 head had 57 Git fixture setup failures (`GIT_CONFIG_VALUE_0`); full-suite evidence remains incomplete.
+
+
 ## 2026-11-30 - #189 Windows supervisor upgrade exclusion (draft review)
 
 - `fix/v034-189-windows-mission-interop`, stacked on #202 `930bccf7e86a40261500cb40a3d8fa3f8abc3190`. Windows now explicitly preserves the original Global mutex name and handle-existence protocol across upgrades; unknown Win32 results are unsafe, not acquired. Do not switch to waiting for ownership: older versions create the mutex unowned. The default DACL is unchanged.
@@ -18,7 +34,7 @@
 - Scope: `Orbit Setup.cmd` only. `Orbit.ps1` and the Claude marketplace stdio bootstrap still require separate review. Windows PowerShell policy remains in force; downloaded ZIP launch behavior under restrictive profiles is not verified. Keep release HOLD and all release-host acceptance separate.
 
 **Status:** maintained handoff contract plus a dated engineering snapshot, **not** authorization to merge, install, or release.
-**Last reviewed:** 2026-11-27 (Asia/Kolkata).
+**Last reviewed:** 2026-11-30 (Asia/Kolkata).
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 

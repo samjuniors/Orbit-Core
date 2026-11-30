@@ -1,5 +1,19 @@
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
+## Windows source-audit key follow-up — draft PR #204
+
+- Branch `fix/v034-184-windows-dpapi-key-20261130`, commit `e4dfebc95a7a2533f6c37fa83ad25b3a05d5781b`, draft [PR #204](https://github.com/samjuniors/Orbit-Core/pull/204), stacked on #203 → #202 → #201.
+- Windows source-audit keys now use DPAPI CurrentUser. Legacy raw 32-byte keys migrate atomically without changing the key bytes. New publication is exclusive/no-replace; staging is flushed and publication is write-through. Malformed/corrupt/unprotectable keys fail closed.
+- Original configured DB path admission requires absolute local NTFS, a pinned parent chain, regular single-link DB/key files, current-user ownership and no untrusted DACL write access. SQLite's own database-open path is unchanged. DPAPI is tied to the current Windows user profile.
+- Native Windows CPython 3.12.10 disposable tests: DPAPI/key 13/13; source audit 12 pass/3 skips; Windows filesystem 30/30; protocol 10/10; mission interop 2/2; release CLI 11/11; plugin suite 5/5; universal 31 pass/2 skips. Strict bundle, release readiness, ZIP verification and 59-tool disposable stdio smoke pass.
+- Full local unittest suite exceeded the 120-second execution limit; exact-head hosted CI, independent review, fresh-profile and second-user/profile acceptance are pending. Issue #184 stays open. v0.34.0 remains HOLD.
+
+## Windows Setup execution-policy follow-up — PR #201
+
+- Head `aebadd403d294282776965b03973a040e024f329`. Setup checks MachinePolicy/UserPolicy and refuses to run when Group Policy is configured. Otherwise, it uses a disclosed PowerShell Bypass only for the child bootstrap process; saved CurrentUser/LocalMachine policy is not changed.
+- Native Windows CPython 3.12.10: discovery/policy tests 8/8 and plugin suite 5/5 PASS. Mark-of-the-Web was simulated under RemoteSigned; no real GPO-managed machine or fresh profile was tested. Full-suite evidence remains incomplete.
+
+
 ## v0.34 Windows Setup follow-up (2026-11-30)
 
 - Draft Windows one-click setup change removes bare helper lookup, validates candidate paths and prefers supported PATH Python with Tkinter. Registered interpreter fallback and explicit `ORBIT_PYTHON` are covered by disposable discovery tests on native Windows.

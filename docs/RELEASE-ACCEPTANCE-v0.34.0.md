@@ -1,5 +1,14 @@
 # v0.34.0 — Release candidate acceptance record
 
+## 2026-11-30 - Windows DPAPI key and Setup policy follow-ups (release HOLD)
+
+- Draft PR #204 (`e4dfebc95a7a2533f6c37fa83ad25b3a05d5781b)) adds Windows CurrentUser DPAPI storage for the source-audit key, atomic legacy raw-key migration preserving the exact key bytes, exclusive staging and write-through publication. Original configured DB path admission requires absolute local NTFS, pinned ancestors, regular single-link files, current-user ownership and no untrusted DACL write access. SQLite's database-open path remains unchanged.
+- Native Windows CPython 3.12.10 disposable evidence: Windows DPAPI/key 13/13; source audit 12 pass/3 skips; Windows filesystem 30/30; protocol 10/10; mission interop 2/2; release CLI 11/11; plugin suite 5/5; universal 31 pass/2 skips. Strict bundle, release readiness, ZIP verification and disposable 59-tool stdio smoke passed. MCPB SHA-256: `139aea5fe60b3e9ab3fcab640e0748950c93fd9a9ad329c00297f38824527eb5`.
+- Full local unittest suite timed out at 120 seconds; exact-head CI and independent review are pending. DPAPI is bound to the current Windows user profile. Fresh-profile and second-user acceptance are NOT VERIFIED. The SQLite opening path is not changed.
+- PR #201 head `aebadd403d294282776965b03973a040e024f329` also adds a Group Policy refusal and disclosed child-process-only PowerShell Bypass for the Setup bootstrap. Native Windows discovery/policy tests 8/8 and plugin suite 5/5 pass; actual GPO-managed host and fresh-profile tests are not run.
+- PRs #200–#204 remain draft/unmerged. Issues #183/#184/#188/#189 remain open as applicable. v0.34.0 **HOLD**; no merge, release, install or deployment is authorized.
+
+
 ## 2026-11-30 - Later draft stack evidence (release HOLD)
 
 - #200 POSIX lock-parent exact-head CI: [46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397), 7/7 PASS at `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`.
