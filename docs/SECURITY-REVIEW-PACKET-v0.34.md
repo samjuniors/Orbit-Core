@@ -149,7 +149,7 @@ Verify:
 - DPAPI blobs are user-profile-bound. Confirm backup/recovery expectations and explicitly test the intended behavior after account/profile migration or on a second Windows user.
 - The new module is present in the universal installer inventory, canonical runtime, Claude plugin mirror, MCPB and plugin packages.
 
-Native Windows CPython 3.12.10 disposable tests currently report 13/13 in `test_windows_source_key.py`, including round-trip, legacy migration with stable snapshot digest, concurrent creation/migration, injected publication failures, corrupt files, hard links, junctions and DACL refusal. This is implementation evidence, not independent approval. Full-suite local execution timed out at 120 seconds; exact-head CI and independent review are pending.
+Native Windows CPython 3.12.10 disposable tests report 13/13 in `test_windows_source_key.py`, including round-trip, legacy migration with stable snapshot digest, concurrent creation/migration, injected publication failures, corrupt files, hard links, junctions and DACL refusal. These focused tests were run before the final stack-sync head `3715e31`; combined-head rerun is pending because the paired Windows device went offline. This is implementation evidence, not independent approval. Full-suite local execution timed out at 120 seconds; exact-head CI and independent review are pending.
 
 ### Current exact-head review findings to resolve
 
