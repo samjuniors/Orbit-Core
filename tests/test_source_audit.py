@@ -1,5 +1,6 @@
 """Tests for bounded, consented, non-executing source audits."""
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -19,6 +20,9 @@ class SourceAuditTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "project"
         self.root.mkdir()
+        if os.name == "nt":
+            # Match the canonical root supplied by MCP after scope validation.
+            self.root = self.root.resolve(strict=True)
 
     @unittest.skipUnless(orbit_source_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_source_review_signals_are_not_confirmed_defects_and_raw_code_is_not_returned(self):

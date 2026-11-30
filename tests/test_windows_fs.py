@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 import subprocess
 import sys
@@ -31,6 +30,11 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.root.mkdir()
         self.outside = Path(self.temp.name) / "outside"
         self.outside.mkdir()
+        # tempfile can inherit an 8.3 path. Direct audits take the canonical
+        # root; retain the original spelling for the separate admission check.
+        self.requested_root = self.root
+        self.root = self.root.resolve(strict=True)
+        self.outside = self.outside.resolve(strict=True)
 
     def test_root_identity_uses_128_bit_file_id(self):
         # ReFS file IDs are 128-bit; the 64-bit index is not unique there.
@@ -42,44 +46,44 @@ class WindowsFilesystemTests(unittest.TestCase):
         self.assertEqual(vol_a, vol_b)
         self.assertNotEqual(id_a, id_b)
 
-    def test_source_audit_temp_root_can_be_pinned(self):
-        # Check admission directly rather than the generic public scan failure.
-        # Keep diagnostic output independent of the runner's absolute paths.
+    def test_source_audit_temp_root_pins_against_canonical_path(self):
+        # Confirm whether the original runner fixture explains the old CI
+        # failure. Emit the outcome without leaking any host path components.
         fs = orbit_windows_fs
-        component_opens = 0
-        pin_child = fs.pin_source_child
+        differs = self.requested_root != self.root
+        if differs:
+            with self.assertRaisesRegex(fs.UnsafePathError, "does not match the validated project root"):
+                fs.pin_source_root(self.requested_root, expected_path=self.requested_root)[0].close()
+        pins, _ = fs.pin_source_root(self.requested_root, expected_path=self.root)
+        with pins:
+            print(f"Windows source fixture: raw/canonical spelling differs={differs}; "
+                  "canonical admission passed")
 
-        def count_open(*args):
-            nonlocal component_opens
-            component_opens += 1
-            return pin_child(*args)
+    def test_mcp_source_scan_accepts_ntfs_short_spelling_of_validated_root(self):
+        import ctypes
+        from ctypes import wintypes
 
-        with mock.patch.object(fs, "pin_source_child", side_effect=count_open):
-            try:
-                pins, _ = fs.pin_source_root(self.root, expected_path=self.root)
-            except OSError as error:
-                ntstatus = re.search(r"\bNTSTATUS 0x[0-9A-F]{8}\b", str(error))
-                drive_type = fs._GetDriveTypeW(self.root.anchor)
-                filesystem = "unavailable"
-                try:
-                    with fs.pin_directory(self.root.anchor) as anchor:
-                        name = fs.ctypes.create_unicode_buffer(32)
-                        if fs._GetVolumeInformationByHandleW(
-                                anchor.handle, None, 0, None, None, None, name, len(name)):
-                            filesystem = name.value if name.value in {"NTFS", "ReFS"} else "other"
-                except OSError:
-                    pass
-                # Do not chain the raw exception: it may carry an absolute path.
-                raise AssertionError(
-                    "Disposable source root refused: "
-                    f"drive_type={drive_type}, filesystem={filesystem}, "
-                    f"component_opens={component_opens}/{len(self.root.parts) - 1}, "
-                    f"error_type={type(error).__name__}, "
-                    f"os_code={getattr(error, 'winerror', None) or error.errno}, "
-                    f"native_status={ntstatus.group() if ntstatus else 'unavailable'}"
-                ) from None
-            else:
-                pins.close()
+        project = self.root / "Long Windows source fixture"
+        project.mkdir()
+        contents = b"value = 1\n"
+        (project / "main.py").write_bytes(contents)
+        get_short_path = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+        get_short_path.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        get_short_path.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(32768)
+        count = get_short_path(str(project), buf, len(buf))
+        if not count or count >= len(buf) or Path(buf.value) == project:
+            self.skipTest("Disposable volume did not supply a distinct 8.3 path")
+        alias = Path(buf.value)
+        self.assertEqual(alias.resolve(strict=True), project)
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {"project_root": str(alias), "project": "sample",
+                "action": "source_reconcile", "confirm_read": True}
+        with mock.patch.object(orbit_mcp, "source_snapshot_key", return_value=b"k" * 32):
+            result = orbit_mcp.execute(conn, "orbit_project_findings", args)["source_audit"]
+        self.assertEqual(result["status"], "SCANNED")
+        self.assertEqual(result["summary"]["source_bytes_read"], len(contents))
 
     def test_rooted_relative_path_and_nul_component_are_rejected(self):
         with self.assertRaises(ValueError):
