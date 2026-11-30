@@ -41,7 +41,18 @@
   | F opt-out | BLOCKED (shell failed); 0 Orbit calls | BLOCKED; 0 Orbit calls | opt-out respected, task not completed |
 
   Codex has no `/orbit` equivalent in this branch; its installed `~/.codex/skills/orbit` was shared by both arms. Orbit's MCP server ran outside Codex's sandbox, so Orbit tools worked even when shell commands did not.
-- **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex M/F need a run from the owner's own terminal or the Codex app, where the elevated sandbox can decrypt its credentials. Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
+- **Antigravity headless (2026-11-30, agy CLI 1.5.14, `agy -p --output-format stream-json`, installed Orbit Universal v0.32.0 registered as `orbit-core-native`; candidate NOT RUN because `agy mcp add` has no session scope and would change the owner's global config):**
+
+  | Scenario | v0.32.0 | Status |
+  |---|---|---|
+  | Instructions reach model | `NONE` (v0.32.0 has none) | expected |
+  | Orbit tool callable | without allow-rule: `call_mcp_tool` auto-denied in headless mode; with session-only `--settings` `permissions.allow` for six Orbit tools: `orbit_project_scan` succeeded | PASS |
+  | A reopen existing project | 0 Orbit attempts (only `run_command`, `read_file`); answered from git and files | FAIL (no unprompted use) |
+  | M multi-step feature, n=2 | first action a shell command; headless auto-denied it and the turn ended with no files changed; 0 Orbit attempts before that | BLOCKED |
+  | F opt-out | 0 Orbit calls; answered correctly (4 lines) | PASS |
+
+  Headless Antigravity needs explicit `permissions.allow` rules for MCP tools and commands; the CLI suggests `--dangerously-skip-permissions`, which was not used.
+- **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex M/F need a run from the owner's own terminal or the Codex app, where the elevated sandbox can decrypt its credentials. Antigravity candidate runtime NOT RUN (needs owner approval for a temporary global `agy mcp add`, or a run inside the Antigravity IDE). #183/#184/#188/#189 unchanged by this branch.
 - **Change (this branch):** new user-invoked skill `source/claude-code/skills/orbit/SKILL.md` (`disable-model-invocation: true`), packaged by `scripts/build_plugin_suite.py` as `/orbit-core:orbit`. Automatic use still comes only from server instructions and `orbit-workflow-skill`.
 - **Next safe action:** owner tries `/orbit-core:orbit <task>` in the desktop app after installing the candidate plugin; then repeat the harness for Codex and Antigravity. Do not claim automatic multi-step coordination: only the explicit command is demonstrated.
 
