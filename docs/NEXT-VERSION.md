@@ -5,7 +5,7 @@
 ### Candidate and evidence
 - Integrated draft [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), branch `claude/funny-bell-sxccz9`, head `cdc764762c06774293dad5e8e341e79b4a632661`, based on main `fae73b3027c7ac88d1386754093014c960e1b321`.
 - Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. The candidate has 59 MCP tools and four package artifacts whose SHA-256 sidecars were checked. Artifacts are not a published release.
-- PR #191 remains draft with 19 unresolved review threads; automated review comments are not independent human security approval. Signed-in Claude Code/Codex/Antigravity acceptance is not recorded.
+- PR #191 remains draft with 12 unresolved of 19 total review threads (7 resolved); automated review comments are not independent human security approval. Signed-in Claude Code/Codex/Antigravity acceptance is not recorded.
 - Windows descendant operations still use pathname opens followed by final-path verification. Do not describe this as fully handle-relative.
 - Candidate #183 changes use 128-bit `FILE_ID_INFO` and fail closed where unavailable, but filesystem support and descendant-open semantics need independent acceptance.
 - Candidate #184 uses locator-only `evidence_ref_sha256`; not merged to main.
@@ -33,7 +33,7 @@
 
 ## 2026-11-28 22:53 IST — current release decision
 
-**v0.34.0: HOLD.** The integrated draft [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, including Windows Python 3.12 and the two MCP subprocess stress jobs. It remains a large draft with 19 unresolved review threads, no human security approval and no signed-in owner-profile acceptance across Claude Code, Codex and Antigravity.
+**v0.34.0: HOLD.** The integrated draft [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, including Windows Python 3.12 and the two MCP subprocess stress jobs. It remains a large draft with 12 unresolved of 19 total review threads (7 resolved), no human security approval and no signed-in owner-profile acceptance across Claude Code, Codex and Antigravity.
 
 The latest Windows filesystem implementation checks the final path of an opened handle before returning it, but still performs descendant opens by pathname. Do not describe it as fully handle-relative. The accepted threat model and filesystem support matrix require independent review.
 
@@ -384,7 +384,7 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 **Release decision: v0.34.0 remains HOLD.**
 
 ### P0 — integrated candidate security review
-- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, but all 19 review threads remain unresolved.
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft at `cdc764762c06774293dad5e8e341e79b4a632661`; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7, but of 19 total review threads, 7 are resolved and 12 remain unresolved.
 - Review the POSIX `openat2` post-open rename/write window: lookup confinement and post-write revalidation do not prevent a same-user move between open and write. Decide whether best-effort detection meets the accepted threat model or stronger write semantics are required.
 - Review Windows descendant pathname opens/final-path verification; do not call this fully handle-relative. Validate NTFS/ReFS/SMB behavior and fail closed where guarantees are unavailable.
 - Independently accept #183 filesystem identity/reparse behavior, #184 digest/key storage and #189 mutex namespace/DACL plus POSIX parent trust. Automated review comments are leads, not human security approval.
