@@ -15,8 +15,21 @@
 - **Change:** MCP `initialize` now returns concise, optional `instructions` naming `orbit_project_resume`/`scan`, `orbit_task_plan`/`list` and `orbit_project_checkpoint`, with no-overclaim and untrusted-data rules. The shared skill (generator `scripts/build_antigravity_plugin.py`, so Antigravity gets it too) gets a `Use when…` trigger description and a workflow table (start/resume, build/debug, review, mission, progress, pause/handoff, recover) naming only real tools. Two regression tests in `tests/test_protocol_validation.py`. MCPB rebuilt from exact source.
 - **Verified locally (native Windows, Python 3.12):** full `unittest discover` 944 tests OK (67 skipped); `check_version.py --strict-bundle` OK; `check_release_readiness.py` PASS; `claude plugin validate` passed; `initialize` smoke returns the instructions. Headless `claude -p --plugin-dir … --setting-sources project` loaded the candidate plugin v0.34.0, MCP `connected`, 59 tools, skill discovered (baseline v0.33.1: 57 tools).
 - **Live tool invocation (v0.33.1, this desktop session):** `orbit_project_resume` (compact) and `orbit_task_list` returned real results for this repo (`checkpoint MISSING`, `NO_BUILD`, 0 tasks).
-- **BLOCKED / NOT VERIFIED:** model behaviour with the new instructions (scenarios A–G) — headless CLI returned `401 Not logged in`; the owner must sign in to the CLI (or test in the desktop app after installing the candidate plugin). Linux local run NOT RUN (CI only). Codex and Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
-- **Next safe action:** owner signs in to `claude` CLI, then rerun the A/B harness (baseline v0.33.1 vs candidate, prompts that never mention Orbit) and record whether Orbit tools are actually invoked; only then claim automatic use.
+- **Headless A/B acceptance (2026-11-30, owner-signed-in CLI 2.1.307, `claude -p --plugin-dir <plugin> --setting-sources project`, Windows, scratch 3-file git project with a seeded percent-discount bug; prompts never name Orbit tools; one run per cell):**
+
+  | Scenario | v0.33.1 (no instructions) | Candidate | Status |
+  |---|---|---|---|
+  | Instructions reach model | replied `NONE` | quoted the Orbit instructions verbatim | PASS |
+  | A/B reopen existing project | Skill → `orbit_project_resume` | `orbit_project_resume` after reading code | PASS both; no measurable uplift |
+  | C small feature | 0 Orbit calls | 0 Orbit calls | FAIL (model judged Orbit unnecessary for a one-line change) |
+  | D debug | 0 Orbit calls | 0 Orbit calls | FAIL (same) |
+  | E pause → new process | not run | `orbit_project_checkpoint` preview + confirmed write; restart recovered state by reading `.orbit/STATE.md`, not `orbit_project_resume` | PARTIAL |
+  | F opt-out ("without Orbit") | 0 Orbit calls | 0 Orbit calls | PASS |
+  | G fresh profile | user settings excluded; owner auth and cached plugins remain | same | PARTIAL |
+
+  Conclusion: Orbit is used for resume/checkpoint moments but **not** automatically for small feature/debug work; do not claim automatic use for those. n=1 per cell; model behaviour varies between runs. Multi-step feature and new-project (A-new) scenarios NOT RUN. The CLI needed the desktop app's inherited `CLAUDE*`/`ANTHROPIC_*` variables cleared, and the owner's user settings route the CLI to a third-party inference gateway that returned 503, hence `--setting-sources project`.
+- **NOT VERIFIED:** Linux local run NOT RUN (CI only). Codex and Antigravity host acceptance NOT RUN this session. #183/#184/#188/#189 unchanged by this branch.
+- **Next safe action:** decide whether Orbit should be used for small feature/debug tasks at all; if yes, test a stronger but still optional instruction (e.g. register a task before multi-file changes) with n≥3 runs per arm on a multi-step feature, then run the same harness for Codex and Antigravity.
 
 ## 2026-11-27 — v0.34 Windows handle-pinning and POSIX descriptor-relative source-audit implementation
 
