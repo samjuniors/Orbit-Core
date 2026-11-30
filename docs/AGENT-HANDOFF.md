@@ -5,6 +5,12 @@
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
 **Applies to:** ChatGPT, Claude Code, Codex, Antigravity and other authorized coding hosts. **Not** the separate Orbit Commander project (paused by owner).
 
+## 2026-11-30 — #184 source snapshot digest slice (draft review)
+
+- Branch `fix/v034-184-source-digest`, stacked on #198 at `d69d1457c12da8d6b6a12295fb011ec9fa3694ee`. The former digest depended on traversal order and omitted stable bounded bytes rejected as non-UTF-8. Both adapters now use the same versioned, domain-separated HMAC transcript over sorted path, length and content digest records. Stable non-UTF-8 data contributes without returning source contents or changing its incomplete audit status. Process-only preview fingerprints are labeled and cannot be persisted when key loading fails. First v2 snapshot need not match the old format even for unchanged source.
+- Native Windows x64 CPython 3.12.10 with disposable `ORBIT_LOCAL_DB`: `py -3.12 -m unittest discover -s tests -p <pattern>` PASS: source audit 12 passed/3 skipped; readiness 16/16; Windows filesystem 30/30; MCP protocol 10/10. Tests include an independently calculated transcript, same-length invalid-byte changes and refusal to persist a process key. Exact-head hosted Linux/Windows CI and independent review remain separate.
+- Existing HMAC key storage was not modified. Windows ACL/reparse safety, POSIX parent ownership and persistent key durability remain open under #184. Next: trust and storage checks for the installation key without writing to the owner profile. #189, #188, Windows Python discovery and native release-host acceptance remain separate. v0.34.0 remains HOLD.
+
 ## 2026-11-30 — #183 Windows candidate writer slice (draft review)
 
 - Branch `fix/v034-183-windows-candidate`, isolated and stacked on structural inventory draft #197 at `fb5af90bdd7d34061f60757e2f88285fa1b617d1`. Prior candidate directory creation and leaf writes used absolute descendant paths despite pinned ancestors. The candidate now uses the original Windows project selection and the verified canonical root; owner-profile probes and all candidate creates are relative to pinned local NTFS handles. Candidate directory and file creation are exclusive; no pathname fallback. Write failures attempt rollback only on the newly created file handle, report uncertainty if cleanup fails, and do not remove parent folders by name. Existing agent profiles are not overwritten.
