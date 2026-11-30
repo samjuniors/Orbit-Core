@@ -1,5 +1,10 @@
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
+## v0.34 Windows Setup follow-up (2026-11-30)
+
+- Draft Windows one-click setup change removes bare helper lookup, validates candidate paths and prefers supported PATH Python with Tkinter. Registered interpreter fallback and explicit `ORBIT_PYTHON` are covered by disposable discovery tests on native Windows.
+- This does not validate the Claude marketplace bootstrap, a clean Windows account, or actual IDE installation and activation. The independent review, security and signed-in host gates below remain open; v0.34.0 stays on HOLD.
+
 v0.34.0 requires that a connected Claude Code agent is shown to **actually invoke** Orbit in an existing project without being told the tool names. The 2026-11-30 investigation and fix are recorded in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). Gate status: server instructions and skill triggers implemented and Windows-tested; headless A/B shows Orbit used for resume and checkpoint, correctly skipped for one-step edits (owner decision: multi-step work only), but 0/6 runs registered a multi-step feature in Orbit on their own; the new user-invoked `/orbit-core:orbit` command ran the full resume → plan → scope check → checkpoint flow in 3/3 headless runs (see AGENT-HANDOFF.md table). Codex: Orbit used for resume in both versions; Codex did not surface the new MCP instructions to the model, so Codex adoption depends on its skill/AGENTS.md; multi-step runs BLOCKED by the elevated-sandbox credential error. Antigravity (v0.32.0 only): Orbit tools callable with an allow-rule, but no unprompted use when reopening a project; multi-step BLOCKED by headless command denial. Candidate: unprompted `orbit_project_resume` on reopen (n=1); unexplained Gemini 400 on a `questions` schema in 2/5 runs with two Orbit servers connected; fresh-Windows `python` Store-stub launch risk open. Acceptance scenarios A–G (new project, existing project, feature, debug, pause/restart recovery, opt-out, fresh profile) must be recorded with transcripts showing tool calls before release.
 
 ---
