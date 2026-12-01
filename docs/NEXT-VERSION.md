@@ -1,5 +1,15 @@
 ## 2026-12-01 22:25 IST — current v0.34.0 release gate
 
+## 2026-12-01 — #204 complete CI and #201 backport
+
+- PR #204 exact head `6b090000cff3bc634f81eef8288bd174e183e198`: [run #46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) completed **7/7 PASS**.
+- Windows Python 3.12: **995 tests passed**; version consistency and installed-MCP smoke passed; 12 disposable upgrade rehearsals passed (v0.24.1, v0.25.1, v0.26.0, v0.27.0, v0.27.1, v0.28.0, v0.29.0, v0.30.0, v0.31.0, v0.32.0, v0.33.0, v0.33.1). Ubuntu Python 3.12 strict source/desktop bundle parity passed.
+- MCP stress: Python 3.10 200/200 and Python 3.13 200/200; each job 100 updater-enabled + 100 updater-disabled. Combined 400 iterations / 1,600 child-process starts, 0 failed. This is recurrence evidence, not root-cause proof for the original native crash; #188 stays open.
+- The explicit PowerShell module-manifest import is CI-verified on #204. The same minimal `Orbit Setup.cmd` and test change has been backported to #201 at `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`; exact-head CI [#46704871612](https://github.com/samjuniors/Orbit-Core/actions/runs/46704871612) is in progress, so no pass is claimed for #201 yet.
+- Separate P0 decisions remain: process-only `-ExecutionPolicy Bypass` overrides CurrentUser/LocalMachine for the child despite leaving saved settings unchanged; Windows `FILE_SHARE_WRITE`/reparse boundary remains coupled to #183. No merge/release until owner/security acceptance and native host evidence.
+- PR #191 review threads: 19 total, 7 resolved, 12 unresolved. Keep unresolved threads open for owner/security sign-off.
+- v0.34.0 remains HOLD.
+
 ## 2026-12-01 — Windows unit gate passes; installer policy decision remains open
 
 - PR #204 exact head `6b090000cff3bc634f81eef8288bd174e183e198`, push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478): all four Ubuntu unit jobs and both MCP stress jobs passed. The Windows Python 3.12 **Unit and MCP protocol tests step also passed**; the Windows job was still executing the long disposable upgrade rehearsals at the last check. Do not call the seven-job workflow complete until the Windows job and job conclusion finish.
