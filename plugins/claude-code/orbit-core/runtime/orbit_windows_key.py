@@ -33,6 +33,7 @@ _OWNER_SECURITY_INFORMATION = 0x1
 _DACL_SECURITY_INFORMATION = 0x4
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER_CLASS = 1
+_TOKEN_OWNER_CLASS = 4
 _ACL_SIZE_INFORMATION_CLASS = 2
 
 # Conservative write-related rights. A directory must not be modifiable by
@@ -53,6 +54,10 @@ class _SID_AND_ATTRIBUTES(ctypes.Structure):
 
 class _TOKEN_USER_STRUCT(ctypes.Structure):
     _fields_ = [("User", _SID_AND_ATTRIBUTES)]
+
+
+class _TOKEN_OWNER_STRUCT(ctypes.Structure):
+    _fields_ = [("Owner", ctypes.c_void_p)]
 
 
 class _ACL_SIZE_INFORMATION(ctypes.Structure):
@@ -188,6 +193,36 @@ def _current_user_sid(advapi32, kernel32):
         kernel32.CloseHandle(token)
 
 
+def _current_token_owner_sid(advapi32, kernel32):
+    """Return the token's default owner SID (TOKEN_OWNER), not TOKEN_USER."""
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), _TOKEN_QUERY,
+                                     ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        needed = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, _TOKEN_OWNER_CLASS, None, 0, ctypes.byref(needed))
+        if not needed.value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        buffer = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(token, _TOKEN_OWNER_CLASS, buffer, needed.value,
+                                            ctypes.byref(needed)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return _TOKEN_OWNER_STRUCT.from_buffer(buffer).Owner, buffer
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _is_trusted_object_owner(owner, user_sid, token_owner_sid,
+                             trusted_token_owner_sids, equal_sid):
+    """Allow the user, or an explicitly trusted token default owner group."""
+    if equal_sid(owner, user_sid):
+        return True
+    if not equal_sid(owner, token_owner_sid):
+        return False
+    return any(equal_sid(token_owner_sid, sid) for sid in trusted_token_owner_sids)
+
+
 def _security_descriptor(handle):
     kernel32, _crypt32, advapi32 = _apis()
     owner = ctypes.c_void_p()
@@ -212,16 +247,22 @@ def _validate_security(*, handle):
     kernel32, advapi32, owner, dacl, descriptor = _security_descriptor(handle)
     trusted_allocations = []
     try:
-        user_sid, token_buffer = _current_user_sid(advapi32, kernel32)
+        user_sid, user_buffer = _current_user_sid(advapi32, kernel32)
+        token_owner_sid, owner_buffer = _current_token_owner_sid(advapi32, kernel32)
         trusted = [user_sid]
+        trusted_token_owners = []
         for sid_text in ("S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"):
             sid = ctypes.c_void_p()
             if not advapi32.ConvertStringSidToSidW(sid_text, ctypes.byref(sid)):
                 raise ctypes.WinError(ctypes.get_last_error())
             trusted.append(sid)
             trusted_allocations.append(sid)
-        if not advapi32.EqualSid(owner, user_sid):
-            raise OSError("Orbit source-key storage is not owned by the current user")
+            if sid_text in ("S-1-5-18", "S-1-5-32-544"):
+                trusted_token_owners.append(sid)
+        if not _is_trusted_object_owner(
+            owner, user_sid, token_owner_sid, trusted_token_owners, advapi32.EqualSid
+        ):
+            raise OSError("Orbit source-key storage has an untrusted owner SID")
 
         info = _ACL_SIZE_INFORMATION()
         if not advapi32.GetAclInformation(dacl, ctypes.byref(info),
@@ -243,7 +284,7 @@ def _validate_security(*, handle):
                 continue
             if ace.Mask & _WRITE_MASK:
                 raise OSError("Orbit source-key DACL grants another principal unsafe access")
-        del token_buffer
+        del user_buffer, owner_buffer
     finally:
         for sid in trusted_allocations:
             kernel32.LocalFree(sid)

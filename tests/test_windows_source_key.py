@@ -13,6 +13,35 @@ sys.path.insert(0, str(RUNTIME))
 import orbit_windows_key as store
 
 
+class TrustedObjectOwnerPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.equal_sid = lambda left, right: left == right
+
+    def test_current_user_owner_is_accepted(self):
+        self.assertTrue(store._is_trusted_object_owner(
+            "user", "user", "untrusted-group", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_explicitly_trusted_token_owner_group_is_accepted(self):
+        self.assertTrue(store._is_trusted_object_owner(
+            "administrators", "user", "administrators", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_untrusted_default_owner_group_is_rejected(self):
+        self.assertFalse(store._is_trusted_object_owner(
+            "custom-group", "user", "custom-group", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_trusted_group_is_rejected_when_not_the_token_default_owner(self):
+        self.assertFalse(store._is_trusted_object_owner(
+            "administrators", "user", "user", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+
 @unittest.skipUnless(os.name == "nt", "Windows DPAPI and NTFS required")
 class WindowsSourceKeyTests(unittest.TestCase):
     def setUp(self):
