@@ -1,5 +1,13 @@
 ## 2026-12-01 22:25 IST — current v0.34.0 release gate
 
+## 2026-12-01 — Windows unit gate passes; installer policy decision remains open
+
+- PR #204 exact head `6b090000cff3bc634f81eef8288bd174e183e198`, push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478): all four Ubuntu unit jobs and both MCP stress jobs passed. The Windows Python 3.12 **Unit and MCP protocol tests step also passed**; the Windows job was still executing the long disposable upgrade rehearsals at the last check. Do not call the seven-job workflow complete until the Windows job and job conclusion finish.
+- The explicit in-box module import resolved the previously failing Windows Setup policy tests on this head; exact run conclusion is still pending.
+- Separate #201 policy decision: after checking MachinePolicy/UserPolicy, the launcher uses child-process `-ExecutionPolicy Bypass`. This leaves saved CurrentUser/LocalMachine settings unchanged but overrides those scopes for the bootstrap process. Existing RemoteSigned tests do not cover CurrentUser/LocalMachine AllSigned or Restricted. Owner/security acceptance or a signed/explicit-unblock alternative is still required; see [PR #201 comment](https://github.com/samjuniors/Orbit-Core/pull/201#issuecomment-7319445312).
+- PR #191 review threads are 19 total, 7 resolved, 12 unresolved; unresolved threads remain open for owner/security sign-off.
+- v0.34.0 remains HOLD; no merge or release.
+
 ## 2026-12-01 — #191 review-thread count correction and #204 CI progress
 
 - Live PR #191 review-thread inventory: **19 total, 7 resolved, 12 unresolved**. Older wording saying “19 unresolved” is incorrect. Several open threads have author responses describing fixes/tests but remain open for owner/security sign-off. Topics still represented among unresolved threads include POSIX candidate-write location semantics, Windows path/reparse handling, source-audit key/digest handling, directory-enumeration budgets and machine-wide mission-lock behavior.
