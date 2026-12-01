@@ -1,5 +1,27 @@
 ## 2026-12-01 22:25 IST — current v0.34.0 release gate
 
+## 2026-12-01 — P0 Windows Setup module-load fix (verification pending)
+
+The current #204 blocker is isolated to PowerShell module auto-loading in the Windows Setup policy probe, not an observed Group Policy setting.
+
+- Exact diagnostic run [#46701497713](https://github.com/samjuniors/Orbit-Core/actions/runs/46701497713): Windows PowerShell 5.1.26100.33822. Unqualified `Get-ExecutionPolicy` failed with `CouldNotAutoloadMatchingModule`; explicit import of the Microsoft in-box module succeeded and reported MachinePolicy/UserPolicy=Undefined.
+- Focused fix on PR #204 current head `6b090000cff3bc634f81eef8288bd174e183e198`: import the manifest from `$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1` before policy inspection. Missing or unloadable module still fails closed. Group Policy scopes still block. No persistent policy change or Group Policy override.
+- Regression tests use the same explicit manifest for before/after policy snapshots and assert import order. Failure-only diagnostics no longer emit runner identity/groups or temporary-folder ACLs.
+- Exact-head push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) was queued at the last check. Await Windows Python 3.12 and all seven jobs before accepting.
+- If #204 passes, backport the minimal change to #201 and re-sync #202–#204; then rerun exact-head CI for the combined stack. If it fails, inspect the Windows log; never skip the policy check or weaken fail-closed behavior.
+
+### Remaining P0 release gates
+
+1. Exact-head seven-job CI for the current #204 stack, then backport/re-sync and rerun.
+2. Independent security review of #183 project-root containment, #184 source-audit key/digest lifecycle and #189 mission mutex/lock behavior.
+3. Fresh Windows profile, second-user/profile, roaming-profile limitations and owner-profile host acceptance.
+4. Validate SQLite's own database-open path separately; it is not changed by #204.
+5. Claude Code, Codex and Antigravity signed-in acceptance; Codex 401 and Antigravity native acceptance remain unresolved.
+6. Human review and release provenance: v0.33.1's annotated tag is unsigned even though its target commit is signed; future release acceptance must verify signed tags and artifact provenance.
+
+**Release decision: v0.34.0 remains HOLD.** Green predecessor CI or constituent-commit local tests are not acceptance for the latest combined head. No merge or publication until all release and security gates are verified.
+
+
 **Decision: v0.34.0 remains HOLD.** No merge or publication is approved by this checkpoint.
 
 ### P0 — fix the Windows stack-wide PowerShell policy test failure
