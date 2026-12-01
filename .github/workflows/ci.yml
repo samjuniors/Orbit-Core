@@ -52,7 +52,7 @@ jobs:
           Write-Host "PSHOME=$PSHOME"
           Write-Host "PSModulePath=$env:PSModulePath"
           Write-Host "PSModuleAutoLoadingPreference=$PSModuleAutoLoadingPreference"
-          $securityModule = Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'
+          $securityModule = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
           Write-Host "SecurityModuleManifest=$securityModule"
           try {
             if (-not (Test-Path -LiteralPath $securityModule -PathType Leaf)) {
