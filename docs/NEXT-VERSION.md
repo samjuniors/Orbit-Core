@@ -407,3 +407,33 @@ No v0.34 merge, publication, installation, deployment, paid spend or host permis
 ### 2026-11-30 07:06 IST — release tag verification
 - [v0.33.1 release](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is still a prerelease with eight package/checksum assets. Its annotated tag object is `6c2af9f0659c577850381e78bcbbc22c2a229c66`, targeting main commit `fae73b3027c7ac88d1386754093014c960e1b321`.
 - GitHub's tag verification result is `verified=false`, reason `unsigned`. The target main commit itself is signed/verified. Record the unsigned tag as a supply-chain/release-process risk; do not confuse a verified commit signature with a signed tag.
+
+## 2026-12-01 06:54 IST — current acceptance order and release gate
+
+**Release decision remains HOLD.** Do not merge the integrated v0.34 candidate or publish v0.34.0.
+
+### P0 — review the stacked security work
+- Review PR #196 (Windows source reads), #197 (structural inventory), #198 (candidate writes), #199 (canonical HMAC), #200 (POSIX lock parent), #201 (Windows Setup policy), #202 (POSIX key publication), #203 (Windows mutex interoperability), and #204 (Windows DPAPI key storage) in stack order. All are draft and none is merged.
+- Exact current heads and evidence are recorded in `docs/AGENT-HANDOFF.md`. In particular, #201 current head `aebadd4`, #202 current `4dfa7be`, #203 current `dd0011c`, and #204 current `2a4d611` do not all have current-head CI. Earlier green runs on predecessor commits must not be represented as current-head green.
+- #196 current head CI 7/7 (#46360497726); #197 7/7 (#46362928306); #198 7/7 (#46362959976); #199 7/7 (#46363160087); #200 7/7 (#46363709397).
+- #201 predecessor head CI 7/7 (#46394654632); latest head has targeted native tests 8/8 but exact-head CI is unverified.
+- #202 predecessor head CI 7/7 (#46395271896); current stack-sync head is not rerun. Linux review is narrow; Darwin `renameatx_np` race tests remain absent and SQLite open path is out of scope.
+- #203 predecessor head CI 7/7 (#46395653500); current sync head is not rerun. Native 2/2 interop is same-account/session only; DACL/cross-user/session remain unverified.
+- #204 current head `2a4d61152e14eb14c15b26b8e925ef1d5232add9` has no exact-head CI. Focused constituent Windows tests pass, but the combined stack was not rerun after the paired device went offline.
+
+### P0 — integrate only after review
+- PR #195 automatic Claude Code router is proven only for the tested Claude Code 2.1.332 / Opus 5.5 project-scoped case. Exact-head CI is absent. Codex is blocked by 401; Antigravity candidate multi-step run is blocked. Do not claim cross-host automatic orchestration.
+- PR #194 source budget / package regeneration is exact-head CI 7/7. Keep strict parity. PR #192 is superseded; close with cross-reference only after #194 review.
+- PR #191 is 7/7 but remains draft, with 12 of 19 review threads unresolved (6 outdated) and no independent security sign-off.
+- PR #193 documentation head `b6f7663` has completed 5/5 on both push and PR workflows; this checkpoint will create a new docs head and require fresh CI.
+
+### P1 — reliability, governance and release provenance
+- #188 remains open: 400 iterations / 1,600 child processes passed in the sampled artifacts, but original native abort/SIGSEGV root cause remains unknown.
+- Enable main branch protection and required CI + human review; prior API evidence showed protection disabled.
+- Add signed annotated tag verification to release process. v0.33.1's annotated tag is unsigned even though target commit is signed.
+- Complete signed-in owner-profile host acceptance and fresh-profile/second-user checks before release.
+
+### Owner decision boundary
+- Decision 002 (Helm retired; Orbit Core focus) remains ADOPTED.
+- Decision 001 (release/versioning policy amendment) remains PROPOSED.
+- No new product-scope decision and no v0.34 release authorization were made.
