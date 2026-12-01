@@ -90,7 +90,11 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
 
     def test_setup_cmd_checks_group_policy_and_uses_process_only_override(self):
         batch = self.batch.read_text(encoding="utf-8")
-        self.assertIn("Get-ExecutionPolicy -Scope MachinePolicy", batch)
+        self.assertIn("$securityModule = Join-Path $PSHOME", batch)
+        self.assertIn("Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1", batch)
+        self.assertIn("Import-Module -Name $securityModule -ErrorAction Stop", batch)
+        self.assertLess(batch.index("Import-Module -Name $securityModule"),
+                        batch.index("Get-ExecutionPolicy -Scope MachinePolicy"))
         self.assertIn("Get-ExecutionPolicy -Scope UserPolicy", batch)
         self.assertIn("-ExecutionPolicy Bypass -File", batch)
         self.assertIn("process-only", batch)
@@ -103,15 +107,19 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
         stream = Path(str(self.script) + ":Zone.Identifier")
         stream.write_text("[ZoneTransfer]\r\nZoneId=3\r\n", encoding="utf-8")
         powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+        policy_query = (
+            "$securityModule = Join-Path $PSHOME "
+            "'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'; "
+            "Import-Module -Name $securityModule -ErrorAction Stop; "
+            "Get-ExecutionPolicy -List | ConvertTo-Json -Compress"
+        )
         before = subprocess.run(
-            [str(powershell), "-NoProfile", "-NonInteractive", "-Command",
-             "Get-ExecutionPolicy -List | ConvertTo-Json -Compress"],
+            [str(powershell), "-NoProfile", "-NonInteractive", "-Command", policy_query],
             capture_output=True, text=True, timeout=15, check=True,
         ).stdout
         result = self.check([self.python.parent])
         after = subprocess.run(
-            [str(powershell), "-NoProfile", "-NonInteractive", "-Command",
-             "Get-ExecutionPolicy -List | ConvertTo-Json -Compress"],
+            [str(powershell), "-NoProfile", "-NonInteractive", "-Command", policy_query],
             capture_output=True, text=True, timeout=15, check=True,
         ).stdout
         self.assertEqual(before, after)
