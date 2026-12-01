@@ -1,5 +1,35 @@
 # v0.34.0 — Release candidate acceptance record
 
+
+## 2026-12-01 — exact combined-head CI and DPAPI review (release HOLD)
+
+**Current PR:** [#204](https://github.com/samjuniors/Orbit-Core/pull/204)  
+**Previously inspected head:** `2a4d61152e14eb14c15b26b8e925ef1d5232add9`  
+**Exact-head CI:** [#46414685604](https://github.com/samjuniors/Orbit-Core/actions/runs/46414685604)
+
+The exact combined head has **6/7 jobs passed**: four Ubuntu Python jobs and both MCP stress jobs passed; Windows Python 3.12 failed. The Windows unit job ran 991 tests and reported **13 failures, 2 errors, 44 skips**. Do not reuse constituent-commit local Windows results as acceptance for the combined head.
+
+### Windows failure group A — inherited Setup policy probe
+- Eight test failures plus one error recur on exact-head runs for #201 [#46409121637](https://github.com/samjuniors/Orbit-Core/actions/runs/46409121637), #202 [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527), #203 [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504), and #204 #46414685604.
+- PowerShell finds `Get-ExecutionPolicy` in `Microsoft.PowerShell.Security` but cannot load the module (`CouldNotAutoloadMatchingModule`). The Mark-of-the-Web test's baseline `Get-ExecutionPolicy -List` command also exits 1.
+- Diagnose hosted-runner PowerShell version, `PSModulePath`, module manifest path and explicit `Import-Module Microsoft.PowerShell.Security -ErrorAction Stop` error. Preserve fail-closed Group Policy behavior; do not skip the policy check.
+
+### Windows failure group B — CurrentUser DPAPI key path
+- Four `test_windows_source_key` tests receive `None` for new-key creation, legacy raw-key migration, concurrent creation and concurrent migration.
+- `test_source_snapshot_key_persists_privately` errors on `len(None)`; confirmed source reconciliation returns `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`.
+- The public loader catches `OSError`, `ValueError` and `ctypes.ArgumentError`, collapsing the root cause to `None`. Add a test-only/internal raising diagnostic path or sanitized error category. Identify the actual failing predicate (local fixed NTFS admission, root pinning, token owner/current-user owner, DACL ACE policy, file identity, DPAPI protect/unprotect, or publication) before changing security behavior.
+- Do not weaken path, owner or DACL checks to make CI green. Add an explicit hosted-runner security-descriptor test and preserve refusal of untrusted write principals.
+
+### DPAPI and filesystem guarantee wording
+- Current code uses CurrentUser DPAPI: no `CRYPTPROTECT_LOCAL_MACHINE`, `CRYPTPROTECT_UI_FORBIDDEN`, NULL prompt structure, same optional entropy for protect/unprotect, and `LocalFree` for DPAPI buffers. Microsoft documents same-logon-credential / usually same-computer behavior with a roaming-profile exception; this is profile-bound protection, not absolute machine binding. Fresh-profile, second-user and roaming-profile recovery remain NOT VERIFIED.
+- The prompt-based DPAPI flow is deprecated for removal in April 2027; NULL prompt structure is the documented non-interactive path. Do not introduce prompt-based protection.
+- Microsoft documents that `GetSecurityInfo` returns a security-descriptor snapshot from a handle but does not handle concurrent descriptor-change races; keep failures fail-closed and do not describe the call as freezing the DACL.
+- `MOVEFILE_WRITE_THROUGH` documents waiting for the move and a flush guarantee for copy-and-delete moves; the API page does not state a universal atomic-rename guarantee. Keep atomicity and durability as separate claims. Validate same-directory/same-volume local NTFS behavior with concurrent-reader and forced-termination tests; do not generalize to ReFS/SMB.
+
+References: [CryptProtectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata), [CryptUnprotectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptunprotectdata), [GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo), [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw).
+
+**Disposition:** PR #204 remains OPEN / DRAFT. The combined head is not CI-green, independent security review is not complete, and fresh-profile/second-user acceptance is not verified. v0.34.0 remains HOLD; no merge or release.
+
 ## 2026-11-30 - Windows DPAPI key and Setup policy follow-ups (release HOLD)
 
 - Draft PR #204 implementation commit `e4dfebc95a7a2533f6c37fa83ad25b3a05d5781b`, code stack-sync commit `3715e316cce5991801c38d0ffc4bd2146dfd51e7`, current head `a2ad2cb9ea7de2a8808411906589861f479f3770` adds Windows CurrentUser DPAPI storage for the source-audit key, atomic legacy raw-key migration preserving the exact key bytes, exclusive staging and write-through publication. Original configured DB path admission requires absolute local NTFS, pinned ancestors, regular single-link files, current-user ownership and no untrusted DACL write access. SQLite's database-open path remains unchanged.
