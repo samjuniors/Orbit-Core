@@ -42,6 +42,36 @@ jobs:
         run: python -m py_compile install_orbit_gui.pyw
       - name: Unit and MCP protocol tests
         run: python -m unittest discover -s tests -v
+      - name: Diagnose Windows PowerShell policy module after test failure
+        if: failure() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Host "PSVersion=$($PSVersionTable.PSVersion)"
+          Write-Host "PSHOME=$PSHOME"
+          Write-Host "PSModulePath=$env:PSModulePath"
+          Write-Host "PSExecutionPolicyPreference=$env:PSExecutionPolicyPreference"
+          Write-Host "Identity=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+          whoami /user
+          whoami /groups
+          Write-Host "Available Microsoft.PowerShell.Security modules:"
+          Get-Module -ListAvailable Microsoft.PowerShell.Security | Select-Object Name,Version,Path | Format-List | Out-String | Write-Host
+          try {
+            Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+            Get-ExecutionPolicy -List | Format-Table -AutoSize | Out-String | Write-Host
+          } catch {
+            Write-Host "ImportModuleError=$($_.Exception.ToString())"
+            Write-Host "FullyQualifiedErrorId=$($_.FullyQualifiedErrorId)"
+            Write-Host "CategoryInfo=$($_.CategoryInfo)"
+            Write-Host "ScriptStackTrace=$($_.ScriptStackTrace)"
+          }
+          foreach ($path in @($env:LOCALAPPDATA, $env:TEMP)) {
+            if ($path -and (Test-Path -LiteralPath $path)) {
+              Write-Host "ACL=$path"
+              icacls.exe $path
+            }
+          }
       - name: Version consistency
         run: python scripts/check_version.py
       - name: Rebuild ZIP and check layout
