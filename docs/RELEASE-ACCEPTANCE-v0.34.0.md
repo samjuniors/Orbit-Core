@@ -1,6 +1,14 @@
 # v0.34.0 — Release candidate acceptance record
 
 
+## 2026-12-01 — failure-only PowerShell diagnostics
+
+- CI commit [`843254c`](https://github.com/samjuniors/Orbit-Core/commit/843254cf585cee57f4c6d366225396bccfe80bbb) adds a Windows-only, failure-only diagnostic step after the unit suite. It reports PowerShell version, PSHOME, PSModulePath, process policy preference, current identity, available `Microsoft.PowerShell.Security` module paths, explicit `Import-Module` error details, and LOCALAPPDATA/TEMP ACLs.
+- The diagnostic step is `continue-on-error`; it does not alter the Setup launcher, skip the Group Policy check, or bypass execution policy. It runs only after a Windows test failure.
+- Exact-head push [#46701405197](https://github.com/samjuniors/Orbit-Core/actions/runs/46701405197) is queued. Use its diagnostic output to resolve the remaining #201 module-load failure, then rerun all seven jobs on one exact combined head.
+- v0.34.0 remains HOLD; no merge or release.
+
+
 ## 2026-12-01 — TokenOwner correction result (release HOLD)
 
 - Code commit [`bef8e043`](https://github.com/samjuniors/Orbit-Core/commit/bef8e0431c6e78ec3eddc043faa74c9e6e1c36a4) queries both TOKEN_USER and TOKEN_OWNER. Object ownership is accepted only when it is the current user or matches the token default owner and that owner is an explicitly trusted BUILTIN\\Administrators/SYSTEM SID. Arbitrary group owners remain rejected; the full DACL write-principal check remains. Four platform-independent policy tests were added and passed in the Windows run.
