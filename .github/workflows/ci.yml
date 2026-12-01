@@ -51,26 +51,19 @@ jobs:
           Write-Host "PSVersion=$($PSVersionTable.PSVersion)"
           Write-Host "PSHOME=$PSHOME"
           Write-Host "PSModulePath=$env:PSModulePath"
-          Write-Host "PSExecutionPolicyPreference=$env:PSExecutionPolicyPreference"
-          Write-Host "Identity=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
-          whoami /user
-          whoami /groups
-          Write-Host "Available Microsoft.PowerShell.Security modules:"
-          Get-Module -ListAvailable Microsoft.PowerShell.Security | Select-Object Name,Version,Path | Format-List | Out-String | Write-Host
+          Write-Host "PSModuleAutoLoadingPreference=$PSModuleAutoLoadingPreference"
+          $securityModule = Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'
+          Write-Host "SecurityModuleManifest=$securityModule"
           try {
-            Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+            if (-not (Test-Path -LiteralPath $securityModule -PathType Leaf)) {
+              throw "The in-box Microsoft.PowerShell.Security manifest is missing."
+            }
+            Import-Module -Name $securityModule -ErrorAction Stop
             Get-ExecutionPolicy -List | Format-Table -AutoSize | Out-String | Write-Host
           } catch {
             Write-Host "ImportModuleError=$($_.Exception.ToString())"
             Write-Host "FullyQualifiedErrorId=$($_.FullyQualifiedErrorId)"
             Write-Host "CategoryInfo=$($_.CategoryInfo)"
-            Write-Host "ScriptStackTrace=$($_.ScriptStackTrace)"
-          }
-          foreach ($path in @($env:LOCALAPPDATA, $env:TEMP)) {
-            if ($path -and (Test-Path -LiteralPath $path)) {
-              Write-Host "ACL=$path"
-              icacls.exe $path
-            }
           }
       - name: Version consistency
         run: python scripts/check_version.py
