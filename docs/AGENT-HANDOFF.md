@@ -299,3 +299,62 @@ At the end of each meaningful task, update **this single handoff record** only f
 ### 2026-11-30 07:06 IST — release tag verification
 - [v0.33.1 release](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is still a prerelease with eight package/checksum assets. Its annotated tag object is `6c2af9f0659c577850381e78bcbbc22c2a229c66`, targeting main commit `fae73b3027c7ac88d1386754093014c960e1b321`.
 - GitHub's tag verification result is `verified=false`, reason `unsigned`. The target main commit itself is signed/verified. Record the unsigned tag as a supply-chain/release-process risk; do not confuse a verified commit signature with a signed tag.
+
+## 2026-12-01 06:54 IST — live v0.34 security-stack and host-adoption checkpoint
+
+### Canonical baseline and release decision
+- Canonical main remains `fae73b3027c7ac88d1386754093014c960e1b321`; no v0.34 runtime change has merged to main.
+- v0.33.1 remains the published prerelease; v0.30.0 remains latest stable. v0.34.0 is not published and remains **HOLD**.
+- Main CI was previously verified 5/5 in run [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966). The v0.33.1 annotated tag remains unsigned although its target commit is signed; tag object `6c2af9f0659c577850381e78bcbbc22c2a229c66`.
+
+### Provider adoption — PR #195
+- [Draft PR #195](https://github.com/samjuniors/Orbit-Core/pull/195), branch `feat/v034-claude-code-adoption-20261130`, current head `6b6c14fe8aaeef85d100d263d66c4ef8befbd638`, based on #194 head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`.
+- The default Claude Code `UserPromptSubmit` context router is verified for the tested scope: Windows Claude Code 2.1.332 / Opus 5.5, project-scoped plugin, multi-file prompt automatically received Orbit context and invoked ToolSearch → project resume → scan → read-only plan preview; no files were edited. A one-step factual prompt bypassed Orbit. Local Windows suite: 949 tests, 67 skipped, 0 failures. Plugin validation passed with a warning (marketplace icon missing; network-host declarations not analyzed).
+- Exact-head GitHub Actions CI and combined status for #195 are **NOT VERIFIED** (no PR-triggered runs/statuses returned).
+- Codex CLI 0.166.0 isolated read-only attempt returned 401 Unauthorized; global Codex MCP still points to v0.32.0 and no Orbit Codex plugin is installed. No global Codex config/auth was changed.
+- Antigravity candidate was only partially tested: one temporary candidate run resumed an existing project; opt-out passed; multi-step headless execution was blocked by command denial; 2/5 candidate runs had an unattributed Gemini 400 schema error while two Orbit servers were connected. Signed-in Antigravity acceptance is **NOT VERIFIED**. Temporary MCP config was restored byte-identical. Do not claim provider-neutral automatic routing is proven.
+
+### Focused security/reliability stack — all draft, no merges
+All PRs #196–#204 are open/draft and stacked; no branch in this stack is merged to main.
+
+| PR | Current branch / head | Exact-head evidence and boundary |
+|---|---|---|
+| [#196](https://github.com/samjuniors/Orbit-Core/pull/196) | `fix/v034-183-windows-source-containment` / `c9aa2a0bf402ebeeac815bc3e36c5beb1cd32902` | CI [#46360497726](https://github.com/samjuniors/Orbit-Core/actions/runs/46360497726) 7/7; Windows 952 tests, 915 passed, 37 skipped. Windows source reads use held local NTFS handles, no pathname fallback. |
+| [#197](https://github.com/samjuniors/Orbit-Core/pull/197) | `codex/v034-183-windows-inventory` / `d72f3875075da6c1810ca8fd870b3e74ece0cfd6` | CI [#46362928306](https://github.com/samjuniors/Orbit-Core/actions/runs/46362928306) 7/7. Structural inventory/checkpoint reads use held NTFS handles; candidate writes are separate. |
+| [#198](https://github.com/samjuniors/Orbit-Core/pull/198) | `fix/v034-183-windows-candidate` / `d69d1457c12da8d6b6a12295fb011ec9fa3694ee` | CI [#46362959976](https://github.com/samjuniors/Orbit-Core/actions/runs/46362959976) 7/7. Candidate writes use held local NTFS handles, exclusive create and handle-based rollback; independent review still required. |
+| [#199](https://github.com/samjuniors/Orbit-Core/pull/199) | `fix/v034-184-source-digest` / `1901ae5d768a3fac1f92569daa5c9ad9dcc7ff87` | CI [#46363160087](https://github.com/samjuniors/Orbit-Core/actions/runs/46363160087) 7/7. Canonical versioned HMAC transcript includes stable non-UTF-8 reads; process-only fallback is not persisted as confirmed state. Key storage/path trust remains separate. |
+| [#200](https://github.com/samjuniors/Orbit-Core/pull/200) | `fix/v034-189-mission-lock-parent` / `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3` | CI [#46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397) 7/7. POSIX temporary ancestors are validated/pinned before relative lock creation; Windows mutex DACL/cross-user behavior unchanged. |
+| [#201](https://github.com/samjuniors/Orbit-Core/pull/201) | `fix/v034-windows-setup-python-discovery` / `aebadd403d294282776965b03973a040e024f329` | Prior head `de98599e61e43af41005063940fdbb1695e8a77e` CI [#46394654632](https://github.com/samjuniors/Orbit-Core/actions/runs/46394654632) 7/7; latest head has native focused setup/policy tests 8/8, but exact latest-head CI is not verified. Local full suite had 57 Git fixture setup failures (`GIT_CONFIG_VALUE_0`); do not claim a full-suite pass. Child-only PowerShell `-ExecutionPolicy Bypass` is used only when MachinePolicy/UserPolicy are not configured; no persistent policy change. Actual GPO-managed/fresh-profile test remains absent. |
+| [#202](https://github.com/samjuniors/Orbit-Core/pull/202) | `fix/v034-184-posix-key-publication` / `4dfa7be02f5530ae341f757fd4193853f7e8f6c0` | Earlier implementation head `930bccf7e86a40261500cb40a3d8fa3f8abc3190` CI [#46395271896](https://github.com/samjuniors/Orbit-Core/actions/runs/46395271896) 7/7; current stack-sync head has no exact-head CI. POSIX key staging/fsync/no-replace publication and legacy-safe reads; SQLite's own DB-open path is unchanged. Darwin `renameatx_np(RENAME_EXCL)` runtime/race tests are not verified. |
+| [#203](https://github.com/samjuniors/Orbit-Core/pull/203) | `fix/v034-189-windows-mission-interop` / `dd0011c4a6d6728f6f19d0b684225344b9a37cb2` | Earlier implementation head `5076426d81bab1fdd8771ecbd21c56d69525f107` CI [#46395653500](https://github.com/samjuniors/Orbit-Core/actions/runs/46395653500) 7/7; native Windows interop tests 2/2 in same account/session. Current sync head has no exact-head CI. Cross-user/session and effective Global mutex DACL remain unverified. |
+| [#204](https://github.com/samjuniors/Orbit-Core/pull/204) | `fix/v034-184-windows-dpapi-key-20261130` / `2a4d61152e14eb14c15b26b8e925ef1d5232add9` | DPAPI CurrentUser key envelope, atomic legacy 32-byte key migration preserving key identity, exclusive/no-replace new-key publication, local-NTFS/reparse/hard-link/owner/DACL checks. Native disposable Windows focused tests: DPAPI/key 13/13; source audit 12 pass/3 skips; filesystem 30/30; protocol 10/10; mission interop 2/2; release CLI 11/11; plugin 5/5; universal 31 pass/2 skips. Full unittest exceeded 120s. These constituent tests preceded final stack sync; paired PC then went offline. **No exact-current-head CI** and no existing Orbit DB/key/profile was modified. Fresh-profile/second-user acceptance and independent DPAPI/DACL/crash-durability review remain open. |
+
+Stack order: #195 → #196 → #197 → #198 → #199 → #200 → #201 → #202 → #203 → #204, above #194 → #191 → main. The latest #204 head is `2a4d611...`; an earlier Notion checkpoint's `3715e316...` is superseded by this docs-only head. Treat PR metadata as current truth.
+
+### Integrated candidate, byte-budget fix and handoff
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft at `cdc764762c06774293dad5e8e341e79b4a632661`, 220 commits / 95 files / 59 tools; exact-head CI [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) 7/7. Review threads: 19 total, 7 resolved, 12 unresolved (6 outdated); open threads include owner sign-off and are not all confirmed defects. No independent human security approval.
+- [PR #194](https://github.com/samjuniors/Orbit-Core/pull/194) remains draft at `b87da46953c8d79b9f368ba1deeed2ddf5a13013`; exact-head CI [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) 7/7. POSIX/Windows aggregate byte accounting and explicit reproducible bundle rebuild are green.
+- [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is superseded by #194 but remains open; close only with a cross-reference after review.
+- [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193), docs branch `docs/live-handoff-20261128`, head `b6f76635949c03b57cf86bb07bb62a45cdf0c45c`: both exact-head workflows completed 5/5 — push [#46335842059](https://github.com/samjuniors/Orbit-Core/actions/runs/46335842059), PR [#46335844911](https://github.com/samjuniors/Orbit-Core/actions/runs/46335844911). New checkpoint commits will trigger fresh CI.
+
+### Reliability and security disposition
+- #183 remains open: Windows read, inventory and candidate-write slices now have green exact-head CI, but NTFS-only scope and independent security acceptance remain; do not imply universal ReFS/SMB or full host certification.
+- #184 remains open: canonical HMAC, POSIX atomic key publication and Windows DPAPI CurrentUser work are in stacked drafts; current combined #204 head lacks CI, independent review and fresh-profile/second-user acceptance. SQLite DB opening path is unchanged.
+- #189 remains open: POSIX parent pinning has 7/7 CI; Windows legacy/new mutex interoperability was tested only in the same account/session; DACL/cross-user/session behavior remains unverified.
+- #188 remains open. The sampled stress artifacts are clean (400 iterations / 1,600 child processes), but the original Python 3.10 abort / Python 3.13 SIGSEGV root cause is unknown.
+
+### Previous nightly execution
+- Last Orbit Nightly Build run: `35fdf6cd-2d40-8330-b682-3570ee857d64`, scheduled 2026-11-29 16:30 UTC, started 17:17:25.889 UTC, completed 17:34:16.859 UTC, recorded `completed`, no failure message, no user action, not truncated; delivery status unknown.
+- Automation's live `last_run_time` remains 2026-11-29 17:34:18 UTC. **No nightly run executed on 2026-11-30**; next scheduled occurrence is 2026-12-01 22:00 IST. The Nov 29 run ended while #194 CI was 4/7; CI later completed 7/7.
+
+### Environment / unperformed checks
+- Remote Arc `DESKTOP-AND1FUJ` is offline; last seen 2026-11-30 11:51:20 UTC. No local Windows repo tests, current owner-profile install, `.orbit`/SQLite inspection, fresh-profile/second-user or signed-in host acceptance were performed in this checkpoint.
+- GitHub and Notion connectors are available. Orbit ChatGPT plugin connector is not exposed. No merge, v0.34 release, install, deployment, paid spend or host permission change occurred. Orbit Commander remains paused.
+
+### Next actions
+1. Independently review the entire #196–#204 stack and reconcile it with #191; do not merge a stack of drafts as one unreviewed change.
+2. Run exact-current-head CI for #201–#204, especially combined #204; add native macOS coverage or fail closed/document unsupported Darwin behavior.
+3. Resolve #183 filesystem guarantees, #184 key storage/SQLite path boundary and #189 mutex DACL/cross-user/session acceptance.
+4. Complete actual signed-in Claude Code, Codex and Antigravity acceptance. Claude tested scope passes; Codex 401 and Antigravity headless denial remain blockers.
+5. Keep #188 open for root-cause/recurrence disposition; enable main branch protection and required review/CI.
+6. Keep v0.34.0 on HOLD until all gates and explicit owner go/no-go pass.
