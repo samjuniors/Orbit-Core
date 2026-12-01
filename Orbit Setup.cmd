@@ -15,6 +15,15 @@ if errorlevel 1 (
     echo Check Windows PowerShell availability and try again.
     exit /b 1
 )
+rem Group Policy is checked above and never overridden. Local policy is overridden
+rem only after the user explicitly accepts this one-time child-process launch.
+echo.
+echo Orbit Setup requests a temporary process-scoped PowerShell execution-policy override.
+echo It does not change saved CurrentUser or LocalMachine policy.
+echo Group Policy is never overridden.
+set "ORBIT_SETUP_POLICY_CONSENT="
+set /p "ORBIT_SETUP_POLICY_CONSENT=Allow this one-time override? Type Y to continue [Y/N]: "
+if /i not "%ORBIT_SETUP_POLICY_CONSENT%"=="Y" goto policy_declined
 rem The following Bypass applies only to this child process. It does not persistently
 rem change CurrentUser or LocalMachine policy. Group Policy was checked above and blocks.
 echo PowerShell policy: using a temporary process-only override for this Orbit Setup launch.
@@ -28,3 +37,8 @@ exit /b %ORBIT_SETUP_STATUS%
 :check_python
 "%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0source\windows\orbit_setup_launcher.ps1" -CheckPython
 exit /b %ERRORLEVEL%
+
+:policy_declined
+echo.
+echo Orbit Setup cancelled. No PowerShell bootstrap was started.
+exit /b 1

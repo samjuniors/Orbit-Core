@@ -34,7 +34,7 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
         except ImportError:
             self.skipTest("test interpreter has no Tkinter")
 
-    def check(self, entries=(), override=None, process_policy=None):
+    def check(self, entries=(), override=None, process_policy=None, consent="Y"):
         env = {key: value for key, value in os.environ.items()
                if key.upper() not in {"PATH", "ORBIT_PYTHON", "PSEXECUTIONPOLICYPREFERENCE"}}
         env["PATH"] = os.pathsep.join(str(item) for item in entries)
@@ -44,8 +44,8 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
             env["PSExecutionPolicyPreference"] = process_policy
         cmd = self.system / "cmd.exe"
         return subprocess.run(f'"{cmd}" /d /s /c ""{self.batch}" --check-python"',
-                              cwd=self.workspace, env=env, capture_output=True,
-                              text=True, errors="replace", timeout=30)
+                              cwd=self.workspace, env=env, input=consent + "\n",
+                              capture_output=True, text=True, errors="replace", timeout=30)
 
     def assert_selected(self, result, expected=None):
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
@@ -88,7 +88,7 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
         self.assertIn("ORBIT_PYTHON must name", result.stderr)
         self.assertIn("PowerShell policy: using a temporary process-only override", result.stdout)
 
-    def test_setup_cmd_checks_group_policy_and_uses_process_only_override(self):
+    def test_setup_cmd_requires_explicit_consent_before_process_only_override(self):
         batch = self.batch.read_text(encoding="utf-8")
         self.assertIn("$securityModule = Join-Path $PSHOME", batch)
         self.assertIn("Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1", batch)
@@ -96,9 +96,24 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
         self.assertLess(batch.index("Import-Module -Name $securityModule"),
                         batch.index("Get-ExecutionPolicy -Scope MachinePolicy"))
         self.assertIn("Get-ExecutionPolicy -Scope UserPolicy", batch)
+        self.assertIn("set /p \"ORBIT_SETUP_POLICY_CONSENT=", batch)
+        self.assertIn('if /i not "%ORBIT_SETUP_POLICY_CONSENT%"=="Y" goto policy_declined', batch)
+        self.assertLess(batch.index("set /p"), batch.index("-ExecutionPolicy Bypass -File"))
         self.assertIn("-ExecutionPolicy Bypass -File", batch)
-        self.assertIn("process-only", batch)
+        self.assertIn("process-scoped", batch)
         self.assertNotIn("Set-ExecutionPolicy", batch)
+
+    def test_declining_process_override_does_not_run_bootstrap(self):
+        result = self.check([self.python.parent], override="invalid-python.exe", consent="N")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cancelled", result.stdout.lower())
+        self.assertNotIn("ORBIT_PYTHON must name", result.stderr)
+
+    def test_empty_process_override_consent_fails_closed(self):
+        result = self.check([self.python.parent], override="invalid-python.exe", consent="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cancelled", result.stdout.lower())
+        self.assertNotIn("ORBIT_PYTHON must name", result.stderr)
 
     def test_marked_download_runs_without_persisting_policy_changes(self):
         # Simulate the Mark-of-the-Web stream added to a downloaded ZIP's
