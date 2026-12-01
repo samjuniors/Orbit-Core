@@ -8,7 +8,7 @@
 - Exact evidence and diagnostic requests are recorded on [PR #201](https://github.com/samjuniors/Orbit-Core/pull/201) and [PR #204](https://github.com/samjuniors/Orbit-Core/pull/204).
 
 ### P0 — repair Windows DPAPI key path in #204
-- Current #204 head `2a4d61152e14eb14c15b26b8e925ef1d5232add9`; exact-head CI #46414685604 passed four Ubuntu jobs and two MCP stress jobs but failed Windows (991 tests, 13 failures, 2 errors, 44 skips).
+- #204 current branch head is `70f2553c47aea0f73479ba7accd41724c1423a6c` after a docs-only release-acceptance update; runtime/test code remains `2a4d61152e14eb14c15b26b8e925ef1d5232add9`. The code-head CI #46414685604 passed four Ubuntu jobs and two MCP stress jobs but failed Windows (991 tests, 13 failures, 2 errors, 44 skips). Docs-only head push #46698673176 is in progress; no result yet.
 - Four new-key/legacy/concurrent key tests receive `None`; source-audit integration tests then error or return `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`.
 - `load_windows_key()` swallows the underlying `OSError`/validation cause. Add an internal/test-only diagnostic path, identify the failing trust/DPAPI/publication predicate, and keep fail-closed behavior. Do not weaken owner/DACL or path checks to satisfy the runner.
 - Earlier constituent-commit local Windows results are not evidence for the combined head. Rerun all seven jobs after fixes.
