@@ -519,3 +519,32 @@ Verified live against the canonical `samjuniors/Orbit-Core` repository and the O
 6. Complete signed-in Claude Code, Codex and Antigravity owner-profile acceptance; no cross-host production claim yet.
 7. Enable main branch protection/required checks/review and sign release tags.
 8. Keep v0.34.0 HOLD until every acceptance gate passes.
+
+
+## 2026-12-01 — Nightly run 8 final reconciliation correction
+
+This section supersedes stale status snapshots above; older dated sections are retained as history.
+
+- Live inventory after cleanup: 177 branches, **59 open PRs**, 11 open issues. [PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) is now closed unmerged as superseded by [#194](https://github.com/samjuniors/Orbit-Core/pull/194); all three changed files were confirmed present in #194 with stronger cross-platform actual-byte accounting and invalid-UTF-8 coverage.
+- Main remains `fae73b3027c7ac88d1386754093014c960e1b321`, `protected=false`, no repository rulesets returned. Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5.
+- Latest release remains v0.33.1 prerelease; v0.30.0 latest stable. No v0.34.0 release.
+
+### Current exact-head workflow disposition
+- [#193 docs/handoff](https://github.com/samjuniors/Orbit-Core/pull/193), prior head `c761becd15ec446a75b99e26d028981876ae418b`: push [#46709066320](https://github.com/samjuniors/Orbit-Core/actions/runs/46709066320) and PR [#46709083290](https://github.com/samjuniors/Orbit-Core/actions/runs/46709083290) both passed 5/5. This checkpoint creates a new documentation head; its CI must be checked separately.
+- [#201 Setup discovery](https://github.com/samjuniors/Orbit-Core/pull/201), head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`: exact-head rerun [#46704871612](https://github.com/samjuniors/Orbit-Core/actions/runs/46704871612) passed 7/7; Windows 971 tests, 39 skipped. One first-attempt mission cold-resume failure passed on rerun; root cause remains unknown.
+- [#204 Windows DPAPI key](https://github.com/samjuniors/Orbit-Core/pull/204), head `6b090000cff3bc634f81eef8288bd174e183e198`: exact-head [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) passed 7/7; Windows 995 tests, 44 skipped. Independent DACL/share-mode, DPAPI durability and fresh-profile/second-user review remain.
+- [#205 explicit Setup policy consent](https://github.com/samjuniors/Orbit-Core/pull/205), current head `8fa4c221c37bcaa64790cf81e5f4e15582ede216`: exact-head [#46709498437](https://github.com/samjuniors/Orbit-Core/actions/runs/46709498437) is still running. It uses absolute in-box System32 `choice.exe` for single-key Y/N consent; N, Ctrl+C, invalid/EOF input and choice errors fail closed. Earlier run #46708628448 is on superseded head `07a057d` and is not acceptance evidence.
+- [#194](https://github.com/samjuniors/Orbit-Core/pull/194) source-audit budget/package rebuild: exact-head [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed 7/7.
+- [#191](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft; 19 review threads total, 7 resolved and 12 unresolved. No independent human security approval.
+- #202/#203 current stack-sync heads still need exact-head CI and Darwin / cross-user Windows acceptance.
+
+### Open blockers
+- #183 filesystem boundary and platform identity/reparse guarantees.
+- #184 HMAC key storage, DACL/handle-sharing and profile-bound DPAPI acceptance.
+- #185 bounded mission supervisor native-host permission/recovery evidence.
+- #188 original native crash root cause remains unknown despite clean sampled stress.
+- #189 mission lock parent and Windows mutex DACL/cross-user/session acceptance.
+- Process-only PowerShell Bypass remains security-sensitive; #205 is a default-deny consent proposal, not signed publisher provenance or owner/security approval.
+- Main branch protection/required checks and signed annotated release tags are not established.
+
+No merge, v0.34 release, install, deployment, paid spend or host permission change. Remote Arc DESKTOP-AND1FUJ remains offline; no local Windows tests, owner-profile host acceptance or .orbit/SQLite inspection. Orbit ChatGPT plugin connector remains unavailable; GitHub and Notion were used.

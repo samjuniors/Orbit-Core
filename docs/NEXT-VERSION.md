@@ -552,3 +552,17 @@ No v0.34 merge, publication, installation, deployment, paid spend or host permis
 
 ### Release gate
 No v0.34.0 release until exact combined-head CI, Windows/macOS/Linux compatibility or explicit platform fail-closed limits, strict source/package parity, release asset/checksum verification, independent security review, owner-profile host acceptance, release notes, signed tag provenance, and explicit owner go/no-go are all evidenced. No paid services, deployments, installations or persistent host changes are part of this acceptance work.
+
+
+## 2026-12-01 — Current v0.34 acceptance correction
+
+This section supersedes earlier stale status snapshots; older dated entries remain historical.
+
+- PR #192 is closed unmerged as superseded by #194. Keep review on #194, whose exact-head CI is 7/7.
+- PR #201 exact-head rerun is 7/7 (Windows 971 tests, 39 skipped); one first-attempt mission cold-resume failure passed on rerun and remains a flakiness lead.
+- PR #204 exact-head CI is 7/7 (Windows 995 tests, 44 skipped); independent key/parent write-sharing, DPAPI durability and fresh-profile/second-user acceptance remain.
+- PR #205 current head `8fa4c221` adds a default-deny single-key consent prompt using absolute System32 `choice.exe`; exact-head workflow [#46709498437](https://github.com/samjuniors/Orbit-Core/actions/runs/46709498437) is running. Do not accept the superseded `07a057d` workflow as current-head evidence.
+- PR #193 prior head `c761becd` passed both push and PR CI 5/5; this correction creates a new docs head and requires fresh exact-head CI.
+
+### Release gate
+v0.34.0 remains HOLD until exact current stack CI, independent security review, signed-in Claude Code/Codex/Antigravity owner-profile acceptance, supported-platform or explicit fail-closed evidence, strict source/package parity, release notes, signed annotated tag provenance and explicit owner go/no-go are complete. No deployment or paid spend.
