@@ -135,6 +135,22 @@ This review now covers the combined PR #191, not only the earlier filesystem-onl
 4. Canonical runtime and Claude plugin mirrors, installer inventory, release package parity and 59-tool MCP protocol inventory.
 5. CI stress harness and issue #188: the clean 400-iteration / 1,600-child sample is evidence against frequent recurrence, not proof of root cause or absence of a rare native crash.
 
+### Windows source-audit key storage — draft PR #204 (2026-11-30)
+
+Review `source/runtime/orbit_windows_key.py`, the Windows branch of `orbit_mcp.source_snapshot_key`, the Windows filesystem adapter changes and the installer/runtime inventory.
+
+Verify:
+
+- DPAPI uses CurrentUser scope only, forbids UI prompts, does not set the machine-wide flag, binds the intended entropy/format, and releases every DPAPI allocation with LocalFree.
+- Existing legacy raw 32-byte keys are read only after file validation, protected without changing their bytes, and atomically replaced. A crash before publication leaves the legacy key intact; a crash after publication leaves a complete DPAPI blob. New creation is exclusive/no-replace and concurrent creators validate the winner.
+- Staging uses a unique CREATE_NEW leaf, flush/fsync, and same-directory write-through publication. Inspect sharing behavior, concurrent readers/migrators, orphan staging files after forced process termination and MoveFileExW replacement semantics on supported NTFS.
+- The original configured DB path is admitted before key access: absolute local NTFS only, pinned original ancestor chain, no reparse/junction or hard-linked DB/key leaf, current-user ownership, and no untrusted DACL write ACE. Review the ACL parser's supported ACE types and fail-closed behavior.
+- The SQLite database-open path itself is unchanged; do not infer that this PR fixes all path risks in db_connect().
+- DPAPI blobs are user-profile-bound. Confirm backup/recovery expectations and explicitly test the intended behavior after account/profile migration or on a second Windows user.
+- The new module is present in the universal installer inventory, canonical runtime, Claude plugin mirror, MCPB and plugin packages.
+
+Native Windows CPython 3.12.10 disposable tests report 13/13 in `test_windows_source_key.py`, including round-trip, legacy migration with stable snapshot digest, concurrent creation/migration, injected publication failures, corrupt files, hard links, junctions and DACL refusal. These focused tests were run before the final stack-sync head `3715e31`; combined-head rerun is pending because the paired Windows device went offline. This is implementation evidence, not independent approval. Full-suite local execution timed out at 120 seconds; exact-head CI and independent review are pending.
+
 ### Current exact-head review findings to resolve
 
 - Windows descendant opens are still pathname-based after directory pinning. `FILE_FLAG_OPEN_REPARSE_POINT` does not by itself bind intermediate path components to the pinned directory handle. Review the Microsoft API limitations and require handle-relative opens or a documented fail-closed boundary.

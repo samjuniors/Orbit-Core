@@ -1,0 +1,186 @@
+"""Native Windows DPAPI source-snapshot key storage and recovery tests."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+RUNTIME = Path(__file__).resolve().parents[1] / "source" / "runtime"
+sys.path.insert(0, str(RUNTIME))
+import orbit_windows_key as store
+
+
+class TrustedObjectOwnerPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.equal_sid = lambda left, right: left == right
+
+    def test_current_user_owner_is_accepted(self):
+        self.assertTrue(store._is_trusted_object_owner(
+            "user", "user", "untrusted-group", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_explicitly_trusted_token_owner_group_is_accepted(self):
+        self.assertTrue(store._is_trusted_object_owner(
+            "administrators", "user", "administrators", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_untrusted_default_owner_group_is_rejected(self):
+        self.assertFalse(store._is_trusted_object_owner(
+            "custom-group", "user", "custom-group", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+    def test_trusted_group_is_rejected_when_not_the_token_default_owner(self):
+        self.assertFalse(store._is_trusted_object_owner(
+            "administrators", "user", "user", ("administrators", "system"),
+            self.equal_sid,
+        ))
+
+
+@unittest.skipUnless(os.name == "nt", "Windows DPAPI and NTFS required")
+class WindowsSourceKeyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="orbit source key ", dir=os.environ["LOCALAPPDATA"])
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.db_dir = self.root / "db"
+        self.db_dir.mkdir()
+        self.db = self.db_dir / "memory.sqlite3"
+        self.db.write_bytes(b"disposable sqlite placeholder")
+        self.key_file = self.db_dir / store.KEY_NAME
+        self.env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(self.db)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_new_key_is_current_user_dpapi_blob_and_persists(self):
+        key = store.load_windows_key(self.db)
+        self.assertIsInstance(key, bytes)
+        self.assertEqual(len(key), 32)
+        payload = self.key_file.read_bytes()
+        self.assertTrue(payload.startswith(store.MAGIC))
+        self.assertNotEqual(payload, key)
+        self.assertEqual(store.load_windows_key(self.db), key)
+        self.assertEqual(self.key_file.read_bytes(), payload)
+
+    def test_legacy_raw_key_migrates_without_changing_snapshot_key(self):
+        import orbit_source_audit
+        project = self.root / "project"
+        project.mkdir()
+        (project / "main.py").write_text("value = 1\\n", encoding="utf-8")
+        legacy = bytes(range(32))
+        before = orbit_source_audit.scan_source(project, legacy)
+        self.key_file.write_bytes(legacy)
+        recovered = store.load_windows_key(self.db)
+        self.assertEqual(recovered, legacy)
+        payload = self.key_file.read_bytes()
+        self.assertTrue(payload.startswith(store.MAGIC))
+        self.assertNotEqual(payload, legacy)
+        self.assertEqual(store.load_windows_key(self.db), legacy)
+        self.assertEqual(store._unprotect(payload), legacy)
+        after = orbit_source_audit.scan_source(project, recovered)
+        self.assertEqual(after["inventory_snapshot_sha256"],
+                         before["inventory_snapshot_sha256"])
+
+    def test_legacy_key_survives_failed_atomic_migration(self):
+        legacy = bytes(range(32))
+        self.key_file.write_bytes(legacy)
+        with mock.patch.object(store, "_move_file", side_effect=OSError("simulated interruption")):
+            self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+
+    def test_concurrent_legacy_migration_preserves_the_same_key(self):
+        legacy = bytes(range(32))
+        self.key_file.write_bytes(legacy)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(store.load_windows_key, (self.db, self.db))
+        self.assertEqual(first, legacy)
+        self.assertEqual(second, legacy)
+        self.assertEqual(store._unprotect(self.key_file.read_bytes()), legacy)
+
+    def test_new_key_is_not_published_when_atomic_move_fails(self):
+        with mock.patch.object(store, "_move_file", side_effect=OSError("simulated interruption")):
+            self.assertIsNone(store.load_windows_key(self.db))
+        self.assertFalse(self.key_file.exists())
+        self.assertEqual(list(self.db_dir.glob(".source-snapshot-*.tmp")), [])
+
+    def test_concurrent_creators_read_the_same_complete_key(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(store.load_windows_key, (self.db, self.db))
+        self.assertIsInstance(first, bytes)
+        self.assertEqual(len(first), 32)
+        self.assertEqual(first, second)
+        self.assertEqual(store._unprotect(self.key_file.read_bytes()), first)
+
+    def test_corrupt_dpapi_blob_fails_closed_without_replacement(self):
+        corrupt = store.MAGIC + b"not-a-dpapi-blob"
+        self.key_file.write_bytes(corrupt)
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), corrupt)
+
+    def test_non_32_byte_legacy_file_fails_closed_without_replacement(self):
+        malformed = b"old-key-is-not-32-bytes"
+        self.key_file.write_bytes(malformed)
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), malformed)
+
+    def test_hard_linked_database_is_rejected(self):
+        alias = self.db_dir / "database-alias.sqlite3"
+        try:
+            os.link(self.db, alias)
+        except OSError as exc:
+            self.skipTest(f"Filesystem does not permit disposable hard links: {exc}")
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertFalse(self.key_file.exists())
+
+    def test_hard_linked_key_file_is_rejected_without_replacing_legacy_bytes(self):
+        legacy = bytes(range(32))
+        self.key_file.write_bytes(legacy)
+        alias = self.db_dir / "key-alias"
+        os.link(self.key_file, alias)
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+
+    def test_key_file_with_untrusted_write_access_is_rejected(self):
+        legacy = bytes(range(32))
+        self.key_file.write_bytes(legacy)
+        grant = subprocess.run(
+            ["icacls.exe", str(self.key_file), "/grant", "*S-1-1-0:M"],
+            capture_output=True, text=True, timeout=15,
+        )
+        if grant.returncode:
+            self.skipTest(f"Disposable key-file DACL setup unavailable: {grant.stderr}")
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+
+    def test_database_parent_junction_is_rejected(self):
+        alias_parent = self.root / "db-alias"
+        result = subprocess.run(
+            ["cmd.exe", "/d", "/c", "mklink", "/J", str(alias_parent), str(self.db_dir)],
+            capture_output=True, text=True, timeout=15,
+        )
+        if result.returncode:
+            self.skipTest(f"Disposable junction creation unavailable: {result.stderr}")
+        alias_db = alias_parent / self.db.name
+        self.assertIsNone(store.load_windows_key(alias_db))
+        self.assertFalse(self.key_file.exists())
+
+    def test_parent_with_untrusted_write_access_is_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="orbit unsafe key ",
+                                         dir=os.environ["LOCALAPPDATA"]) as folder:
+            parent = Path(folder) / "db"
+            parent.mkdir()
+            grant = subprocess.run(
+                ["icacls.exe", str(parent), "/grant", "*S-1-1-0:(OI)(CI)M"],
+                capture_output=True, text=True, timeout=15,
+            )
+            if grant.returncode:
+                self.skipTest(f"Disposable DACL setup unavailable: {grant.stderr}")
+            db = parent / "memory.sqlite3"
+            db.write_bytes(b"disposable")
+            self.assertIsNone(store.load_windows_key(db))
+            self.assertFalse((parent / store.KEY_NAME).exists())

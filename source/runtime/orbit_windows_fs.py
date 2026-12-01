@@ -41,6 +41,8 @@ if WINDOWS_SAFE:
     _FILE_READ_ATTRIBUTES = 0x0080
     _FILE_SHARE_READ = 0x00000001
     _FILE_SHARE_WRITE = 0x00000002
+    _FILE_SHARE_DELETE = 0x00000004
+    _READ_CONTROL = 0x00020000
     _OPEN_EXISTING = 3
     _CREATE_NEW = 1
     _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
@@ -74,6 +76,7 @@ if WINDOWS_SAFE:
     class _FILE_ID_INFO(ctypes.Structure):
         _fields_ = [("VolumeSerialNumber", ctypes.c_ulonglong),
                     ("FileId", ctypes.c_ubyte * 16)]
+
 
     _FILE_ID_INFO_CLASS = 18  # FILE_INFO_BY_HANDLE_CLASS.FileIdInfo
     _GetFileInformationByHandleEx = _kernel32.GetFileInformationByHandleEx
@@ -141,12 +144,12 @@ def _last_error(path: str) -> OSError:
     return OSError(code, ctypes.FormatError(code), path)
 
 
-def _open_handle(path: Path | str, access: int, flags: int, *, create_new=False):
+def _open_handle(path: Path | str, access: int, flags: int, *, create_new=False, share_delete=False):
     if not WINDOWS_SAFE:
         raise OSError("Windows handle APIs are unavailable on this platform")
     value = _win_path(path)
     handle = _CreateFileW(
-        value, access, _FILE_SHARE_READ | _FILE_SHARE_WRITE, None,
+        value, access, _FILE_SHARE_READ | _FILE_SHARE_WRITE | (_FILE_SHARE_DELETE if share_delete else 0), None,
         _CREATE_NEW if create_new else _OPEN_EXISTING,
         flags | _FILE_FLAG_OPEN_REPARSE_POINT, None,
     )
@@ -244,7 +247,7 @@ def pin_directory(path: Path | str, *, expected_final_path: Path | str | None = 
     """Open a directory itself (never its reparse target) and deny delete sharing."""
     path = Path(path)
     handle, info = _open_handle(
-        path, _FILE_LIST_DIRECTORY | _FILE_READ_ATTRIBUTES,
+        path, _FILE_LIST_DIRECTORY | _FILE_READ_ATTRIBUTES | _READ_CONTROL,
         _FILE_FLAG_BACKUP_SEMANTICS,
     )
     attrs = info.dwFileAttributes
@@ -338,7 +341,7 @@ def pin_source_root(root, *, expected_path):
     pins = PinSet()
     try:
         handle, info = _open_handle(anchor, _FILE_LIST_DIRECTORY | _FILE_TRAVERSE
-                                    | _FILE_READ_ATTRIBUTES, _FILE_FLAG_BACKUP_SEMANTICS)
+                                    | _FILE_READ_ATTRIBUTES | _READ_CONTROL, _FILE_FLAG_BACKUP_SEMANTICS)
         parent = PinnedDirectory(Path(anchor), handle, info)
         pins.handles.append(parent)
         fs_name = ctypes.create_unicode_buffer(32)
@@ -463,14 +466,19 @@ def source_file_metadata(parent, name):
         os.close(fd)
 
 
-def open_regular_file_fd(path: Path | str, *, create_new=False, write=False):
-    """Open a single-link regular file without following reparse points or allowing rename."""
+def open_regular_file_fd(path: Path | str, *, create_new=False, write=False, share_delete=False):
+    """Open a single-link regular file without following reparse points.
+
+    Readers may opt into delete sharing when they only need a stable opened
+    handle, allowing an atomic same-directory replacement to proceed concurrently.
+    Writers and ordinary callers retain the default no-delete-share behavior.
+    """
     path = Path(path)
     access = (_GENERIC_WRITE | _FILE_READ_ATTRIBUTES) if write else (_GENERIC_READ | _FILE_READ_ATTRIBUTES)
     if create_new:
         access |= _DELETE  # lets us remove a file created through a swapped parent
     flags = _FILE_FLAG_SEQUENTIAL_SCAN
-    handle, info = _open_handle(path, access, flags, create_new=create_new)
+    handle, info = _open_handle(path, access, flags, create_new=create_new, share_delete=share_delete)
     # A pinned parent can still be converted into a junction while empty. Check
     # where the opened handle really is, not where the path pointed beforehand.
     expected = os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(path))))

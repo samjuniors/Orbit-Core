@@ -1,5 +1,61 @@
 # v0.34.0 — Release candidate acceptance record
 
+
+## 2026-12-01 — failure-only PowerShell diagnostics
+
+- CI commit [`843254c`](https://github.com/samjuniors/Orbit-Core/commit/843254cf585cee57f4c6d366225396bccfe80bbb) adds a Windows-only, failure-only diagnostic step after the unit suite. It reports PowerShell version, PSHOME, PSModulePath, process policy preference, current identity, available `Microsoft.PowerShell.Security` module paths, explicit `Import-Module` error details, and LOCALAPPDATA/TEMP ACLs.
+- The diagnostic step is `continue-on-error`; it does not alter the Setup launcher, skip the Group Policy check, or bypass execution policy. It runs only after a Windows test failure.
+- Exact-head push [#46701405197](https://github.com/samjuniors/Orbit-Core/actions/runs/46701405197) is queued. Use its diagnostic output to resolve the remaining #201 module-load failure, then rerun all seven jobs on one exact combined head.
+- v0.34.0 remains HOLD; no merge or release.
+
+
+## 2026-12-01 — TokenOwner correction result (release HOLD)
+
+- Code commit [`bef8e043`](https://github.com/samjuniors/Orbit-Core/commit/bef8e0431c6e78ec3eddc043faa74c9e6e1c36a4) queries both TOKEN_USER and TOKEN_OWNER. Object ownership is accepted only when it is the current user or matches the token default owner and that owner is an explicitly trusted BUILTIN\\Administrators/SYSTEM SID. Arbitrary group owners remain rejected; the full DACL write-principal check remains. Four platform-independent policy tests were added and passed in the Windows run.
+- Exact-head Windows job in [push run #46700139868](https://github.com/samjuniors/Orbit-Core/actions/runs/46700139868) completed: **995 tests, 8 failures, 1 error, 44 skips**. The previous four DPAPI key-storage failures and two source-audit integration failures are gone. The remaining eight failures plus one error are only the inherited #201 Setup policy tests because `Microsoft.PowerShell.Security` cannot load `Get-ExecutionPolicy`.
+- Ubuntu Python 3.10–3.13 and MCP stress Python 3.10 passed; MCP stress Python 3.13 was still in progress at this snapshot. Overall CI is not green.
+- This strongly supports the TOKEN_OWNER correction on the hosted runner, but actual TokenUser/TokenOwner/object-owner telemetry was not captured. Keep the exact cause as inferred, not directly observed.
+- Next P0: fix the #201 PowerShell module-loading issue without bypassing policy, then rerun all seven jobs on the latest combined head. PR #204 remains OPEN / DRAFT; v0.34.0 remains HOLD. No merge or release.
+
+
+## 2026-12-01 — exact combined-head CI and DPAPI review (release HOLD)
+
+**Current PR:** [#204](https://github.com/samjuniors/Orbit-Core/pull/204)  
+**Previously inspected head:** `2a4d61152e14eb14c15b26b8e925ef1d5232add9`  
+**Exact-head CI:** [#46414685604](https://github.com/samjuniors/Orbit-Core/actions/runs/46414685604)
+
+The exact combined head has **6/7 jobs passed**: four Ubuntu Python jobs and both MCP stress jobs passed; Windows Python 3.12 failed. The Windows unit job ran 991 tests and reported **13 failures, 2 errors, 44 skips**. Do not reuse constituent-commit local Windows results as acceptance for the combined head.
+
+### Windows failure group A — inherited Setup policy probe
+- Eight test failures plus one error recur on exact-head runs for #201 [#46409121637](https://github.com/samjuniors/Orbit-Core/actions/runs/46409121637), #202 [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527), #203 [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504), and #204 #46414685604.
+- PowerShell finds `Get-ExecutionPolicy` in `Microsoft.PowerShell.Security` but cannot load the module (`CouldNotAutoloadMatchingModule`). The Mark-of-the-Web test's baseline `Get-ExecutionPolicy -List` command also exits 1.
+- Diagnose hosted-runner PowerShell version, `PSModulePath`, module manifest path and explicit `Import-Module Microsoft.PowerShell.Security -ErrorAction Stop` error. Preserve fail-closed Group Policy behavior; do not skip the policy check.
+
+### Windows failure group B — CurrentUser DPAPI key path
+- Four `test_windows_source_key` tests receive `None` for new-key creation, legacy raw-key migration, concurrent creation and concurrent migration.
+- `test_source_snapshot_key_persists_privately` errors on `len(None)`; confirmed source reconciliation returns `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`.
+- The public loader catches `OSError`, `ValueError` and `ctypes.ArgumentError`, collapsing the root cause to `None`. Static review found `_validate_security` compares the object owner with `TOKEN_USER`, but Microsoft documents that new-object ownership follows the token default owner SID (`TOKEN_OWNER`), which can differ and implicitly has `WRITE_DAC` ([owner semantics](https://learn.microsoft.com/en-us/windows/win32/secauthz/owner-of-a-new-object), [TOKEN_OWNER](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-token_owner)). The implementation now allows either the current user or an object owner matching the token default owner only when that default owner is an explicitly trusted built-in SID (Administrators/System); it still rejects arbitrary group owners and retains the full DACL check. Platform-independent policy tests cover user, trusted group, untrusted group and owner/token mismatch. The hosted runner's actual TokenUser/TokenOwner/object-owner telemetry is still required to confirm this resolves the CI failure.
+- Do not weaken path, owner or DACL checks to make CI green. Add an explicit hosted-runner security-descriptor test and preserve refusal of untrusted write principals.
+
+### DPAPI and filesystem guarantee wording
+- Current code uses CurrentUser DPAPI: no `CRYPTPROTECT_LOCAL_MACHINE`, `CRYPTPROTECT_UI_FORBIDDEN`, NULL prompt structure, same optional entropy for protect/unprotect, and `LocalFree` for DPAPI buffers. Microsoft documents same-logon-credential / usually same-computer behavior with a roaming-profile exception; this is profile-bound protection, not absolute machine binding. Fresh-profile, second-user and roaming-profile recovery remain NOT VERIFIED.
+- The prompt-based DPAPI flow is deprecated for removal in April 2027; NULL prompt structure is the documented non-interactive path. Do not introduce prompt-based protection.
+- Microsoft documents that `GetSecurityInfo` returns a security-descriptor snapshot from a handle but does not handle concurrent descriptor-change races; keep failures fail-closed and do not describe the call as freezing the DACL.
+- `MOVEFILE_WRITE_THROUGH` documents waiting for the move and a flush guarantee for copy-and-delete moves; the API page does not state a universal atomic-rename guarantee. Keep atomicity and durability as separate claims. Validate same-directory/same-volume local NTFS behavior with concurrent-reader and forced-termination tests; do not generalize to ReFS/SMB.
+
+References: [CryptProtectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata), [CryptUnprotectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptunprotectdata), [GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo), [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw).
+
+**Disposition:** PR #204 remains OPEN / DRAFT. The combined head is not CI-green, independent security review is not complete, and fresh-profile/second-user acceptance is not verified. v0.34.0 remains HOLD; no merge or release.
+
+## 2026-11-30 - Windows DPAPI key and Setup policy follow-ups (release HOLD)
+
+- Draft PR #204 implementation commit `e4dfebc95a7a2533f6c37fa83ad25b3a05d5781b`, code stack-sync commit `3715e316cce5991801c38d0ffc4bd2146dfd51e7`, current head `a2ad2cb9ea7de2a8808411906589861f479f3770` adds Windows CurrentUser DPAPI storage for the source-audit key, atomic legacy raw-key migration preserving the exact key bytes, exclusive staging and write-through publication. Original configured DB path admission requires absolute local NTFS, pinned ancestors, regular single-link files, current-user ownership and no untrusted DACL write access. SQLite's database-open path remains unchanged.
+- Native Windows CPython 3.12.10 constituent-commit evidence: Windows DPAPI/key 13/13; source audit 12 pass/3 skips; Windows filesystem 30/30; protocol 10/10; mission interop 2/2; release CLI 11/11; plugin suite 5/5; universal 31 pass/2 skips. Strict bundle and readiness passed; ZIP verification and disposable 59-tool stdio smoke passed on the pre-sync candidate only. Combined-head rerun and ZIP regeneration are pending. MCPB SHA-256: `139aea5fe60b3e9ab3fcab640e0748950c93fd9a9ad329c00297f38824527eb5`.
+- Focused tests were run on the constituent commits before stack-sync head `3715e31`; combined-head rerun is pending because the paired Windows device went offline. Full local unittest suite timed out at 120 seconds; exact-head CI and independent review are pending. DPAPI is bound to the current Windows user profile. Fresh-profile and second-user acceptance are NOT VERIFIED. The SQLite opening path is not changed.
+- Stack now includes PR #201 head `aebadd403d294282776965b03973a040e024f329`, PR #202 head `4dfa7be02f5530ae341f757fd4193853f7e8f6c0`, and PR #203 head `dd0011c4a6d6728f6f19d0b684225344b9a37cb2`. PR #201 adds a Group Policy refusal and disclosed child-process-only PowerShell Bypass. Native discovery/policy tests 8/8 pass; actual GPO-managed host and fresh-profile tests are not run. Combined-head rerun is pending because the paired device went offline.
+- PRs #200–#204 remain draft/unmerged. Notion hub and cross-agent handoff were updated 2026-11-30. Exact-head hosted CI and independent review remain pending; issues #183/#184/#188/#189 remain open as applicable. v0.34.0 **HOLD**; no merge, release, install or deployment is authorized.
+
+
 ## 2026-11-30 - Later draft stack evidence (release HOLD)
 
 - #200 POSIX lock-parent exact-head CI: [46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397), 7/7 PASS at `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`.
