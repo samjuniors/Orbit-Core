@@ -1,5 +1,9 @@
 ## 2026-12-01 22:25 IST — live GitHub, provider-adoption and DPAPI CI reconciliation
 
+### Additional Windows DPAPI handle-sharing acceptance lead
+
+Static review of PR #204 found its DACL validation relies on `orbit_windows_fs._open_handle`, which shares `FILE_SHARE_WRITE` for parent and file handles. A DACL snapshot does not revoke rights already granted through an existing writer handle, and the share mode permits compatible write opens while the handle remains open. Microsoft documents this in [CreateFile share-mode semantics](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilea) and [File Security and Access Rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights). This is a threat-model/hardening lead, not a reproduced exploit; it is coupled to #183's unresolved Windows reparse/handle boundary. Do not claim DPAPI storage is independently security-accepted until the owner explicitly excludes pre-existing untrusted writer handles or a key-specific no-write-sharing design and adversarial tests are accepted. Review: https://github.com/samjuniors/Orbit-Core/pull/204#issuecomment-7319495383.
+
 ## 2026-12-01 — #204 complete CI and #201 backport
 
 - PR #204 exact head `6b090000cff3bc634f81eef8288bd174e183e198`: [run #46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) completed **7/7 PASS**.
