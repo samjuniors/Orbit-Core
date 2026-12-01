@@ -1,5 +1,12 @@
 ## 2026-12-01 22:25 IST — current v0.34.0 release gate
 
+## 2026-12-01 — #191 review-thread count correction and #204 CI progress
+
+- Live PR #191 review-thread inventory: **19 total, 7 resolved, 12 unresolved**. Older wording saying “19 unresolved” is incorrect. Several open threads have author responses describing fixes/tests but remain open for owner/security sign-off. Topics still represented among unresolved threads include POSIX candidate-write location semantics, Windows path/reparse handling, source-audit key/digest handling, directory-enumeration budgets and machine-wide mission-lock behavior.
+- PR #204 current exact head remains `6b090000cff3bc634f81eef8288bd174e183e198`. Push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478): four Ubuntu test jobs and both MCP stress jobs have passed; Windows Python 3.12 is still in progress. This is **6/7 jobs complete**, not a green workflow.
+- PR #193 latest docs head is `8dd563c7beca9583fa44d204c31d6dafd1aef847`. Push [#46703569429](https://github.com/samjuniors/Orbit-Core/actions/runs/46703569429) has four Ubuntu jobs passed and Windows in progress. PR run [#46703573186](https://github.com/samjuniors/Orbit-Core/actions/runs/46703573186) has three Ubuntu jobs passed, one Ubuntu job and Windows still in progress. Await exact-head completion.
+- No merge/release; v0.34.0 remains HOLD. Remote Arc DESKTOP-AND1FUJ is offline; Desktop Commander has no connected device. No owner-profile host acceptance.
+
 ## 2026-12-01 — P0 Windows Setup module-load fix (verification pending)
 
 The current #204 blocker is isolated to PowerShell module auto-loading in the Windows Setup policy probe, not an observed Group Policy setting.
@@ -39,7 +46,7 @@ The current #204 blocker is isolated to PowerShell module auto-loading in the Wi
 - #200 POSIX lock-parent exact-head CI [#46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397) passed 7/7.
 - #201/#202/#203/#204 are a stacked draft sequence; current heads are recorded in `docs/AGENT-HANDOFF.md`. The downstream stack must be green at its exact combined head before review can advance.
 - Keep #183 open for supported-filesystem/descendant-open guarantees, #184 open for key-storage and SQLite-open-path boundary review, and #189 open for named mutex DACL/cross-user/session and POSIX parent trust.
-- #191 remains draft with 19 unresolved review threads; exact-head CI #46170262153 passed 7/7 but is not security approval.
+- #191 remains draft with 19 review threads total (7 resolved, 12 unresolved); exact-head CI #46170262153 passed 7/7 but is not security approval.
 
 ### P1 — provider adoption and reliability
 - #195 exact-head push CI [#46401277376](https://github.com/samjuniors/Orbit-Core/actions/runs/46401277376) passed 7/7. Claude Code 2.1.332/Opus 5.5 has one successful default-router multi-file scenario and one-step bypass; earlier instructions-only experiments failed (0/6), while the explicit slash command passed 3/3. Treat the new hook evidence as narrow, not broad proof.
