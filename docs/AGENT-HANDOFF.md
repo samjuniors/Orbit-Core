@@ -1,5 +1,11 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-11-30 - Windows Setup interpreter discovery (draft review)
+
+- `fix/v034-windows-setup-python-discovery`, based on #200 `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`. The old one-click setup used bare `py` while in the package directory. The new Windows Setup entry point calls system PowerShell by absolute path, avoids helper command discovery, rejects workspace/reparse/Store alias paths, prefers a supported PATH interpreter with Tk, and falls back to PEP 514 registrations. An explicit invalid `ORBIT_PYTHON` fails without fallback.
+- Native Windows Python 3.12.10: `py -3.12 -m unittest discover -s tests -p test_windows_setup_launcher.py -v` (5 PASS); `-p test_plugin_suite.py -v` (5 PASS). The check-only command also found a registered runtime on this machine with PATH set to System32 and override unset. This is discovery evidence, not an installation or a clean account.
+- Scope: `Orbit Setup.cmd` only. `Orbit.ps1` and the Claude marketplace stdio bootstrap still require separate review. Windows PowerShell policy remains in force; downloaded ZIP launch behavior under restrictive profiles is not verified. Keep release HOLD and all release-host acceptance separate.
+
 **Status:** maintained handoff contract plus a dated engineering snapshot, **not** authorization to merge, install, or release.
 **Last reviewed:** 2026-11-27 (Asia/Kolkata).
 **Project:** [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). The historic Orbit-Core-MCP URL redirects to this repository.
