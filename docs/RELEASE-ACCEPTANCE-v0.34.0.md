@@ -1,6 +1,15 @@
 # v0.34.0 — Release candidate acceptance record
 
 
+## 2026-12-01 — TokenOwner correction result (release HOLD)
+
+- Code commit [`bef8e043`](https://github.com/samjuniors/Orbit-Core/commit/bef8e0431c6e78ec3eddc043faa74c9e6e1c36a4) queries both TOKEN_USER and TOKEN_OWNER. Object ownership is accepted only when it is the current user or matches the token default owner and that owner is an explicitly trusted BUILTIN\\Administrators/SYSTEM SID. Arbitrary group owners remain rejected; the full DACL write-principal check remains. Four platform-independent policy tests were added and passed in the Windows run.
+- Exact-head Windows job in [push run #46700139868](https://github.com/samjuniors/Orbit-Core/actions/runs/46700139868) completed: **995 tests, 8 failures, 1 error, 44 skips**. The previous four DPAPI key-storage failures and two source-audit integration failures are gone. The remaining eight failures plus one error are only the inherited #201 Setup policy tests because `Microsoft.PowerShell.Security` cannot load `Get-ExecutionPolicy`.
+- Ubuntu Python 3.10–3.13 and MCP stress Python 3.10 passed; MCP stress Python 3.13 was still in progress at this snapshot. Overall CI is not green.
+- This strongly supports the TOKEN_OWNER correction on the hosted runner, but actual TokenUser/TokenOwner/object-owner telemetry was not captured. Keep the exact cause as inferred, not directly observed.
+- Next P0: fix the #201 PowerShell module-loading issue without bypassing policy, then rerun all seven jobs on the latest combined head. PR #204 remains OPEN / DRAFT; v0.34.0 remains HOLD. No merge or release.
+
+
 ## 2026-12-01 — exact combined-head CI and DPAPI review (release HOLD)
 
 **Current PR:** [#204](https://github.com/samjuniors/Orbit-Core/pull/204)  
