@@ -21,9 +21,10 @@ echo.
 echo Orbit Setup requests a temporary process-scoped PowerShell execution-policy override.
 echo It does not change saved CurrentUser or LocalMachine policy.
 echo Group Policy is never overridden.
-set "ORBIT_SETUP_POLICY_CONSENT="
-set /p "ORBIT_SETUP_POLICY_CONSENT=Allow this one-time override? Type Y to continue [Y/N]: "
-if /i not "%ORBIT_SETUP_POLICY_CONSENT%"=="Y" goto policy_declined
+if not exist "%SystemRoot%\System32\choice.exe" goto policy_declined
+"%SystemRoot%\System32\choice.exe" /C YN /N /M "Allow this one-time override? [Y/N] "
+if errorlevel 2 goto policy_declined
+if not errorlevel 1 goto policy_declined
 rem The following Bypass applies only to this child process. It does not persistently
 rem change CurrentUser or LocalMachine policy. Group Policy was checked above and blocks.
 echo PowerShell policy: using a temporary process-only override for this Orbit Setup launch.
