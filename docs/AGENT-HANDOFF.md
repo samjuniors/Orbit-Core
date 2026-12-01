@@ -1,5 +1,12 @@
 ## 2026-12-01 22:25 IST — live GitHub, provider-adoption and DPAPI CI reconciliation
 
+## 2026-12-01 — #191 review-thread count correction and #204 CI progress
+
+- Live PR #191 review-thread inventory: **19 total, 7 resolved, 12 unresolved**. Older wording saying “19 unresolved” is incorrect. Several open threads have author responses describing fixes/tests but remain open for owner/security sign-off. Topics still represented among unresolved threads include POSIX candidate-write location semantics, Windows path/reparse handling, source-audit key/digest handling, directory-enumeration budgets and machine-wide mission-lock behavior.
+- PR #204 current exact head remains `6b090000cff3bc634f81eef8288bd174e183e198`. Push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478): four Ubuntu test jobs and both MCP stress jobs have passed; Windows Python 3.12 is still in progress. This is **6/7 jobs complete**, not a green workflow.
+- PR #193 latest docs head is `8dd563c7beca9583fa44d204c31d6dafd1aef847`. Push [#46703569429](https://github.com/samjuniors/Orbit-Core/actions/runs/46703569429) has four Ubuntu jobs passed and Windows in progress. PR run [#46703573186](https://github.com/samjuniors/Orbit-Core/actions/runs/46703573186) has three Ubuntu jobs passed, one Ubuntu job and Windows still in progress. Await exact-head completion.
+- No merge/release; v0.34.0 remains HOLD. Remote Arc DESKTOP-AND1FUJ is offline; Desktop Commander has no connected device. No owner-profile host acceptance.
+
 ## 2026-12-01 — live checkpoint: #204 Windows policy-module fix under CI
 
 **Canonical live state:** main `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`. Live inventory: 176 branches, 59 open PRs, 11 open issues. Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5. Published releases: v0.33.1 prerelease (2026-11-28), v0.33.0 prerelease, v0.30.0 latest stable. No v0.34.0 release.
@@ -41,7 +48,7 @@
 - PR remains draft and has no submitted human review. This new checkpoint will create a new docs head; rerun exact-head push and PR CI before treating the new head as green.
 
 ### Integrated candidate and source-budget repair
-- [Draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), head `cdc764762c06774293dad5e8e341e79b4a632661`, base main. Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. It remains a large 220-commit / 95-file candidate with 19 unresolved review threads and no independent human security approval. Keep draft.
+- [Draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), head `cdc764762c06774293dad5e8e341e79b4a632661`, base main. Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. It remains a large 220-commit / 95-file candidate with 19 review threads total (7 resolved, 12 unresolved) and no independent human security approval. Keep draft.
 - [Draft PR #194](https://github.com/samjuniors/Orbit-Core/pull/194), head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`, based on #191. Exact-head [push CI #46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed 7/7. It fixes aggregate source-audit byte accounting on POSIX and Windows, synchronizes the Claude Code runtime mirror, and makes candidate bundle rebuilding explicit while keeping default source-parity checks fail-closed.
 - [Draft PR #195](https://github.com/samjuniors/Orbit-Core/pull/195), head `6b6c14fe8aaeef85d100d263d66c4ef8befbd638`, stacked on #194. Exact-head push [CI #46401277376](https://github.com/samjuniors/Orbit-Core/actions/runs/46401277376) passed 7/7. There is no PR-triggered run recorded for this head.
 
