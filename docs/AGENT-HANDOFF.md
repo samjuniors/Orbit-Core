@@ -1,3 +1,65 @@
+## 2026-12-01 22:25 IST — live GitHub, provider-adoption and DPAPI CI reconciliation
+
+**Evidence snapshot only; not authorization to merge, install, or release.** This checkpoint supersedes earlier status claims where they conflict with the live API and exact-head workflow evidence.
+
+### Canonical repository and release state
+- Canonical repository: [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core). Default branch `main` remains `fae73b3027c7ac88d1386754093014c960e1b321`; latest commit message merges PR #190. `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`.
+- Live inventory: 176 branches (100 on page 1 + 76 on page 2), 59 open PRs, and 11 open issues. The GitHub repository's `open_issues_count` includes PRs; do not present it as issue-only count.
+- Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5. Owner-only v0.33.1 publication workflow [#46117955017](https://github.com/samjuniors/Orbit-Core/actions/runs/46117955017) passed 2/2.
+- [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1) is the latest published prerelease (2026-11-28 06:44:29 UTC); [v0.30.0](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.30.0) remains latest stable. No v0.34.0 release exists.
+- Main remains unprotected; no repository rulesets were returned and branch-protection access previously returned 403. Do not assume required CI or human-review enforcement.
+- v0.33.1 annotated tag object `6c2af9f0659c577850381e78bcbbc22c2a229c66` targets signed main commit `fae73b3...`, but GitHub reports the tag itself unsigned. Add signed annotated-tag verification to release acceptance.
+
+### Documentation PR #193
+- [Draft PR #193](https://github.com/samjuniors/Orbit-Core/pull/193), branch `docs/live-handoff-20261128`, current head at this checkpoint `06f16252f78241e71e7a98d803c7fc8bb0e4c604`.
+- Exact-head push [#46553639875](https://github.com/samjuniors/Orbit-Core/actions/runs/46553639875) and PR [#46553642888](https://github.com/samjuniors/Orbit-Core/actions/runs/46553642888) both passed 5/5, including Windows Python 3.12.
+- PR remains draft and has no submitted human review. This new checkpoint will create a new docs head; rerun exact-head push and PR CI before treating the new head as green.
+
+### Integrated candidate and source-budget repair
+- [Draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), head `cdc764762c06774293dad5e8e341e79b4a632661`, base main. Exact-head [CI #46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. It remains a large 220-commit / 95-file candidate with 19 unresolved review threads and no independent human security approval. Keep draft.
+- [Draft PR #194](https://github.com/samjuniors/Orbit-Core/pull/194), head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`, based on #191. Exact-head [push CI #46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed 7/7. It fixes aggregate source-audit byte accounting on POSIX and Windows, synchronizes the Claude Code runtime mirror, and makes candidate bundle rebuilding explicit while keeping default source-parity checks fail-closed.
+- [Draft PR #195](https://github.com/samjuniors/Orbit-Core/pull/195), head `6b6c14fe8aaeef85d100d263d66c4ef8befbd638`, stacked on #194. Exact-head push [CI #46401277376](https://github.com/samjuniors/Orbit-Core/actions/runs/46401277376) passed 7/7. There is no PR-triggered run recorded for this head.
+
+### Claude Code / Codex / Antigravity adoption evidence — PR #195
+- Claude Code 2.1.332 / Opus 5.5 on Windows: the tested project-scoped default `UserPromptSubmit` router injected Orbit context for a multi-file request that did not name Orbit; the model then used `ToolSearch`, `orbit_project_resume`, `orbit_project_scan`, and a preview-only `orbit_task_plan(confirm_write=false)`. A one-step factual question bypassed Orbit. This is one tested scenario, not broad automatic-routing proof.
+- Earlier instructions-only experiment: 0/6 multi-step runs called Orbit; the explicit `/orbit-core:orbit` command ran resume → scan → plan → implementation in 3/3 runs. The new hook is a stronger supported lever, but needs repeated acceptance and exact host/version evidence.
+- Codex CLI 0.166.0 temporary headless attempt returned 401 Unauthorized; global Codex MCP still referenced v0.32.0. Do not claim v0.34 Codex adoption.
+- Antigravity candidate multi-step headless execution remained blocked by host shell denial. One owner-approved candidate run invoked resume without a prompt, but instructions and multi-step execution are not fully verified. The temporary global MCP entry was removed and the config restored byte-identically.
+- Provider-neutral automatic adoption is therefore NOT COMPLETE. Preserve host-native permissions and do not use dangerous permission bypasses.
+
+### Windows security stack #200–#204 — exact-head CI is red
+- [#200 POSIX mission-lock parent](https://github.com/samjuniors/Orbit-Core/pull/200) head `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`; exact-head CI [#46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397) passed 7/7.
+- [#201 Windows Setup policy/interpreter discovery](https://github.com/samjuniors/Orbit-Core/pull/201) head `aebadd403d294282776965b03973a040e024f329`; exact-head push [#46409121637](https://github.com/samjuniors/Orbit-Core/actions/runs/46409121637) failed only on Windows Python 3.12 (971 tests, 8 failures, 1 error, 39 skips).
+- [#202 POSIX source-key publication](https://github.com/samjuniors/Orbit-Core/pull/202) head `4dfa7be02f5530ae341f757fd4193853f7e8f6c0`; [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527) failed the Windows job (976 tests, 8 failures, 1 error, 44 skips).
+- [#203 Windows mission mutex upgrade interoperability](https://github.com/samjuniors/Orbit-Core/pull/203) head `dd0011c4a6d6728f6f19d0b684225344b9a37cb2`; [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504) failed the Windows job (978 tests, 8 failures, 1 error, 44 skips).
+- [#204 Windows CurrentUser DPAPI key storage](https://github.com/samjuniors/Orbit-Core/pull/204) head `2a4d61152e14eb14c15b26b8e925ef1d5232add9`; latest exact-head [#46414685604](https://github.com/samjuniors/Orbit-Core/actions/runs/46414685604) passed all four Ubuntu jobs and both MCP stress jobs, but failed Windows Python 3.12 (991 tests, 13 failures, 2 errors, 44 skips). All four PRs remain open/draft/unmerged.
+
+#### Failure group A — #201 PowerShell policy probe
+- The same eight failures plus one error recur on #201, #202, #203 and #204. The bootstrap finds `Get-ExecutionPolicy` in `Microsoft.PowerShell.Security` but PowerShell cannot load the module (`CouldNotAutoloadMatchingModule`). The Mark-of-the-Web test's baseline `Get-ExecutionPolicy -List` command also exits 1.
+- This blocks Python discovery before the launcher can test its normal selection behavior. Diagnose runner PowerShell version, `PSModulePath`, module manifest path and explicit `Import-Module Microsoft.PowerShell.Security -ErrorAction Stop` error. Do not skip policy verification or continue when policy cannot be established.
+- Review notes were added to [#201](https://github.com/samjuniors/Orbit-Core/pull/201) and [#204](https://github.com/samjuniors/Orbit-Core/pull/204).
+
+#### Failure group B — #204 DPAPI key path
+- Four `test_windows_source_key` tests fail because `load_windows_key()` returns `None` for new-key creation, legacy migration, and both concurrent cases.
+- `test_source_snapshot_key_persists_privately` errors on `len(None)`; confirmed source reconciliation returns `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`.
+- The public loader catches `OSError`, `ValueError` and `ctypes.ArgumentError` and collapses them to `None`, hiding the failing predicate. Add an internal/test-only raising path or sanitized diagnostic code; identify whether the issue is local-NTFS/root pinning, owner/DACL validation, file identity, DPAPI protect/unprotect or atomic publication.
+- Do not weaken fail-closed filesystem/DACL checks speculatively. Add a hosted-runner security-descriptor test and verify token-user versus token-owner behavior if the runner is elevated.
+- #204 comment [#7318597452](https://github.com/samjuniors/Orbit-Core/pull/204#issuecomment-7318597452) records exact-head evidence and the diagnostic plan.
+
+### Reliability and remaining security gates
+- [Issue #188](https://github.com/samjuniors/Orbit-Core/issues/188) remains open. Earlier downloaded stress artifacts verified 400 iterations / 1,600 child processes on Python 3.10/3.13 without nonzero exits or crash markers; this does not identify the original native crash root cause.
+- Issues #183 (project-boundary filesystem safety), #184 (snapshot-key storage/privacy), #185 (bounded mission supervisor), and #189 (mission lock parent/namespace) remain open. CI is not independent security approval.
+- Remote Arc DESKTOP-AND1FUJ remains offline; no local Windows execution, fresh-profile/second-user acceptance, `.orbit` or SQLite inspection was available in this checkpoint.
+- Orbit ChatGPT plugin connector is not exposed in available integrations; GitHub and Notion were used. No local clone/test runner was available. No merge, v0.34 publication, installation, deployment, paid API spend or host permission change occurred. Orbit Commander remains paused and untouched.
+
+### Next safe order
+1. Fix #201's PowerShell security-module loading while preserving fail-closed Group Policy behavior.
+2. Add sanitized test diagnostics to the Windows key loader and resolve the #204 key creation/migration failure without weakening ACL or path guarantees.
+3. Rerun the complete seven-job matrix on the latest #204 combined head; do not reuse predecessor results.
+4. Complete independent security review of #183/#184/#189 and #191's unresolved threads.
+5. Finish repeated owner-profile acceptance for Claude Code, Codex and Antigravity.
+6. Keep v0.34.0 on HOLD until exact-head CI, package parity, security review, compatibility, host acceptance and owner go/no-go are complete.
+
 ## 2026-11-29 06:06 IST — live revalidation
 
 **Evidence snapshot only; not authorization to merge, install, or release.**
