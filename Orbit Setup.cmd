@@ -2,7 +2,7 @@
 setlocal DisableDelayedExpansion
 set "ORBIT_SETUP_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 rem Group Policy is authoritative and cannot be overridden by this launcher.
-"%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -Command "if ((Get-ExecutionPolicy -Scope MachinePolicy) -ne 'Undefined' -or (Get-ExecutionPolicy -Scope UserPolicy) -ne 'Undefined') { exit 23 }"
+"%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -Command "$securityModule = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'; if (-not (Test-Path -LiteralPath $securityModule -PathType Leaf)) { exit 1 }; Import-Module -Name $securityModule -ErrorAction Stop; if ((Get-ExecutionPolicy -Scope MachinePolicy) -ne 'Undefined' -or (Get-ExecutionPolicy -Scope UserPolicy) -ne 'Undefined') { exit 23 }"
 if errorlevel 23 (
     echo.
     echo Orbit Setup cannot run because Group Policy defines a PowerShell execution policy.
