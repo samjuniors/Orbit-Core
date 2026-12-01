@@ -1,3 +1,36 @@
+## 2026-12-01 22:25 IST — current v0.34.0 release gate
+
+**Decision: v0.34.0 remains HOLD.** No merge or publication is approved by this checkpoint.
+
+### P0 — fix the Windows stack-wide PowerShell policy test failure
+- Exact-head #201 run [#46409121637](https://github.com/samjuniors/Orbit-Core/actions/runs/46409121637), #202 [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527), #203 [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504), and #204 [#46414685604](https://github.com/samjuniors/Orbit-Core/actions/runs/46414685604) all fail only in the Windows Python 3.12 unit job.
+- The inherited #201 launcher test group fails because `Get-ExecutionPolicy` is discoverable but `Microsoft.PowerShell.Security` cannot be loaded (`CouldNotAutoloadMatchingModule`). Diagnose PowerShell version, module path/manifest and explicit module import on the hosted runner. Preserve the rule that policy verification failure blocks Setup; do not bypass Group Policy or skip the test.
+- Exact evidence and diagnostic requests are recorded on [PR #201](https://github.com/samjuniors/Orbit-Core/pull/201) and [PR #204](https://github.com/samjuniors/Orbit-Core/pull/204).
+
+### P0 — repair Windows DPAPI key path in #204
+- Current #204 head `2a4d61152e14eb14c15b26b8e925ef1d5232add9`; exact-head CI #46414685604 passed four Ubuntu jobs and two MCP stress jobs but failed Windows (991 tests, 13 failures, 2 errors, 44 skips).
+- Four new-key/legacy/concurrent key tests receive `None`; source-audit integration tests then error or return `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`.
+- `load_windows_key()` swallows the underlying `OSError`/validation cause. Add an internal/test-only diagnostic path, identify the failing trust/DPAPI/publication predicate, and keep fail-closed behavior. Do not weaken owner/DACL or path checks to satisfy the runner.
+- Earlier constituent-commit local Windows results are not evidence for the combined head. Rerun all seven jobs after fixes.
+
+### P0 — review the remaining security stack
+- #200 POSIX lock-parent exact-head CI [#46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397) passed 7/7.
+- #201/#202/#203/#204 are a stacked draft sequence; current heads are recorded in `docs/AGENT-HANDOFF.md`. The downstream stack must be green at its exact combined head before review can advance.
+- Keep #183 open for supported-filesystem/descendant-open guarantees, #184 open for key-storage and SQLite-open-path boundary review, and #189 open for named mutex DACL/cross-user/session and POSIX parent trust.
+- #191 remains draft with 19 unresolved review threads; exact-head CI #46170262153 passed 7/7 but is not security approval.
+
+### P1 — provider adoption and reliability
+- #195 exact-head push CI [#46401277376](https://github.com/samjuniors/Orbit-Core/actions/runs/46401277376) passed 7/7. Claude Code 2.1.332/Opus 5.5 has one successful default-router multi-file scenario and one-step bypass; earlier instructions-only experiments failed (0/6), while the explicit slash command passed 3/3. Treat the new hook evidence as narrow, not broad proof.
+- Codex CLI 0.166.0 returned 401; Antigravity multi-step headless execution remains blocked. Do not claim provider-neutral automatic adoption until each host has repeatable owner-profile evidence.
+- #188 remains open: 400 iterations / 1,600 child processes passed in the prior sample, but the original native crash root cause is unknown.
+
+### Governance and release provenance
+- Main `fae73b3027c7ac88d1386754093014c960e1b321`; main CI #46105318966 passed 5/5. v0.33.1 prerelease published; v0.30.0 latest stable.
+- Main has no rulesets and is unprotected. Enable required CI and independent human review before production merges.
+- v0.33.1 annotated tag is unsigned even though its target commit is signed; add signed-tag verification to release policy.
+- PR #193 current head `06f16252f78241e71e7a98d803c7fc8bb0e4c604` passed push and PR CI 5/5; the new handoff checkpoint will require fresh exact-head CI.
+- No new product-scope decision, merge, install, deployment, paid spend or v0.34 release. Orbit Commander remains paused.
+
 ## 2026-11-29 06:06 IST — current v0.34.0 acceptance gate
 
 **Decision: v0.34.0 remains HOLD.** No merge or publication is authorized by this checkpoint.
