@@ -474,3 +474,48 @@ Stack order: #195 → #196 → #197 → #198 → #199 → #200 → #201 → #202
 4. Complete actual signed-in Claude Code, Codex and Antigravity acceptance. Claude tested scope passes; Codex 401 and Antigravity headless denial remain blockers.
 5. Keep #188 open for root-cause/recurrence disposition; enable main branch protection and required review/CI.
 6. Keep v0.34.0 on HOLD until all gates and explicit owner go/no-go pass.
+
+
+## 2026-12-01 — Nightly run 8 live reconciliation
+
+Verified live against the canonical `samjuniors/Orbit-Core` repository and the Orbit Core Notion handoff, roadmap, decisions and research pages.
+
+### Repository / release truth
+- Main HEAD: `fae73b3027c7ac88d1386754093014c960e1b321`; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5.
+- Main reports `protected=false`; the repository rulesets endpoint returned no rulesets. Do not assume required checks or human review are enforced.
+- Branch inventory: 177; open PRs: 60; open issues: 11.
+- Latest published prerelease: [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1), published 2026-11-28. Latest stable: v0.30.0. No v0.34.0 release exists.
+- The v0.33.1 annotated tag remains unsigned; the target commit signature is not equivalent to a signed tag.
+
+### Exact current PR / CI state
+- [#193 docs/handoff](https://github.com/samjuniors/Orbit-Core/pull/193), head `84f10f05da872e4dd88b930f0fa3e0a1a7cd7692`: push [#46705335840](https://github.com/samjuniors/Orbit-Core/actions/runs/46705335840) and PR [#46705342829](https://github.com/samjuniors/Orbit-Core/actions/runs/46705342829) both passed 5/5.
+- [#194 source-audit byte budget/package rebuild](https://github.com/samjuniors/Orbit-Core/pull/194), head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`: exact-head CI [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed 7/7. #192 remains open but is superseded by #194.
+- [#201 Windows Setup discovery](https://github.com/samjuniors/Orbit-Core/pull/201), head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`: rerun [#46704871612](https://github.com/samjuniors/Orbit-Core/actions/runs/46704871612) passed 7/7. Windows Python 3.12 ran 971 tests, 39 skipped. The first attempt on the same head had one intermittent mission cold-resume failure (`PLANNED` observed where the fixture expected `REPORTED_DONE`); the rerun passed. This is not a proven root-cause fix.
+- [#202 POSIX key publication](https://github.com/samjuniors/Orbit-Core/pull/202), current stack head `4dfa7be02f5530ae341f757fd4193853f7e8f6c0`: predecessor CI passed 7/7; current stack-sync head still needs exact-head CI and Darwin runtime/race coverage.
+- [#203 Windows mission mutex interoperability](https://github.com/samjuniors/Orbit-Core/pull/203), current stack head `dd0011c4a6d6728f6f19d0b684225344b9a37cb2`: predecessor CI passed 7/7; current stack-sync head still needs exact-head CI. Cross-user/session and effective Global mutex DACL are unverified.
+- [#204 Windows DPAPI source key](https://github.com/samjuniors/Orbit-Core/pull/204), head `6b090000cff3bc634f81eef8288bd174e183e198`: exact-head CI [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) passed 7/7. Windows Python 3.12 ran 995 tests, 44 skipped. CurrentUser DPAPI and atomic legacy-key migration are implemented in the draft; fresh-profile/second-user acceptance and independent DPAPI/DACL/crash-durability review remain open.
+- [#205 explicit Setup policy consent](https://github.com/samjuniors/Orbit-Core/pull/205), head `07a057d1a7e63b45486ae0b4f906872987a6ae70`: draft stacked on #201; exact-head CI [#46708628448](https://github.com/samjuniors/Orbit-Core/actions/runs/46708628448) was in progress at this checkpoint. It adds a default-deny `Y` prompt before the process-scoped PowerShell policy override; `N`/empty input cancel before the bootstrap. No local Windows execution was available.
+- [#191 integrated v0.34 candidate](https://github.com/samjuniors/Orbit-Core/pull/191) remains draft; exact-head CI previously passed 7/7, but its 19 review threads include 12 unresolved (6 outdated). No independent human security approval is recorded.
+
+### Security / reliability disposition
+- #183 filesystem containment, #184 HMAC/key storage, #185 bounded mission supervisor, #188 MCP native crash investigation and #189 mission lock parent/Windows mutex remain open.
+- #204 static hardening lead: `orbit_windows_key._read_file` currently opens the key with `share_delete=True`, while the underlying Win32 helper still includes `FILE_SHARE_WRITE`; the pinned database-directory chain and relative directory opens also allow write sharing. A DACL snapshot does not revoke a pre-existing write-capable handle. This is a static threat-model lead, not a reproduced exploit. Microsoft documents that `FILE_SHARE_WRITE` allows subsequent write opens and that omitting it blocks new write access but fails when an existing write handle conflicts. See [CreateFile sharing modes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilea) and [ReOpenFile sharing compatibility](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-reopenfile). Add key-specific sharing/handle tests or document an explicit accepted same-user threat boundary before security sign-off.
+- #201 policy behavior: Group Policy scopes are checked and not overridden; `-ExecutionPolicy Bypass` still overrides CurrentUser/LocalMachine for the child process. It does not persistently modify saved settings. #205 adds per-launch explicit consent but is only a draft proposal; it is not signed publisher provenance and still needs owner/security review. See [PowerShell execution-policy precedence](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
+- #188 stress evidence remains 400 iterations / 1,600 child processes clean in the sampled artifacts; the original Python 3.10 abort / Python 3.13 SIGSEGV root cause remains unknown.
+- #183 Windows filesystem guarantees remain scoped to verified local NTFS paths; do not claim ReFS/SMB or universal Windows certification.
+- #189 Windows named-mutex cross-user/session DACL behavior remains unverified.
+
+### Environment and safety
+- Remote Arc `DESKTOP-AND1FUJ` is offline (last seen 2026-11-30 11:51:20 UTC). No local Windows tests, current owner-profile host acceptance, `.orbit`/SQLite inspection, fresh-profile or second-user test was performed.
+- GitHub and Notion integrations were used. Orbit ChatGPT plugin connector is not exposed; do not claim it was used.
+- No merge, v0.34 release, install, deployment, paid spend or host permission change occurred. Orbit Commander remains paused.
+
+### Next actions
+1. Finish exact-head CI and review for #205; preserve default-deny behavior and explicit user consent.
+2. Reconcile/retest #202 and #203 current stack heads, then run exact combined-stack CI.
+3. Resolve #204 key-file and parent-directory write-sharing concern with adversarial existing-writer/new-writer tests; complete fresh-profile/second-user and independent DPAPI review.
+4. Obtain independent security review of #183/#189 and resolve #184 without changing the existing key identity or SQLite data.
+5. Keep #188 open until root cause or a documented recurrence disposition is established.
+6. Complete signed-in Claude Code, Codex and Antigravity owner-profile acceptance; no cross-host production claim yet.
+7. Enable main branch protection/required checks/review and sign release tags.
+8. Keep v0.34.0 HOLD until every acceptance gate passes.

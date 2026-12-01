@@ -521,3 +521,34 @@ No v0.34 merge, publication, installation, deployment, paid spend or host permis
 - Decision 002 (Helm retired; Orbit Core focus) remains ADOPTED.
 - Decision 001 (release/versioning policy amendment) remains PROPOSED.
 - No new product-scope decision and no v0.34 release authorization were made.
+
+
+## 2026-12-01 — v0.34.0 acceptance order
+
+**Release remains HOLD.** Do not merge the integrated candidate or publish v0.34.0 on the basis of green CI alone.
+
+### Current verified progress
+- #194 source-audit byte-budget enforcement and explicit reproducible bundle rebuild: exact-head CI 7/7.
+- #201 Windows Setup discovery and PowerShell module-loading path: exact-head rerun 7/7; one first-attempt mission cold-resume failure passed on rerun and remains a flakiness lead.
+- #204 Windows DPAPI source-key implementation: exact-head CI 7/7 (Windows 995 tests, 44 skipped); independent DPAPI/DACL/crash-durability and fresh-profile/second-user review remain.
+- #205 proposes explicit per-launch consent before the process-scoped PowerShell policy override; exact-head CI is pending. This is a draft, not an accepted policy decision.
+- #202 and #203 have predecessor green CI, but their current stack-sync heads still require exact-head CI.
+- #193 documentation/handoff head passes 5/5 on both push and PR workflows.
+- #191 integrated candidate has 19 review threads, 12 unresolved, and no independent human security approval.
+
+### P0 — security and installer acceptance
+1. Finish #205 exact-head Windows/Linux/stress CI; inspect the refusal/empty-input tests. Preserve Group Policy fail-closed behavior and make the local-policy override explicit and default-deny. Do not describe process-only Bypass as enforcing CurrentUser/LocalMachine.
+2. Resolve #204 pre-existing/new write-handle sharing risk for the DPAPI key and its parent directory; add Windows adversarial tests and independent review. CurrentUser DPAPI is profile-bound; verify fresh profile and second-user behavior.
+3. Re-run #202/#203 after stack synchronization; add Darwin atomic-publication tests and cross-user/session Windows mutex/DACL tests or explicitly fail closed/document unsupported scope.
+4. Complete #183 project-boundary/reparse/identity review and #189 mission-lock parent/DACL review.
+5. Keep #184 key identity and SQLite database data intact through migration; no migration of an owner's existing profile during CI.
+
+### P1 — reliability, host compatibility and governance
+1. Keep #188 open: 400 iterations / 1,600 child-process exits were clean in the sampled artifacts, but the original native crash root cause remains unknown.
+2. Reconcile the full #196–#205 stack into #191 only through focused, reviewable changes; do not merge the 220-commit candidate as one unreviewed unit.
+3. Complete signed-in owner-profile acceptance for Claude Code, Codex and Antigravity. Claude's tested scope is limited; Codex 401 and Antigravity headless denial remain blockers in the handoff.
+4. Enable main branch protection and required CI/human review. Main currently reports `protected=false` and no repository rulesets.
+5. Sign annotated release tags and verify tag provenance; v0.33.1's annotated tag is unsigned.
+
+### Release gate
+No v0.34.0 release until exact combined-head CI, Windows/macOS/Linux compatibility or explicit platform fail-closed limits, strict source/package parity, release asset/checksum verification, independent security review, owner-profile host acceptance, release notes, signed tag provenance, and explicit owner go/no-go are all evidenced. No paid services, deployments, installations or persistent host changes are part of this acceptance work.
