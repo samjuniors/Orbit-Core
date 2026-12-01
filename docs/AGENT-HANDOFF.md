@@ -1,5 +1,30 @@
 ## 2026-12-01 22:25 IST — live GitHub, provider-adoption and DPAPI CI reconciliation
 
+## 2026-12-01 — live checkpoint: #204 Windows policy-module fix under CI
+
+**Canonical live state:** main `fae73b3027c7ac88d1386754093014c960e1b321`; `VERSION=0.33.1`; `NEXT_VERSION=0.34.0`. Live inventory: 176 branches, 59 open PRs, 11 open issues. Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5. Published releases: v0.33.1 prerelease (2026-11-28), v0.33.0 prerelease, v0.30.0 latest stable. No v0.34.0 release.
+
+### Windows PowerShell diagnosis
+
+- Previous exact-head run [#46701497713](https://github.com/samjuniors/Orbit-Core/actions/runs/46701497713) failed the Windows Python 3.12 suite with eight Setup policy tests plus one Mark-of-the-Web baseline error.
+- Failure-only diagnostics showed Windows PowerShell 5.1.26100.33822. Unqualified `Get-ExecutionPolicy` failed with `CouldNotAutoloadMatchingModule`; explicit `Import-Module Microsoft.PowerShell.Security -ErrorAction Stop` succeeded and returned MachinePolicy/UserPolicy=Undefined. This isolates the observed failure to implicit module loading; it does not show a Group Policy restriction.
+- PR #204 now explicitly imports the in-box manifest under `$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1` before checking MachinePolicy/UserPolicy. Missing/unloadable module remains fail-closed. No execution-policy setting is changed and no Group Policy override is used.
+- Tests assert explicit import-before-query ordering and use the same in-box manifest for before/after policy snapshots. Failure-only diagnostics were narrowed to module-path context; runner identity, group membership and ACL output were removed.
+- PR #204 current head: `6b090000cff3bc634f81eef8288bd174e183e198`; exact-head push [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) was queued at the last check. Do not claim pass until all seven jobs finish.
+- Previous head run [#46700139868](https://github.com/samjuniors/Orbit-Core/actions/runs/46700139868) passed Ubuntu Python 3.10–3.13 and both MCP stress jobs. Windows had 995 tests, 8 failures, 1 error, 44 skips; DPAPI/source-audit tests and the new TokenOwner policy tests passed. The remaining failures were the inherited Setup module-load tests.
+
+### Stack and release posture
+
+- #201 (Windows Setup), #202 (POSIX key publication), #203 (Windows mission mutex interoperability), and #204 (Windows DPAPI key storage) are a stacked draft sequence. #204's fix is downstream only so far; do not claim #201 is fixed until the minimal patch is backported and descendants are re-synchronized.
+- PR #204 comments record the diagnosis and pending CI. PR #201 comment records the downstream fix without claiming it is backported.
+- Open security issues #183, #184, #188 and #189 remain acceptance gates. DPAPI is CurrentUser/profile-bound; fresh-profile, second-user, roaming-profile recovery and independent security review are not verified. SQLite's own DB-open path remains outside #204.
+- PR #193 documentation branch was at `92484a481c168dab6abf8dc6b04c3770bed9e6da`; its exact-head push/PR runs #46701833133/#46701843022 passed. This new documentation update will trigger new CI.
+- No repository rulesets were returned; main branch-protection API access remains unavailable/403. Do not assume required-review or required-check enforcement.
+- Orbit ChatGPT plugin connector is not exposed. GitHub and Notion integrations were used. No local Windows/Linux device or .orbit/SQLite inspection is available in this run; no signed-in owner-profile acceptance is claimed.
+
+**Disposition:** v0.34.0 remains HOLD. Keep #191 and #200–#204 draft. No merge, install, release, deployment, paid spend or host permission change. Orbit Commander remains paused and untouched.
+
+
 **Evidence snapshot only; not authorization to merge, install, or release.** This checkpoint supersedes earlier status claims where they conflict with the live API and exact-head workflow evidence.
 
 ### Canonical repository and release state
