@@ -341,8 +341,7 @@ def pin_source_root(root, *, expected_path, deny_write_sharing=False):
     pins = PinSet()
     try:
         handle, info = _open_handle(anchor, _FILE_LIST_DIRECTORY | _FILE_TRAVERSE
-                                    | _FILE_READ_ATTRIBUTES | _READ_CONTROL, _FILE_FLAG_BACKUP_SEMANTICS,
-                                    share_write=not deny_write_sharing)
+                                    | _FILE_READ_ATTRIBUTES | _READ_CONTROL, _FILE_FLAG_BACKUP_SEMANTICS)
         parent = PinnedDirectory(Path(anchor), handle, info)
         pins.handles.append(parent)
         fs_name = ctypes.create_unicode_buffer(32)
@@ -354,8 +353,15 @@ def pin_source_root(root, *, expected_path, deny_write_sharing=False):
                 or fs_name.value != "NTFS"):
             raise UnsafePathError("Source audit requires a verified local NTFS volume root")
         volume, _ = _file_id(handle, anchor)
-        for part in parts:
-            parent = pin_source_child(pins, parent, part, deny_write_sharing=deny_write_sharing)
+        for index, part in enumerate(parts):
+            # Ancestors are held without delete sharing so their identities cannot be
+            # renamed/replaced. Only the final database directory needs write-sharing
+            # exclusion because it contains the source key; applying it to volume,
+            # profile and temp ancestors can conflict with unrelated system handles.
+            if deny_write_sharing and index == len(parts) - 1:
+                parent = pin_source_child(pins, parent, part, deny_write_sharing=True)
+            else:
+                parent = pin_source_child(pins, parent, part)
         if (_file_id(parent.handle, root)[0] != volume
                 or _final_path(parent.handle) != os.path.normcase(os.path.normpath(expected_path))):
             raise UnsafePathError("Opened source root does not match the validated project root")

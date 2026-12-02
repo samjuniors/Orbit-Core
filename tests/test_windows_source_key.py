@@ -102,7 +102,17 @@ class WindowsSourceKeyTests(unittest.TestCase):
             first, second = pool.map(store.load_windows_key, (self.db, self.db))
         self.assertEqual(first, legacy)
         self.assertEqual(second, legacy)
-        self.assertEqual(store._unprotect(self.key_file.read_bytes()), legacy)
+        payload = self.key_file.read_bytes()
+        if payload.startswith(store.MAGIC):
+            self.assertEqual(store._unprotect(payload), legacy)
+        else:
+            # A competing reader may keep a no-delete handle open; migration must
+            # defer rather than replace the legacy file while that handle is live.
+            self.assertEqual(payload, legacy)
+        self.assertEqual(store.load_windows_key(self.db), legacy)
+        payload = self.key_file.read_bytes()
+        self.assertTrue(payload.startswith(store.MAGIC))
+        self.assertEqual(store._unprotect(payload), legacy)
 
     def test_new_key_is_not_published_when_atomic_move_fails(self):
         with mock.patch.object(store, "_move_file", side_effect=OSError("simulated interruption")):
@@ -240,3 +250,16 @@ class WindowsSourceKeyTests(unittest.TestCase):
                 winfs._CloseHandle(handle)
             self.assertIsNone(handle)
             self.assertEqual(error, 32, "directory writer must fail with ERROR_SHARING_VIOLATION")
+
+    def test_key_parent_pin_does_not_exclude_ancestor_directory_writers(self):
+        pins, _parent = winfs.pin_source_root(
+            self.db_dir, expected_path=str(self.db_dir.resolve(strict=True)),
+            deny_write_sharing=True,
+        )
+        with pins:
+            handle, error = self._open_raw_handle(self.root, 0x0002, 0x7, directory=True)
+            if handle is not None:
+                winfs._CloseHandle(handle)
+            self.assertIsNotNone(
+                handle, f"ancestor directory writer should remain compatible: {error}"
+            )
