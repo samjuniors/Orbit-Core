@@ -54,7 +54,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn("skills/orbit-workflow-skill/references/FULL-LIFECYCLE-GUIDE.md", files)
         self.assertNotIn(b".agents/skills/orbit/", files["agents/orbit-lead-agent.md"])
         self.assertNotIn(b"`orbit-core-native`", files["agents/orbit-lead-agent.md"])
-        self.assertIn(b"`orbit-core-mcp`", files["agents/orbit-lead-agent.md"])
+        self.assertIn(b"`orbit-core_orbit-core-mcp`", files["agents/orbit-lead-agent.md"])
 
     def test_manifest_and_local_stdio_db_continuity(self):
         files = builder.build_files(ROOT)
