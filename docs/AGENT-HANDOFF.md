@@ -1,5 +1,13 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-12-02 — POSIX source-audit key publication re-synchronized (draft)
+
+- Replacement branch `fix/v034-184-posix-key-publication-resync-20261202` is based directly on current #201 head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`. It replays the POSIX source-audit key publication implementation from the former #202 line without replaying its stale Windows Setup merge commit.
+- Preserves the current #201 PowerShell policy-module import fix in `Orbit Setup.cmd` and `tests/test_windows_setup_launcher.py`; this addresses the old #202/#203 Windows failure where `Get-ExecutionPolicy` could not auto-load `Microsoft.PowerShell.Security`.
+- Replays the source/key changes in `installer.py`, both canonical and Claude runtime copies of `orbit_mcp.py` and `orbit_source_key.py`, and the source-audit/key tests. The two runtime copies have matching blob identities.
+- This is a GitHub-side source replay only. No local Windows/macOS execution was available; exact-head Ubuntu/Windows CI must run on the new branch before it is treated as verified. Darwin native exclusive-rename behavior remains unverified; Windows DPAPI and legacy migration remain downstream #204 work.
+- Keep the replacement PR draft. Do not close the old #202 until the replacement is created and its CI is reviewed; then replay #203 and #204 sequentially onto the new #202 head and rerun exact-head CI for each. v0.34.0 remains HOLD; no merge, install, or release is implied.
+
 ## 2026-11-30 - Windows Setup interpreter discovery (draft review)
 
 - `fix/v034-windows-setup-python-discovery`, based on #200 `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`. The old one-click setup used bare `py` while in the package directory. The new Windows Setup entry point calls system PowerShell by absolute path, avoids helper command discovery, rejects workspace/reparse/Store alias paths, prefers a supported PATH interpreter with Tk, and falls back to PEP 514 registrations. An explicit invalid `ORBIT_PYTHON` fails without fallback.
