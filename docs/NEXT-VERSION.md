@@ -623,3 +623,7 @@ Exact source inspection confirms write sharing remains enabled on the Windows pa
 - #188 remains open: sampled stress is clean, but original native crash root cause is unknown.
 - Main is unprotected; branch protection/required checks need a separate governance change.
 - No merge/release/install/deployment/paid spend occurred. Keep v0.34.0 HOLD.
+
+## 2026-12-02 23:05 IST — latest documentation CI correction
+
+The preceding checkpoint's #193 head `7eb523348126c9b6714dbb59a49a270171c8696e` was superseded by this documentation update. Current branch head is `992bd93386d17da6420b03461237239686fa4a19`; exact-head push workflow [#46933214443](https://github.com/samjuniors/Orbit-Core/actions/runs/46933214443) completed **5/5 PASS**, including Windows Python 3.12. The previous PR-event run [#46786887587](https://github.com/samjuniors/Orbit-Core/actions/runs/46786887587) passed 5/5 on the prior head; no new PR-event run was returned yet. PR #193 remains draft.

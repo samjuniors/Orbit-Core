@@ -652,3 +652,12 @@ Exact source inspection confirms `orbit_windows_fs._open_handle` shares `FILE_SH
 - [GitHub Advisory GHSA-rp7h-crm7-h5qj / CVE-2026-112346](https://github.com/advisories/GHSA-rp7h-crm7-h5qj): OpenHands Software Agent SDK before 1.52.0 exposed a Docker/Apptainer agent server on 0.0.0.0 with empty session API keys, enabling unauthenticated remote command execution. For any future Orbit remote worker, require private/loopback binding, per-task authentication/authorization and strict separation of control-plane credentials from sandbox contents.
 
 These are research findings and design recommendations, not evidence that Orbit has implemented or passed the corresponding controls.
+
+## 2026-12-02 23:05 IST — documentation head and CI correction
+
+This entry supersedes the #193 head recorded in the 22:45 checkpoint above. The documentation update itself advanced `docs/live-handoff-20261128` to `992bd93386d17da6420b03461237239686fa4a19`.
+
+- Latest exact-head push [#46933214443](https://github.com/samjuniors/Orbit-Core/actions/runs/46933214443) completed **5/5 PASS**, including Windows Python 3.12.
+- Intermediate documentation commits [#2003101177](https://github.com/samjuniors/Orbit-Core/commit/2003101177e60be739c90a2ea253fc2465004fb4) and [#11191ba71](https://github.com/samjuniors/Orbit-Core/commit/11191ba71ccaa38efaf8a49c16c2c777e082be9e) are ancestors of the latest head; their duplicate push runs were not used as the final gate. The #11191 intermediate run was still in progress at this checkpoint; the latest #992bd run is the authoritative complete result.
+- The prior PR-event CI [#46786887587](https://github.com/samjuniors/Orbit-Core/actions/runs/46786887587) passed 5/5 on the immediately preceding docs head `7eb523348126c9b6714dbb59a49a270171c8696e`. No separate PR-event run was returned yet for #992bd; the latest-head push workflow is green.
+- PR #193 remains draft and no merge was performed.
