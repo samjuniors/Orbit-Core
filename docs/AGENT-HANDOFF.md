@@ -718,3 +718,13 @@ No merge, release, installation, deployment, paid spend, existing-profile migrat
 - Microsoft Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info) documents that a relative destination name may use `RootDirectory` as the target-directory handle with `SetFileInformationByHandle`.
 - Microsoft WDK [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information) says the target directory handle is used by `IopOpenLinkOrRenameTarget` and describes an internal relative open requesting `FILE_WRITE_DATA | SYNCHRONIZE`.
 - This is a promising handle-relative replacement for path-based `MoveFileExW`, but the internal target open may conflict with the current final-parent handle's no-`FILE_SHARE_WRITE` mode. It is a research lead, not a proven fix. Test `FileRenameInfo` / `FileRenameInfoEx` on disposable local NTFS while the pinned parent is held, for both no-replace creation and legacy-key replacement; capture exact Win32/NTSTATUS errors. Do not remove the parent sharing gate or claim handle-relative safety without that evidence.
+
+
+
+## 2026-12-03 — integrated candidate and security-stack reconciliation
+
+- Integrated candidate [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is at `5c0e8c64f7b34e62d54e7cea9ac7bcb65236fe00` on `claude/funny-bell-sxccz9`. Exact-head workflow [#46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022) passed 7/7 (Ubuntu Python 3.10–3.13, Windows Python 3.12, and both MCP stress jobs).
+- PR #191 remains OPEN / DRAFT with 19 review threads: 7 resolved, 12 unresolved; 11 are marked outdated. This is not independent security acceptance. Several unresolved threads concern POSIX candidate containment, source-snapshot digest privacy, and audit resource bounds.
+- The newer Windows Setup / key-storage stack is separate: #206 → #207 → #208. #206 exact-head CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342) passed 7/7; #207 exact-head CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7. #208 current head `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5` has no Actions run/status and is NOT TESTED. These security slices have not been integrated into #191.
+- Do not treat #191's green CI as evidence for #206–#208, and do not treat component PR green CI as evidence for the integrated #191 candidate. Reconcile the stack only after #208 exact-head Windows CI and independent review; then rerun all relevant exact-head jobs on the resulting integrated candidate.
+- v0.34.0 remains HOLD. No merge, release or install occurred.

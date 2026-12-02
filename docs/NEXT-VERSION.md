@@ -654,3 +654,13 @@ The preceding checkpoint's #193 head `7eb523348126c9b6714dbb59a49a270171c8696e` 
 ### Windows DPAPI publication — handle-relative rename experiment
 
 Microsoft's Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info) permits a directory handle in `RootDirectory` when the destination name is relative, through `SetFileInformationByHandle`. The WDK [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information) documents an internal target-directory open requesting `FILE_WRITE_DATA | SYNCHRONIZE`. This may conflict with #208's final-parent no-write sharing mode. Test on disposable NTFS before changing implementation; keep path-based `MoveFileExW` as an unresolved limitation until exact behavior is proven.
+
+
+
+## 2026-12-03 — integrated candidate and security-stack reconciliation
+
+- Integrated candidate [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is at `5c0e8c64f7b34e62d54e7cea9ac7bcb65236fe00` on `claude/funny-bell-sxccz9`. Exact-head workflow [#46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022) passed 7/7 (Ubuntu Python 3.10–3.13, Windows Python 3.12, and both MCP stress jobs).
+- PR #191 remains OPEN / DRAFT with 19 review threads: 7 resolved, 12 unresolved; 11 are marked outdated. This is not independent security acceptance. Several unresolved threads concern POSIX candidate containment, source-snapshot digest privacy, and audit resource bounds.
+- The newer Windows Setup / key-storage stack is separate: #206 → #207 → #208. #206 exact-head CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342) passed 7/7; #207 exact-head CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7. #208 current head `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5` has no Actions run/status and is NOT TESTED. These security slices have not been integrated into #191.
+- Do not treat #191's green CI as evidence for #206–#208, and do not treat component PR green CI as evidence for the integrated #191 candidate. Reconcile the stack only after #208 exact-head Windows CI and independent review; then rerun all relevant exact-head jobs on the resulting integrated candidate.
+- v0.34.0 remains HOLD. No merge, release or install occurred.
