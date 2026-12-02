@@ -649,3 +649,8 @@ The preceding checkpoint's #193 head `7eb523348126c9b6714dbb59a49a270171c8696e` 
 3. Independently review the sharing boundary and path-based MoveFileExW publication. Keep the stated local-NTFS-only support boundary.
 4. Test fresh profile, second user, recovery and crash interruption; do not migrate an existing user key until those gates pass.
 5. Keep #184 open and v0.34.0 HOLD pending all gates. No merge or release based on source inspection alone.
+
+
+### Windows DPAPI publication — handle-relative rename experiment
+
+Microsoft's Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info) permits a directory handle in `RootDirectory` when the destination name is relative, through `SetFileInformationByHandle`. The WDK [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information) documents an internal target-directory open requesting `FILE_WRITE_DATA | SYNCHRONIZE`. This may conflict with #208's final-parent no-write sharing mode. Test on disposable NTFS before changing implementation; keep path-based `MoveFileExW` as an unresolved limitation until exact behavior is proven.

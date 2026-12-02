@@ -711,3 +711,10 @@ This checkpoint supersedes older inventory counts and #208 progress notes above.
 6. Keep v0.34.0 HOLD until exact CI, independent security review, signed-in Claude Code/Codex/Antigravity acceptance, package parity, release notes, signed annotated tag provenance and explicit owner go/no-go are complete.
 
 No merge, release, installation, deployment, paid spend, existing-profile migration or host permission change occurred. Orbit Commander remains paused and out of scope.
+
+
+### Windows key-stage rename research addendum — 2026-12-03
+
+- Microsoft Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info) documents that a relative destination name may use `RootDirectory` as the target-directory handle with `SetFileInformationByHandle`.
+- Microsoft WDK [FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information) says the target directory handle is used by `IopOpenLinkOrRenameTarget` and describes an internal relative open requesting `FILE_WRITE_DATA | SYNCHRONIZE`.
+- This is a promising handle-relative replacement for path-based `MoveFileExW`, but the internal target open may conflict with the current final-parent handle's no-`FILE_SHARE_WRITE` mode. It is a research lead, not a proven fix. Test `FileRenameInfo` / `FileRenameInfoEx` on disposable local NTFS while the pinned parent is held, for both no-replace creation and legacy-key replacement; capture exact Win32/NTSTATUS errors. Do not remove the parent sharing gate or claim handle-relative safety without that evidence.
