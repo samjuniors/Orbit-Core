@@ -303,7 +303,8 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
     if create and directory is False:
         access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
-    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Audits deny delete sharing.
+    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Strict traversal denies delete sharing;
+    # source-key parent pins also deny write sharing to exclude concurrent writers.
     options = (0x1 if directory else 0x40 if directory is False else 0) | 0x20 | 0x200000
     share = 0 if create and directory is False else (1 if deny_write_sharing else (3 if strict else 7))
     status = ntdll.NtCreateFile(ctypes.byref(handle),

@@ -382,8 +382,11 @@ def load_windows_key(db) -> bytes | None:
                 temporary = _write_stage(parent, _protect(key))
                 try:
                     _move_file(temporary, key_path, replace=False)
-                except FileExistsError:
-                    pass  # Another creator won; validate and read its complete file.
+                except OSError as exc:
+                    if not isinstance(exc, FileExistsError) and not _is_sharing_violation(exc):
+                        raise
+                    # Another creator may have published while its no-delete handle was live.
+                    # Read the winner under the same strict sharing policy.
                 else:
                     temporary = None
                 winner_key, winner_legacy = _load_current(key_path)
