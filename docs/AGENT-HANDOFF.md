@@ -8,6 +8,13 @@
 - This is a GitHub-side source replay only. A follow-up now explicitly fails closed for Darwin/other non-Linux POSIX key persistence until native no-replace publication tests exist; no unverified `renameatx_np` path is enabled. A cross-platform regression asserts no key/temp file is created when the platform is unsupported. No local Windows/macOS execution was available; exact-head Ubuntu/Windows CI must run on the new head. Windows DPAPI and legacy migration remain downstream #204 work.
 - Keep the replacement PR draft. Do not close the old #202 until the replacement is created and its CI is reviewed; then replay #203 and #204 sequentially onto the new #202 head and rerun exact-head CI for each. v0.34.0 remains HOLD; no merge, install, or release is implied.
 
+## 2026-11-30 - #189 Windows supervisor upgrade exclusion (draft review)
+
+- Replacement branch `fix/v034-189-windows-mission-interop-resync-20261202`, based on current #206 head `fcb653e64ff377b9f62b62ad3ece6b06823d6aed`, replays the Windows mission-lock upgrade-interop slice from old #203. It preserves the original `Global\\orbit-mission-<digest>` mutex name and treats an existing handle as contention; it does not wait for ownership or change the default DACL.
+- The implementation clears and captures the Win32 last-error value around `CreateMutexW`: ERROR_ALREADY_EXISTS means held, zero means acquired, and any other result fails closed.
+- The native Windows 3.12.10 constituent-commit test was previously recorded as 2/2 PASS for same-account/same-session legacy/new exclusion in both directions and reacquisition after release. The new #207 exact-head Linux/Windows CI must rerun it; this previous local evidence is not current-head CI.
+- Cross-session, other-user DACL/squatting and Windows fresh-profile acceptance remain unverified under #189. Keep #189 open and v0.34.0 HOLD.
+
 ## 2026-11-30 - Windows Setup interpreter discovery (draft review)
 
 - `fix/v034-windows-setup-python-discovery`, based on #200 `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`. The old one-click setup used bare `py` while in the package directory. The new Windows Setup entry point calls system PowerShell by absolute path, avoids helper command discovery, rejects workspace/reparse/Store alias paths, prefers a supported PATH interpreter with Tk, and falls back to PEP 514 registrations. An explicit invalid `ORBIT_PYTHON` fails without fallback.
