@@ -115,7 +115,7 @@ def build_files(root: Path = ROOT) -> dict[str, bytes]:
         body = re.sub(r"(?m)^name:\s*[^\n]+", "name: " + agent_names[path.stem], body, count=1)
         body = body.replace(".agents/skills/orbit/", "skills/orbit-workflow-skill/")
         body = body.replace("skills/orbit/", "skills/orbit-workflow-skill/")
-        body = body.replace("orbit-core-native", "orbit-core-mcp")
+        body = body.replace("orbit-core-native", "orbit-core_orbit-core-mcp")
         for former in sorted(agent_names, key=len, reverse=True):
             # `_` is a boundary too, so MCP tool names such as `orbit_capability_select` stay canonical.
             body = re.sub(r"(?<![A-Za-z0-9_-])" + re.escape(former) + r"(?![A-Za-z0-9_-])",

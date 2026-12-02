@@ -66,6 +66,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(server["command"], "python")
         self.assertEqual(server["args"], ["${PLUGIN_ROOT}/runtime/orbit_mcp.py"])
         self.assertNotIn("ORBIT_LOCAL_DB", server.get("env", {}))
+        # Antigravity namespaces plugin MCP servers as <plugin-name>_<server-key>.
+        lead = files["agents/orbit-lead-agent.md"]
+        self.assertIn(b"orbit-core_orbit-core-mcp", lead)
+        self.assertNotIn(b"orbit-core-native", lead)
         self.assertNotIn("mcp.json", files)
         self.assertTrue(files["plugin.json"].startswith(b"{"))
         self.assertFalse(files["plugin.json"].startswith(b"\\xef\\xbb\\xbf"))
