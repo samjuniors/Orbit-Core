@@ -753,14 +753,22 @@ def _windows_mutex_lock(digest):
     # database must serialize too. Mutexes need no SeCreateGlobalPrivilege; if
     # another user holds the name with a restrictive DACL, creation fails and
     # the lock fails closed (LOCK_UNSAFE).
+    # Upgrade contract: keep the original exact object name and treat *any*
+    # existing handle as contention. Waiting for ownership or changing the
+    # name would allow entry alongside a legacy, deliberately unowned mutex.
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, "Global\\orbit-mission-" + digest)
+    error = ctypes.get_last_error()
     if not handle:
         yield LOCK_UNSAFE
         return
     try:
-        error_already_exists = 183
-        yield (LOCK_HELD if ctypes.get_last_error() == error_already_exists
-               else LOCK_ACQUIRED)
+        if error == 183:  # ERROR_ALREADY_EXISTS
+            yield LOCK_HELD
+        elif error == 0:
+            yield LOCK_ACQUIRED
+        else:
+            yield LOCK_UNSAFE
     finally:
         kernel32.CloseHandle(handle)
 
