@@ -548,3 +548,52 @@ This section supersedes stale status snapshots above; older dated sections are r
 - Main branch protection/required checks and signed annotated release tags are not established.
 
 No merge, v0.34 release, install, deployment, paid spend or host permission change. Remote Arc DESKTOP-AND1FUJ remains offline; no local Windows tests, owner-profile host acceptance or .orbit/SQLite inspection. Orbit ChatGPT plugin connector remains unavailable; GitHub and Notion were used.
+
+
+## 2026-12-02 — Morning report reconciliation
+
+This checkpoint supersedes stale 2026-12-01 workflow-progress snapshots below; historical evidence is retained.
+
+### Live repository truth
+
+- Canonical repository: https://github.com/samjuniors/Orbit-Core
+- Main remains `fae73b3027c7ac88d1386754093014c960e1b321`; commit signature verified. Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) passed 5/5.
+- Main remains unprotected (`protected=false`); rulesets endpoint returned `[]`. Required CI/review enforcement is not configured.
+- Live inventory: 59 open PRs and 11 open issues. PR #192 is closed unmerged as superseded by #194.
+- Latest prerelease remains v0.33.1 (2026-11-28); latest stable remains v0.30.0. No v0.34.0 release exists. The v0.33.1 annotated tag remains unsigned even though its target commit is signed.
+
+### Current exact-head PR and CI disposition
+
+- [#193 docs/handoff](https://github.com/samjuniors/Orbit-Core/pull/193), branch `docs/live-handoff-20261128`, current head `0a7777d23f77725528e186d4ae1593b3afd1a1c7`: push [#46710179535](https://github.com/samjuniors/Orbit-Core/actions/runs/46710179535) and PR [#46710193849](https://github.com/samjuniors/Orbit-Core/actions/runs/46710193849) both completed 5/5 PASS, including Windows Python 3.12. PR remains draft pending human documentation review.
+- [#205 explicit Setup consent](https://github.com/samjuniors/Orbit-Core/pull/205), branch `fix/v034-setup-explicit-policy-consent-20261201`, head `8fa4c221c37bcaa64790cf81e5f4e15582ede216`: exact-head [#46709498437](https://github.com/samjuniors/Orbit-Core/actions/runs/46709498437) completed 7/7 PASS. Windows Python 3.12: 973 tests, 39 skipped; 12 disposable upgrade rehearsals v0.24.1 through v0.33.1 passed. Default-deny Y/N consent uses absolute in-box System32 `choice.exe`; refusal, Ctrl+C, invalid/EOF input and errors fail closed. This is not publisher-signature provenance or owner/security approval. PR remains draft.
+- [#201 Windows Setup discovery](https://github.com/samjuniors/Orbit-Core/pull/201), branch `fix/v034-windows-setup-python-discovery`, head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`: exact-head rerun [#46704871612](https://github.com/samjuniors/Orbit-Core/actions/runs/46704871612) completed 7/7 PASS; Windows 971 tests, 39 skipped. One earlier cold-resume test failure passed on rerun; root cause remains unknown.
+- [#204 Windows DPAPI key](https://github.com/samjuniors/Orbit-Core/pull/204), branch `fix/v034-184-windows-dpapi-key-20261130`, head `6b090000cff3bc634f81eef8288bd174e183e198`: exact-head [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) completed 7/7 PASS; Windows 995 tests, 44 skipped; 12 upgrade rehearsals passed. PR remains draft; DACL/share-mode, DPAPI durability, fresh-profile and second-user acceptance remain.
+- [#194 source-audit byte budget/package rebuild](https://github.com/samjuniors/Orbit-Core/pull/194), head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`: exact-head [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) passed 7/7.
+- [#191 integrated v0.34 candidate](https://github.com/samjuniors/Orbit-Core/pull/191), head `cdc764762c06774293dad5e8e341e79b4a632661): exact-head [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) passed 7/7. Review inventory is 19 threads: 7 resolved, 12 unresolved. No independent human security approval.
+- Windows filesystem slices #196–#198 and HMAC #199 and POSIX mission-lock parent #200 remain open drafts at heads `c9aa2a0bf402ebeeac815bc3e36c5beb1cd32902`, `d72f3875075da6c1810ca8fd870b3e74ece0cfd6`, `d69d1457c12da8d6b6a12295fb011ec9fa3694ee`, `1901ae5d768a3fac1f92569daa5c9ad9dcc7ff87`, and `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`. Their prior exact-head 7/7 CI evidence remains recorded; no merge is authorized.
+- #202 head `4dfa7be02f5530ae341f757fd4193853f7e8f6c0` and #203 head `dd0011c4a6d6728f6f19d0b684225344b9a37cb2` still need exact-current-head CI and Darwin / cross-user-session acceptance. #202's base snapshot is older than current #201 head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`; re-synchronize #202–#204 to the current stack before treating them as one combined candidate.
+
+### Security, reliability and host acceptance
+
+- Issues #183, #184, #185, #188 and #189 remain open. The Windows DPAPI CurrentUser implementation is profile-bound; its DACL snapshot does not revoke pre-existing write-capable handles when the underlying share mode allows write sharing. This remains a static hardening/threat-model lead, not a reproduced exploit.
+- #201/#205 still use a process-only PowerShell execution-policy override after Group Policy checks; #205 adds per-launch consent but does not establish publisher provenance or a signed-bootstrap trust chain.
+- #188 stress evidence remains 400 iterations / 1,600 MCP child-process starts with no recurrence in the sampled CI harness. Original native abort/SIGSEGV root cause remains unknown.
+- Claude Code automatic routing has scoped acceptance evidence from PR #195. Codex adoption remains blocked by 401 authentication; Antigravity multi-step signed-in acceptance remains incomplete. Do not claim cross-host autonomous operation.
+
+### Environment and automation evidence
+
+- Remote Arc `DESKTOP-AND1FUJ` is offline; last seen 2026-11-30 11:51:20 UTC. Desktop Commander reports no connected devices. No local Windows tests, owner-profile acceptance, fresh-profile/second-user tests, or `.orbit`/SQLite inspection were run in this checkpoint.
+- Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used.
+- Previous Orbit Nightly Build run ID `6d1890f6-5244-8327-96ba-98e1cb376774` genuinely executed: scheduled 2026-12-01 16:30 UTC, started 17:44:55 UTC, completed 18:07:58 UTC, recorded `completed`, no failure message and no user action required. The stored result is marked truncated. It recorded #205, #201 and #204 7/7; it reported #193 Windows still running at completion, but live GitHub subsequently confirms both #193 workflows 5/5. Next nightly occurrence is 2026-12-02 22:00 IST.
+
+### Next actions
+
+1. Rebase/synchronize #202–#204 on the current #201 head, then run exact-head CI for each stacked commit; add Darwin and Windows cross-user/session tests.
+2. Complete independent review of #183/#184/#189, including Windows handle-sharing/reparse and DPAPI crash-durability boundaries.
+3. Obtain owner/security review of #205's process-only Bypass plus explicit consent and publisher-provenance design.
+4. Resolve Codex 401 and complete signed-in Antigravity multi-step acceptance; keep claims host-specific.
+5. Keep #188 open until root cause or a documented recurrence disposition is established.
+6. Configure main branch protection/required CI and human review; require signed annotated release tags.
+7. Keep v0.34.0 HOLD until combined-stack CI, security review, platform/host acceptance, package parity and explicit owner go/no-go are complete.
+
+No merge, release, installation, deployment, paid spend, persistent execution-policy change or host permission change occurred.
