@@ -216,6 +216,7 @@ class UnsafeVisualSourceError(OSError):
 
 _WIN_FILE_LIST_DIRECTORY = _WIN_FILE_READ_DATA = 0x1
 _WIN_FILE_TRAVERSE, _WIN_FILE_READ_ATTRIBUTES, _WIN_SYNCHRONIZE = 0x20, 0x80, 0x100000
+_WIN_READ_CONTROL = 0x00020000
 _WIN_ATTR_DIRECTORY, _WIN_ATTR_REPARSE_POINT = 0x10, 0x400
 _win_api = None
 
@@ -274,7 +275,7 @@ def _visual_win_check_handle(handle, *, directory):
         raise UnsafeVisualSourceError("Opened handle is a reparse point or wrong kind")
 
 
-def _visual_win_open_relative(parent, name, *, directory, strict=False, create=False):
+def _visual_win_open_relative(parent, name, *, directory, strict=False, create=False, deny_write_sharing=False):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
             or any(c in name for c in "\\/:\0")):
@@ -297,14 +298,14 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
     handle = wintypes.HANDLE()
     if create and (not strict or directory is None):
         raise ValueError("Relative creation requires a verified explicit object type")
-    access = (_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE if directory
+    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL) if directory
               else (0 if directory is None else _WIN_FILE_READ_DATA))
     if create and directory is False:
         access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
     # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Audits deny delete sharing.
     options = (0x1 if directory else 0x40 if directory is False else 0) | 0x20 | 0x200000
-    share = 0 if create and directory is False else (3 if strict else 7)
+    share = 0 if create and directory is False else (1 if deny_write_sharing else (3 if strict else 7))
     status = ntdll.NtCreateFile(ctypes.byref(handle),
                                 access | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE,
                                 ctypes.byref(attributes), ctypes.byref(status_block),

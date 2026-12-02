@@ -16,11 +16,15 @@ import orbit_findings
 
 class SourceAuditTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        temp_parent = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
+        self.temp = tempfile.TemporaryDirectory(dir=temp_parent)
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "project"
         self.root.mkdir()
-        env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(self.root.parent.resolve() / "db" / "memory.sqlite3")})
+        db = self.root.parent.resolve() / "db" / "memory.sqlite3"
+        db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        db.touch()
+        env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)})
         env.start()
         self.addCleanup(env.stop)
         if os.name == "nt":
@@ -135,13 +139,20 @@ class SourceAuditTests(unittest.TestCase):
 
     def test_source_snapshot_key_persists_privately(self):
         import os
-        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(Path(self.temp.name).resolve() / "db" / "m.sqlite3")}):
+        db = Path(self.temp.name).resolve() / "db" / "m.sqlite3"
+        db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        db.touch()
+        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)}):
             first = orbit_mcp.source_snapshot_key()
             self.assertEqual(len(first), 32)
             self.assertEqual(orbit_mcp.source_snapshot_key(), first)
-            key_file = Path(self.temp.name).resolve() / "db" / "source-snapshot.key"
+            key_file = db.parent / "source-snapshot.key"
             if os.name != "nt":
                 self.assertEqual(key_file.stat().st_mode & 0o777, 0o600)
+            else:
+                import orbit_windows_key
+                self.assertTrue(key_file.read_bytes().startswith(orbit_windows_key.MAGIC))
+                self.assertNotEqual(key_file.read_bytes(), first)
 
     def test_aggregate_byte_budget_counts_invalid_utf8_on_all_platforms(self):
         # Invalid UTF-8 must still consume the aggregate read budget. Otherwise
