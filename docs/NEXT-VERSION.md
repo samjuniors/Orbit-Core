@@ -598,3 +598,28 @@ v0.34.0 remains HOLD until exact current stack CI, independent security review, 
 6. Enable main branch protection and mandatory checks/review; require signed annotated tags.
 
 Remote Arc DESKTOP-AND1FUJ remains offline (last seen 2026-11-30 11:51:20 UTC); Desktop Commander has no connected device. No local Windows, fresh-profile, second-user or `.orbit`/SQLite test was run. v0.34.0 remains HOLD pending combined CI, independent security review, host acceptance, strict package parity and explicit owner go/no-go.
+
+
+## 2026-12-02 — P0 stack integrity correction
+
+**v0.34.0 remains HOLD.** This entry supersedes the earlier claim that #202–#204 were synchronized.
+
+### P0 — repair the stacked branch lineage
+
+1. Rebase/recreate [#202](https://github.com/samjuniors/Orbit-Core/pull/202) on current #201 head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`. Live compare against #202 head `4dfa7be02f5530ae341f757fd4193853f7e8f6c0` is diverged (2 ahead / 2 behind); exact-head run [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527) failed.
+2. Replay [#203](https://github.com/samjuniors/Orbit-Core/pull/203) on updated #202 and [#204](https://github.com/samjuniors/Orbit-Core/pull/204) on updated #203. Current #203 head run [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504) failed. Do not count #204's historical 7/7 as current combined-stack acceptance.
+3. Run exact-head push and PR CI on each synchronized commit; verify Windows/Ubuntu, strict source/package parity and native host acceptance.
+4. Add Darwin exclusive/no-replace publication tests and Windows cross-user/session mutex/DACL tests or document explicit fail-closed platform limits.
+
+### P0 — DPAPI key storage boundary
+
+Exact source inspection confirms write sharing remains enabled on the Windows parent and key-file handles. A DACL snapshot does not revoke pre-existing write handles. Do not simply flip a share flag while retaining path-based `MoveFileExW`: the rename may conflict with the held strict parent handle. Evaluate key-specific handle-relative stage creation and rename/replacement against the pinned parent, with fail-closed behavior. Add adversarial tests for an already-open writer and a subsequent writer open. Preserve existing key bytes/identity, legacy migration and SQLite DB-open behavior. This is a static hardening lead, not a reproduced exploit.
+
+### Other gates
+
+- #193 latest head `7eb523348126c9b6714dbb59a49a270171c8696e`: push and PR workflows both 5/5.
+- #205 exact-head CI 7/7; explicit Setup consent remains draft pending owner/security review and publisher provenance.
+- #191 exact-head CI 7/7; 19 review threads, 12 unresolved.
+- #188 remains open: sampled stress is clean, but original native crash root cause is unknown.
+- Main is unprotected; branch protection/required checks need a separate governance change.
+- No merge/release/install/deployment/paid spend occurred. Keep v0.34.0 HOLD.
