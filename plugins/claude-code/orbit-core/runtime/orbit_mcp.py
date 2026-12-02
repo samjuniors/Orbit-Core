@@ -21,6 +21,7 @@ import orbit_build
 import orbit_intake
 import orbit_project_audit
 import orbit_source_audit
+import orbit_source_key
 import orbit_findings
 import orbit_readiness
 import orbit_decisions
@@ -73,13 +74,18 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
-def db_path():
+def _db_selection():
     configured = os.environ.get('ORBIT_LOCAL_DB')
     if configured:
-        return Path(configured).expanduser().resolve()
+        return Path(configured).expanduser()
     if os.name == 'nt':
         return Path(os.getenv('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local') / 'OrbitCore' / 'memory.sqlite3'
     return Path(os.getenv('XDG_DATA_HOME') or (Path.home() / '.local' / 'share')) / 'orbit-core' / 'memory.sqlite3'
+
+
+def db_path():
+    path = _db_selection()
+    return path.resolve() if os.environ.get('ORBIT_LOCAL_DB') else path
 
 
 def require_string(obj, name, max_len=4000):
@@ -149,6 +155,11 @@ def source_snapshot_key():
     recomputed elsewhere from guessed file contents. Returns None (per-process
     key fallback) if the key file cannot be created or read safely.
     """
+    if os.name != 'nt':
+        try:
+            return orbit_source_key.load_posix_key(_db_selection())
+        except (OSError, RuntimeError, ValueError):
+            return None
     path = db_path().parent / 'source-snapshot.key'
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

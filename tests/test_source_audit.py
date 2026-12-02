@@ -20,6 +20,9 @@ class SourceAuditTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "project"
         self.root.mkdir()
+        env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(self.root.parent.resolve() / "db" / "memory.sqlite3")})
+        env.start()
+        self.addCleanup(env.stop)
         if os.name == "nt":
             # Match the canonical root supplied by MCP after scope validation.
             self.root = self.root.resolve(strict=True)
@@ -132,11 +135,11 @@ class SourceAuditTests(unittest.TestCase):
 
     def test_source_snapshot_key_persists_privately(self):
         import os
-        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(Path(self.temp.name) / "db" / "m.sqlite3")}):
+        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(Path(self.temp.name).resolve() / "db" / "m.sqlite3")}):
             first = orbit_mcp.source_snapshot_key()
             self.assertEqual(len(first), 32)
             self.assertEqual(orbit_mcp.source_snapshot_key(), first)
-            key_file = Path(self.temp.name) / "db" / "source-snapshot.key"
+            key_file = Path(self.temp.name).resolve() / "db" / "source-snapshot.key"
             if os.name != "nt":
                 self.assertEqual(key_file.stat().st_mode & 0o777, 0o600)
 
@@ -178,7 +181,7 @@ class SourceAuditTests(unittest.TestCase):
     def test_stale_structural_scan_does_not_reconcile_findings(self):
         import os
         import orbit_readiness
-        db = Path(self.temp.name) / "db" / "memory.sqlite3"
+        db = Path(self.temp.name).resolve() / "db" / "memory.sqlite3"
         with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)}):
             conn = orbit_mcp.db_connect()
         try:
