@@ -566,3 +566,35 @@ This section supersedes earlier stale status snapshots; older dated entries rema
 
 ### Release gate
 v0.34.0 remains HOLD until exact current stack CI, independent security review, signed-in Claude Code/Codex/Antigravity owner-profile acceptance, supported-platform or explicit fail-closed evidence, strict source/package parity, release notes, signed annotated tag provenance and explicit owner go/no-go are complete. No deployment or paid spend.
+
+
+## 2026-12-02 — Morning acceptance checkpoint
+
+**Release decision: v0.34.0 remains HOLD.** This checkpoint supersedes the 2026-12-01 workflow-progress snapshot; older entries remain historical.
+
+### Verified live baseline
+
+- Main: `fae73b3027c7ac88d1386754093014c960e1b321`; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) 5/5. Main remains unprotected; rulesets returned none.
+- Inventory: 59 open PRs, 11 open issues. #192 closed unmerged as superseded by #194.
+- v0.33.1 remains latest prerelease; v0.30.0 latest stable; no v0.34.0 release. v0.33.1 annotated tag is unsigned.
+
+### Current exact-head evidence
+
+- #193 docs head `0a7777d23f77725528e186d4ae1593b3afd1a1c7`: push #46710179535 and PR #46710193849 each completed 5/5, including Windows.
+- #194 head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`: CI #46289956270 7/7.
+- #201 head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`: rerun #46704871612 7/7; Windows 971 tests / 39 skips. One cold-resume failure passed on rerun; root cause unknown.
+- #204 head `6b090000cff3bc634f81eef8288bd174e183e198`: CI #46703217478 7/7; Windows 995 tests / 44 skips; 12 disposable upgrades through v0.33.1.
+- #205 head `8fa4c221c37bcaa64790cf81e5f4e15582ede216`: CI #46709498437 7/7; Windows 973 tests / 39 skips; 12 disposable upgrades through v0.33.1. Default-deny per-launch consent is a draft; not owner/security approved and not publisher provenance.
+- #191 head `cdc764762c06774293dad5e8e341e79b4a632661`: CI #46170262153 7/7; 19 review threads, 7 resolved / 12 unresolved.
+- #202/#203 exact current-head CI and Darwin/cross-user acceptance remain outstanding. #202's base is older than current #201 head; synchronize #202–#204 before combined-candidate acceptance.
+
+### P0 acceptance actions
+
+1. Synchronize #202–#204 onto current #201 head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`, then run exact-head CI on the synchronized chain.
+2. Independently review #183 filesystem containment, #184 DPAPI/key persistence and #189 mission-lock namespace/DACL/parent trust. Test existing and subsequent Windows write handles; distinguish static threat leads from reproduced exploits.
+3. Review #205 process-only PowerShell Bypass consent and publisher provenance. Group Policy remains fail-closed; no persistent policy change.
+4. Complete signed-in Codex and Antigravity acceptance. Claude Code acceptance is scoped to the tested PR #195 scenario only.
+5. Keep #188 open: 400 iterations / 1,600 child processes were clean in sampled CI, but the original native crash root cause is unknown.
+6. Enable main branch protection and mandatory checks/review; require signed annotated tags.
+
+Remote Arc DESKTOP-AND1FUJ remains offline (last seen 2026-11-30 11:51:20 UTC); Desktop Commander has no connected device. No local Windows, fresh-profile, second-user or `.orbit`/SQLite test was run. v0.34.0 remains HOLD pending combined CI, independent security review, host acceptance, strict package parity and explicit owner go/no-go.
