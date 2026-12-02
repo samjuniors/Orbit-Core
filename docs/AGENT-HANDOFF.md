@@ -597,3 +597,45 @@ This checkpoint supersedes stale 2026-12-01 workflow-progress snapshots below; h
 7. Keep v0.34.0 HOLD until combined-stack CI, security review, platform/host acceptance, package parity and explicit owner go/no-go are complete.
 
 No merge, release, installation, deployment, paid spend, persistent execution-policy change or host permission change occurred.
+
+
+## 2026-12-02 22:45 IST — live stack reconciliation
+
+### Canonical live state
+
+- Main HEAD remains `fae73b3027c7ac88d1386754093014c960e1b321`; live inventory is 177 branches, 59 open PRs and 11 open issues.
+- Main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) is 5/5, but main remains unprotected and no repository rulesets were returned.
+- Latest prerelease is v0.33.1; latest stable is v0.30.0. No v0.34.0 release exists. The v0.33.1 annotated tag is unsigned.
+- Orbit ChatGPT plugin connector is not exposed in this session; GitHub and Notion integrations were used.
+
+### Current exact-head evidence
+
+- [#193 docs/handoff](https://github.com/samjuniors/Orbit-Core/pull/193), head `7eb523348126c9b6714dbb59a49a270171c8696e`: push [#46786882800](https://github.com/samjuniors/Orbit-Core/actions/runs/46786882800) and PR [#46786887587](https://github.com/samjuniors/Orbit-Core/actions/runs/46786887587) both completed 5/5, including Windows Python 3.12.
+- [#205 Setup consent](https://github.com/samjuniors/Orbit-Core/pull/205), head `8fa4c221c37bcaa64790cf81e5f4e15582ede216`: [#46709498437](https://github.com/samjuniors/Orbit-Core/actions/runs/46709498437) 7/7. Draft; owner/security review and publisher provenance remain.
+- [#201 Setup discovery](https://github.com/samjuniors/Orbit-Core/pull/201), head `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`: [#46704871612](https://github.com/samjuniors/Orbit-Core/actions/runs/46704871612) 7/7. One earlier cold-resume failure passed on rerun; root cause unknown.
+- [#204 Windows DPAPI key](https://github.com/samjuniors/Orbit-Core/pull/204), head `6b090000cff3bc634f81eef8288bd174e183e198`: [#46703217478](https://github.com/samjuniors/Orbit-Core/actions/runs/46703217478) 7/7 for that exact historical head only.
+- [#194 source-audit budget](https://github.com/samjuniors/Orbit-Core/pull/194), head `b87da46953c8d79b9f368ba1deeed2ddf5a13013`: [#46289956270](https://github.com/samjuniors/Orbit-Core/actions/runs/46289956270) 7/7.
+- [#191 integrated candidate](https://github.com/samjuniors/Orbit-Core/pull/191), head `cdc764762c06774293dad5e8e341e79b4a632661`: [#46170262153](https://github.com/samjuniors/Orbit-Core/actions/runs/46170262153) 7/7; 19 review threads, 7 resolved and 12 unresolved.
+
+### Newly verified #202–#204 stack divergence
+
+A live GitHub compare shows #202 is **diverged** from current #201:
+
+- #201 base: `03a84fd28b6d37e138b5b799ec25c7ba9f8a7f6e`.
+- #202 head: `4dfa7be02f5530ae341f757fd4193853f7e8f6c0`.
+- Compare: 2 ahead / 2 behind; merge base `aebadd403d294282776965b03973a040e024f329`.
+- #202 exact-head push [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527) failed.
+- Downstream #203 exact-head push [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504) failed. #204 is downstream of #203.
+
+This supersedes earlier notes claiming the stack was synchronized. #204's 7/7 run is valid only for its historical head, not a rebased combined stack. Comments with exact evidence were added to [#202](https://github.com/samjuniors/Orbit-Core/pull/202#issuecomment-7353240369) and [#204](https://github.com/samjuniors/Orbit-Core/pull/204#issuecomment-7353240833). No branch refs were changed.
+
+### #204 handle-sharing review
+
+Exact source inspection confirms `orbit_windows_fs._open_handle` shares `FILE_SHARE_WRITE`; strict relative opens use share mode 3 (read + write); key reads and staging writes inherit write-sharing behavior. DACL inspection does not revoke pre-existing writer handles. Do not simply remove write sharing: current `_move_file` uses path-based `MoveFileExW` while the parent is held, which can conflict with stricter parent sharing. A defensible fix likely requires key-specific handle-relative stage creation and rename/replacement against the pinned parent handle, with fail-closed sharing violations and adversarial tests for both existing and subsequent writer handles. This is a static hardening finding, not a reproduced exploit. Preserve key identity and the unchanged SQLite DB-open path.
+
+### Environment and next actions
+
+- Remote Arc DESKTOP-AND1FUJ last seen 2026-12-02 04:28:16 UTC and is offline; Desktop Commander is also offline. No local Windows, fresh-profile/second-user, owner-profile host, or .orbit/SQLite tests were run.
+- Rebase/recreate #202 on current #201; replay #203 then #204; run exact-head push and PR CI on every synchronized branch; add Darwin and Windows cross-user/session acceptance.
+- Complete independent #183/#184/#189 review; disposition all 12 unresolved #191 review threads.
+- Keep v0.34.0 HOLD. No merge, release, install, deployment, paid spend or host permission change. Orbit Commander remains paused.
