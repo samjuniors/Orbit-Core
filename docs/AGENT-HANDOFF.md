@@ -661,3 +661,12 @@ This entry supersedes the #193 head recorded in the 22:45 checkpoint above. The 
 - Intermediate documentation commits [#2003101177](https://github.com/samjuniors/Orbit-Core/commit/2003101177e60be739c90a2ea253fc2465004fb4) and [#11191ba71](https://github.com/samjuniors/Orbit-Core/commit/11191ba71ccaa38efaf8a49c16c2c777e082be9e) are ancestors of the latest head; their duplicate push runs were not used as the final gate. The #11191 intermediate run was still in progress at this checkpoint; the latest #992bd run is the authoritative complete result.
 - The prior PR-event CI [#46786887587](https://github.com/samjuniors/Orbit-Core/actions/runs/46786887587) passed 5/5 on the immediately preceding docs head `7eb523348126c9b6714dbb59a49a270171c8696e`. No separate PR-event run was returned yet for #992bd; the latest-head push workflow is green.
 - PR #193 remains draft and no merge was performed.
+
+
+## 2026-12-02 23:15 IST — Windows stack-failure root cause
+
+The failed Windows jobs for #202 [#46414253527](https://github.com/samjuniors/Orbit-Core/actions/runs/46414253527) and #203 [#46414309504](https://github.com/samjuniors/Orbit-Core/actions/runs/46414309504) were inspected from original logs. The #202 Windows job ran 976 tests and failed 8 tests plus 1 error because `Get-ExecutionPolicy` could not auto-load `Microsoft.PowerShell.Security` (`CouldNotAutoloadMatchingModule`). The two commits missing from stale #202 relative to current #201, `0a684edd` and `03a84fd`, explicitly import the in-box module manifest from `$PSHOME` before querying Group Policy. This explains the #202/#203 Windows failure and confirms the rebase must bring in the current #201 correction.
+
+The #204 branch already contains equivalent explicit-import changes in `40d15aae` and `c0693bd` plus diagnostics in `2b513c23`. When replaying #202 → #203 → #204, retain one canonical `Orbit Setup.cmd` and regression-test implementation; avoid duplicate/conflicting patches. Follow-up evidence was posted on [#202](https://github.com/samjuniors/Orbit-Core/pull/202#issuecomment-7353378392) and [#204](https://github.com/samjuniors/Orbit-Core/pull/204#issuecomment-7353379142).
+
+This is CI-log diagnosis only. No branch rebase or code change was made because the authorized remote execution device is offline and the connected GitHub integration cannot run the repository's native Windows tests locally.
