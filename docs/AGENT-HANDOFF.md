@@ -670,3 +670,44 @@ The failed Windows jobs for #202 [#46414253527](https://github.com/samjuniors/Or
 The #204 branch already contains equivalent explicit-import changes in `40d15aae` and `c0693bd` plus diagnostics in `2b513c23`. When replaying #202 → #203 → #204, retain one canonical `Orbit Setup.cmd` and regression-test implementation; avoid duplicate/conflicting patches. Follow-up evidence was posted on [#202](https://github.com/samjuniors/Orbit-Core/pull/202#issuecomment-7353378392) and [#204](https://github.com/samjuniors/Orbit-Core/pull/204#issuecomment-7353379142).
 
 This is CI-log diagnosis only. No branch rebase or code change was made because the authorized remote execution device is offline and the connected GitHub integration cannot run the repository's native Windows tests locally.
+
+
+## 2026-12-03 00:15 IST — live repository checkpoint and Windows DPAPI share-mode correction
+
+This checkpoint supersedes older inventory counts and #208 progress notes above. The canonical repository was re-read from GitHub at the start of this run.
+
+### Live baseline
+
+- Repository: [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core), default branch `main`, HEAD `fae73b3027c7ac88d1386754093014c960e1b321`.
+- Live inventory: 180 branches (100 on page 1 + 80 on page 2), 60 open PRs, 11 open issues.
+- Latest release: [v0.33.1](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.33.1), prerelease; latest stable v0.30.0. No v0.34.0 release.
+- Last verified main CI: [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966), 5/5. This is historical evidence for the unchanged main HEAD, not a run of the current draft stack.
+- Rulesets endpoint returned an empty list; branch-protection read returned 403. Main protection/required checks remain unverified and should be treated as absent until proven.
+- [PR #193](https://github.com/samjuniors/Orbit-Core/pull/193) documentation branch head before this checkpoint was `e238f3a0bfc8ea42774eccf71aa3b171176ef84a`; its latest verified push run [#46933644147](https://github.com/samjuniors/Orbit-Core/actions/runs/46933644147) passed 5/5 including Windows.
+
+### PR #208 — current Windows DPAPI key slice
+
+- [PR #208](https://github.com/samjuniors/Orbit-Core/pull/208) remains OPEN / DRAFT, based on #207 head `26cf7ef1990e15f927f7849740601fd31468c43d`. #207 exact-head push CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7; #206 base CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342) passed 7/7.
+- Previous #208 head `3352efb3801ed0ca08c1ce7545d484bcba1b4d65` failed Windows Python 3.12 in [#46940913309](https://github.com/samjuniors/Orbit-Core/actions/runs/46940913309): 1,000 tests, 44 skipped, 4 failures and 4 errors. All four Ubuntu Python jobs and both MCP stress jobs passed. The Windows job's PowerShell diagnostic successfully imported the in-box Microsoft.PowerShell.Security manifest; GroupPolicy scopes were Undefined, Process/CurrentUser Undefined and LocalMachine Unrestricted, so module autoload was not the cause of these test failures.
+- Failure review found test doubles that did not accept the new optional keyword, and a concurrent-migration test that incorrectly required immediate replacement even when a competing no-delete reader can legitimately defer migration. The key-load failures also exposed an overbroad no-write share policy applied to every ancestor; this was narrowed to the final database directory, while ancestors retain no-delete identity pins. This is a corrective hypothesis until exact-head Windows CI passes; root cause is not yet confirmed.
+- Follow-up commit `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5` updates `source/runtime/orbit_windows_fs.py`, `tests/test_windows_fs.py`, and `tests/test_windows_source_key.py`. It adds a regression ensuring the final DB parent blocks writer opens while an ancestor remains compatible with unrelated writes, updates mocked callbacks to accept keyword extensions, and validates deferred-then-retried legacy migration.
+- New-head CI is NOT VERIFIED. GitHub returned no Actions runs or combined status for `30c6b57`, including after a close/reopen attempt on the draft PR. No local execution was available. Do not claim the correction passes.
+- PR #208 has no inline review threads. CodeRabbit's bot comment states draft PRs are not automatically reviewed; independent human security review is still required.
+
+### Research and platform limits
+
+- Microsoft [CreateFile sharing modes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilea) and [NtCreateFile ShareAccess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile) define compatible read/write/delete sharing and ERROR_SHARING_VIOLATION behavior. These docs justify the design, not filesystem-independent proof of the implementation.
+- Scope remains local fixed NTFS only. No ReFS, SMB, Darwin, cross-user/session, or cross-platform guarantee is claimed. DPAPI CurrentUser fresh-profile, second-user, recovery, and crash-durability acceptance remain open. SQLite DB-open behavior is unchanged. Final stage publication still uses path-based MoveFileExW; handle-relative rename remains separate work.
+- Issue #184 remains OPEN pending exact-head CI and independent review. #183, #188 and #189 remain open. #189's Windows mutex cross-user/session DACL and squatting behavior remain separate from the key-file boundary.
+- Remote Arc DESKTOP-AND1FUJ and Desktop Commander DESKTOP-AND1FUJ are offline. Fleet sync reported no online permitted device. No local Windows tests, fresh-profile tests, host-owner-profile acceptance, or `.orbit`/SQLite inspection occurred. Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used.
+
+### Next actions
+
+1. Obtain an exact-head Windows Python 3.12 run and complete 7/7 CI for `30c6b57`; if Actions remains unavailable, do not merge and hand the exact command/commit to an online Windows host.
+2. Inspect any new Windows failure logs before further code changes; confirm key loading, concurrent creator/migration, parent sharing and package parity separately.
+3. Obtain independent review of the key/parent handle-sharing design, DPAPI recovery and the path-based MoveFileExW publication limitation.
+4. Complete fresh-profile/second-user acceptance, #183 filesystem containment, #189 mutex namespace/DACL review, and #188 original crash disposition.
+5. Reconcile #206–#208 on the current stack and run exact-head CI on each synchronized branch; do not treat historical component PR runs as integrated-candidate evidence.
+6. Keep v0.34.0 HOLD until exact CI, independent security review, signed-in Claude Code/Codex/Antigravity acceptance, package parity, release notes, signed annotated tag provenance and explicit owner go/no-go are complete.
+
+No merge, release, installation, deployment, paid spend, existing-profile migration or host permission change occurred. Orbit Commander remains paused and out of scope.

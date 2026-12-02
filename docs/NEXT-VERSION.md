@@ -627,3 +627,25 @@ Exact source inspection confirms write sharing remains enabled on the Windows pa
 ## 2026-12-02 23:05 IST — latest documentation CI correction
 
 The preceding checkpoint's #193 head `7eb523348126c9b6714dbb59a49a270171c8696e` was superseded by this documentation update. Current branch head is `992bd93386d17da6420b03461237239686fa4a19`; exact-head push workflow [#46933214443](https://github.com/samjuniors/Orbit-Core/actions/runs/46933214443) completed **5/5 PASS**, including Windows Python 3.12. The previous PR-event run [#46786887587](https://github.com/samjuniors/Orbit-Core/actions/runs/46786887587) passed 5/5 on the prior head; no new PR-event run was returned yet. PR #193 remains draft.
+
+
+## 2026-12-03 00:15 IST — P0 Windows key-storage acceptance checkpoint
+
+**Release decision: v0.34.0 remains HOLD.** This section supersedes the earlier #208 “in progress” wording.
+
+### Current exact state
+
+- Main remains `fae73b3027c7ac88d1386754093014c960e1b321`; latest prerelease v0.33.1, latest stable v0.30.0; main CI [#46105318966](https://github.com/samjuniors/Orbit-Core/actions/runs/46105318966) 5/5.
+- Live inventory: 180 branches, 60 open PRs, 11 open issues. No rulesets were returned; main branch-protection read returned 403.
+- [PR #208](https://github.com/samjuniors/Orbit-Core/pull/208) is OPEN / DRAFT on #207 head `26cf7ef`. New code head is `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5`.
+- Previous #208 head `3352efb` exact-head CI [#46940913309](https://github.com/samjuniors/Orbit-Core/actions/runs/46940913309) failed Windows Python 3.12 (1,000 tests, 44 skips, 4 failures, 4 errors); four Ubuntu jobs and two MCP stress jobs passed.
+- Follow-up `30c6b57` narrows no-write sharing to the final DB parent, retains no-delete pins on ancestors, corrects mock callback signatures and concurrent legacy-migration expectations, and adds an ancestor-write compatibility test. **No exact-head CI or combined status is available for this commit; it is NOT TESTED.**
+- Remote Arc and Desktop Commander devices are offline; no local Windows test run occurred. GitHub API commit/ref writes plus PR close/reopen did not produce a new Actions run in this session.
+
+### P0 next steps
+
+1. Run full Windows CPython 3.12 suite on exact commit `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5`, then verify all seven jobs and strict MCPB/package parity.
+2. If tests fail, preserve logs and diagnose the underlying key-load exception without returning sensitive filesystem paths or DPAPI data.
+3. Independently review the sharing boundary and path-based MoveFileExW publication. Keep the stated local-NTFS-only support boundary.
+4. Test fresh profile, second user, recovery and crash interruption; do not migrate an existing user key until those gates pass.
+5. Keep #184 open and v0.34.0 HOLD pending all gates. No merge or release based on source inspection alone.
