@@ -1,8 +1,9 @@
-"""Private POSIX source-audit key storage next to the selected database.
+"""Linux source-audit key storage next to the selected database.
 
 Trust root and the current UID, not arbitrary group/other writers. Never
-replace an existing key or resolve a link to locate it. The Windows key format
-and migration are tracked separately.
+replace an existing key or resolve a link to locate it. Other POSIX platforms
+fail closed until native no-replace publication tests are available. The
+Windows key format and migration are tracked separately.
 """
 from __future__ import annotations
 
@@ -82,29 +83,30 @@ def _read_key(parent, uid):
         return key
 
 
+def _supports_atomic_key_publication():
+    # Linux renameat2(RENAME_NOREPLACE) is covered by native race tests.
+    # Darwin/other POSIX implementations remain disabled until native CI exists.
+    return sys.platform.startswith("linux")
+
+
 def _publish_key(parent, temporary):
     # The final path goes from absent to complete in one no-replace rename.
     # Never emulate this via link/unlink or a check followed by replacing rename.
+    if not _supports_atomic_key_publication():
+        raise OSError("Atomic no-replace publication is not verified on this platform")
     libc = ctypes.CDLL(None, use_errno=True)
-    if sys.platform.startswith("linux"):
-        rename = getattr(libc, "renameat2", None)
-        flag = 1  # RENAME_NOREPLACE
-    elif sys.platform == "darwin":
-        rename = getattr(libc, "renameatx_np", None)
-        flag = 4  # RENAME_EXCL
-    else:
-        rename = None
+    rename = getattr(libc, "renameat2", None)
     if rename is None:
         raise OSError("Atomic no-replace publication unavailable")
     rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
     rename.restype = ctypes.c_int
-    if rename(parent, os.fsencode(temporary), parent, os.fsencode(KEY_NAME), flag) != 0:
+    if rename(parent, os.fsencode(temporary), parent, os.fsencode(KEY_NAME), 1) != 0:
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error))
 
 
 def load_posix_key(db):
-    if not SAFE or os.unlink not in os.supports_dir_fd:
+    if not _supports_atomic_key_publication() or not SAFE or os.unlink not in os.supports_dir_fd:
         return None
     uid = os.geteuid()
     try:

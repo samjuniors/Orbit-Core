@@ -13,6 +13,17 @@ import orbit_mcp
 import orbit_source_key as store
 
 
+class UnsupportedPlatformSourceKeyTests(unittest.TestCase):
+    def test_unverified_darwin_publication_fails_closed_without_creating_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp) / "private"
+            parent.mkdir(mode=0o700)
+            db = parent / "memory.sqlite3"
+            with mock.patch.object(store.sys, "platform", "darwin"):
+                self.assertIsNone(store.load_posix_key(db))
+            self.assertEqual(list(parent.iterdir()), [])
+
+
 @unittest.skipUnless(sys.platform.startswith('linux'), 'native Linux renameat2 coverage')
 class PosixSourceKeyTests(unittest.TestCase):
     def setUp(self):
