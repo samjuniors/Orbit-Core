@@ -250,4 +250,4 @@ The current verified base is #207 at `26cf7ef1990e15f927f7849740601fd31468c43d`,
 
 ## 2026-12-03 ? PR #208 Windows DPAPI publication gate
 
-Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; source audit 12 PASS / 3 skips; Claude plugin parity 5/5. Desktop MCPB strict source parity and local release ZIP/checksum builds PASS. Changes remain uncommitted/unpushed; exact-head CI and independent security/host acceptance are pending. Fresh Windows profiles cannot downgrade to pre-DPAPI releases without changing snapshot-key continuity; explicit release acceptance is required. v0.34.0 remains HOLD.
+Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; source audit 12 PASS / 3 skips; Claude plugin parity 5/5. Desktop MCPB strict source parity and local release ZIP/checksum builds PASS. Committed/pushed as `27357a0b0d0ee65358e06f5193109af2ac671851`; exact-head CI #47060836710 is queued. Independent security/host acceptance is pending. Fresh Windows profiles cannot downgrade to pre-DPAPI releases without changing snapshot-key continuity; explicit release acceptance is required. v0.34.0 remains HOLD.
