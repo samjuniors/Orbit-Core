@@ -1,5 +1,34 @@
 # v0.34.0 — Release candidate acceptance record
 
+## 2026-12-03 — integrated repair-stack verification (release HOLD)
+
+The current #206 → #207 → #208 repair stack has been merged locally into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`. Local merge commit: `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). Merge-tree preview and actual merge both completed without conflicts. This commit has not yet been pushed; it is not merged to `main`.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Full Windows suite | PASS | Python 3.13: 1,004 tests, 74 skipped, 0 failures (231.528 s). First run had one transient `WinError 5` replacing a disposable manifest; isolated test and full rerun passed. |
+| Strict source/MCPB parity | PASS | `python scripts/check_version.py --strict-bundle` |
+| Release readiness | PASS | `python scripts/check_release_readiness.py` |
+| Claude Code plugin snapshot | PASS | 282 files; SHA256 `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac` |
+| ZIP packaging and checksum manifests | PASS | `python scripts/build_release.py --verify`; Universal 230 files, Antigravity 72 files, Plugin Suite 282 files |
+| Disposable install and MCP stdio smoke | PASS | `smoke_release_zip.py`: `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools; no real IDE/UI/browser tested |
+| `git diff --check` | PASS | no whitespace errors |
+| PR #208 exact-head CI | PASS | [run #47061256712](https://github.com/samjuniors/Orbit-Core/actions/runs/47061256712), 7/7 on `4ec7d29` |
+| PR #191 previous-head CI | PASS (superseded head) | [run #46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022), 7/7 on `5c0e8c6`; new merge commit requires fresh exact-head CI |
+| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved; no independent security sign-off |
+| Signed-in host acceptance | NOT VERIFIED | Claude Code, Codex and Antigravity |
+| DPAPI fresh-profile/second-user/recovery | NOT VERIFIED | Separate owner-profile acceptance remains required |
+
+Local unpublished package hashes from the merged source:
+- Universal Setup ZIP (230 files): `8e02b42c6af154628b384f5d4741ea532bacef60c37add67e8c3d84abaddbe5f`
+- Antigravity plugin ZIP (72 files): `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`
+- Plugin Suite ZIP (282 files): `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`
+- Claude Desktop MCPB: `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`
+
+Separate release blockers remain open: #183 filesystem/project containment; #184 source-key/digest privacy and storage; #188 intermittent MCP subprocess crash/root cause; #189 mission lock namespace/DACL/cross-session behavior. Fresh Windows profile downgrade may change source-snapshot continuity because fresh profiles store only the DPAPI sidecar; owner acceptance is required. Local fixed NTFS only; no ReFS/SMB/Darwin guarantee. No merge, publication, installation, deployment, profile migration, host permission change or paid spend has occurred. **v0.34.0 remains HOLD.**
+
+
+
 ## 2026-12-02 — current synchronized stack evidence (release HOLD)
 
 - Replacement POSIX-key PR #206 head `fcb653e64ff377b9f62b62ad3ece6b06823d6aed` passed exact-head CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342), 7/7. Windows Python 3.12 ran 977 tests with 44 skips; the unsupported-Darwin key test passed, Linux-only key race tests skipped on Windows, and disposable upgrades v0.24.1 through v0.33.1 passed. Both MCP stress jobs passed 200/200 iterations. Release-only parity/checksum/upload steps are intentionally skipped in PR CI.
