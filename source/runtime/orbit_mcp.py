@@ -22,6 +22,7 @@ import orbit_intake
 import orbit_project_audit
 import orbit_source_audit
 import orbit_source_key
+import orbit_windows_key
 import orbit_findings
 import orbit_readiness
 import orbit_decisions
@@ -160,25 +161,7 @@ def source_snapshot_key():
             return orbit_source_key.load_posix_key(_db_selection())
         except (OSError, RuntimeError, ValueError):
             return None
-    path = db_path().parent / 'source-snapshot.key'
-    try:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
-        try:
-            fd = os.open(str(path), flags)
-        except FileNotFoundError:
-            fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
-                         | getattr(os, 'O_BINARY', 0), 0o600)
-            with os.fdopen(fd, 'wb') as out:
-                out.write(secrets.token_bytes(32))
-                out.flush()
-                os.fsync(out.fileno())
-            fd = os.open(str(path), flags)
-        with os.fdopen(fd, 'rb') as stream:
-            key = stream.read(33)
-        return key if len(key) == 32 else None
-    except OSError:
-        return None
+    return orbit_windows_key.load_windows_key(_db_selection())
 
 
 def db_connect():

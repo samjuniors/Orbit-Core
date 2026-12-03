@@ -222,13 +222,13 @@ class WindowsFilesystemTests(unittest.TestCase):
         original_pin = orbit_windows_fs.pin_source_child
         swapped = False
 
-        def swap_before_pin(pin_set, parent, name):
+        def swap_before_pin(pin_set, parent, name, **kwargs):
             nonlocal swapped
             if parent.path == self.root and name == victim.name and not swapped:
                 swapped = True
                 os.rename(victim, self.root / "victim-original")
                 self._junction(victim, self.outside)
-            return original_pin(pin_set, parent, name)
+            return original_pin(pin_set, parent, name, **kwargs)
 
         with mock.patch.object(orbit_windows_fs, "pin_source_child", side_effect=swap_before_pin):
             result = orbit_project_audit.scan_project(self.root)
@@ -295,11 +295,11 @@ class WindowsFilesystemTests(unittest.TestCase):
         original = orbit_windows_fs.pin_source_child
         observed = []
 
-        def stale_child(pins, parent, name):
+        def stale_child(pins, parent, name, **kwargs):
             if parent.path == self.root and name == child.name:
                 observed.extend(pins.handles)
                 raise orbit_windows_fs.UnsafePathError("Synthetic child identity failure")
-            return original(pins, parent, name)
+            return original(pins, parent, name, **kwargs)
 
         with mock.patch.object(orbit_windows_fs, "pin_source_child", side_effect=stale_child), \
                 mock.patch.object(orbit_windows_fs, "open_source_file_fd") as open_file:
