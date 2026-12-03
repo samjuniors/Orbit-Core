@@ -2,7 +2,7 @@
 
 ## 2026-12-03 — integrated repair-stack verification (release HOLD)
 
-The current #206 → #207 → #208 repair stack has been merged into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`, and pushed as head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`. Merge commit: `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). Merge-tree preview and actual merge both completed without conflicts. PR #191 remains a draft; it is not merged to `main`.
+The current #206 → #207 → #208 repair stack has been merged into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`, and pushed as source merge commit `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). The latest documentation-only branch head is `3949b40db3eaf23700c8e9b3ce81ea9de0eaacc5`. Merge-tree preview and actual merge completed without conflicts. PR #191 remains a draft; it is not merged to `main`.
 
 | Gate | Result | Evidence |
 |---|---|---|
@@ -14,10 +14,11 @@ The current #206 → #207 → #208 repair stack has been merged into [draft PR #
 | Disposable install and MCP stdio smoke | PASS | `smoke_release_zip.py`: `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools; no real IDE/UI/browser tested |
 | `git diff --check` | PASS | no whitespace errors |
 | PR #191 integrated exact-head CI | PASS | [run #47064216245](https://github.com/samjuniors/Orbit-Core/actions/runs/47064216245), 7/7. Windows Python 3.12: 1,004 tests, 44 skipped, 0 failures; both MCP stress jobs passed. |
+| Latest docs-only exact-head CI | PASS | Commit `3949b40`; [run #47065774563](https://github.com/samjuniors/Orbit-Core/actions/runs/47065774563), 7/7. Windows Python 3.12: 1,004 tests, 44 skipped, 0 failures; 12 disposable upgrade rehearsals and both MCP stress jobs passed. CI Universal ZIP SHA256 matches local build: `292d25d64c24267a242b0b734558ebf2793acfac39f83b03bdff6be487b0b0cc`. |
 | Windows upgrade rehearsals | PASS | 12 disposable stock upgrades from v0.24.1, v0.25.1, v0.26.0, v0.27.0, v0.27.1, v0.28.0, v0.29.0, v0.30.0, v0.31.0, v0.32.0, v0.33.0 and v0.33.1. |
 | PR #208 exact-head CI | PASS | [run #47061256712](https://github.com/samjuniors/Orbit-Core/actions/runs/47061256712), 7/7 on `4ec7d29` |
 | PR #191 previous-head CI | PASS (superseded head) | [run #46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022), 7/7 on `5c0e8c6` |
-| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved; no independent security sign-off. The requested Codex review was blocked by the account's code-review usage limit (comment #7371947952). |
+| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved (2 current-position, 10 outdated); no independent security sign-off. The requested Codex review was blocked by the account's code-review usage limit (comment #7371947952). |
 | Signed-in host acceptance | NOT VERIFIED | Claude Code, Codex and Antigravity |
 | DPAPI fresh-profile/second-user/recovery | NOT VERIFIED | Separate owner-profile acceptance remains required |
 
