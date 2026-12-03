@@ -1,3 +1,28 @@
+# Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
+
+## 2026-12-03 — integrated candidate update (HOLD)
+
+The Windows/POSIX repair stack from draft PRs #206 → #207 → #208 has been merged into the main-based integrated candidate PR #191 at `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`) and pushed as head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`; no conflicts were reported. PR #191 remains a draft and is not merged to `main`.
+
+- Windows Python 3.13 full suite: **1,004 tests, 74 skipped, 0 failures** on the complete rerun. One `WinError 5` occurred in the first full run during a disposable manifest replace; isolated test and full rerun passed.
+- Strict bundle parity, release readiness, Claude Code plugin parity (282 files), diff check, release ZIP verification and disposable install/MCP stdio smoke (59 tools): **PASS**.
+- Local unpublished artifact SHA256: Universal ZIP includes this document, so its final hash is recorded in PR #191/Notion rather than embedded here. Antigravity ZIP `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`; Plugin Suite ZIP `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`; Claude Desktop MCPB `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`.
+- PR #208 exact-head CI #47061256712 passed 7/7; PR #191 prior head CI #46938484022 passed 7/7. The pushed integrated PR #191 head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd` also passed exact-head [CI #47064216245](https://github.com/samjuniors/Orbit-Core/actions/runs/47064216245), **7/7**. Windows Python 3.12 ran 1,004 tests with 44 skips and zero failures; all 12 disposable upgrade rehearsals (v0.24.1–v0.33.1) and both MCP stress jobs passed.
+- PR #191 currently has 12 unresolved of 19 review threads; independent security sign-off is NOT DONE. The requested Codex review was blocked by the account's code-review usage limit (GitHub comment #7371947952); no independent review was produced. Issues #183, #184, #188 and #189 remain OPEN. DPAPI fresh-profile/second-user/recovery, signed-in Claude Code/Codex/Antigravity acceptance and owner acceptance of the fresh-profile downgrade/source-snapshot limitation remain required.
+
+**Disposition: v0.34.0 HOLD.** Do not merge, publish, install or migrate profiles until exact-head CI, independent review, host acceptance and owner decisions are complete.
+
+
+
+## v0.34 Windows Setup follow-up (2026-11-30)
+
+- Draft Windows one-click setup change removes bare helper lookup, validates candidate paths and prefers supported PATH Python with Tkinter. Registered interpreter fallback and explicit `ORBIT_PYTHON` are covered by disposable discovery tests on native Windows.
+- This does not validate the Claude marketplace bootstrap, a clean Windows account, or actual IDE installation and activation. The independent review, security and signed-in host gates below remain open; v0.34.0 stays on HOLD.
+
+v0.34.0 requires that a connected Claude Code agent is shown to **actually invoke** Orbit in an existing project without being told the tool names. The 2026-11-30 investigation and fix are recorded in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). Gate status: server instructions and skill triggers implemented and Windows-tested; headless A/B shows Orbit used for resume and checkpoint, correctly skipped for one-step edits (owner decision: multi-step work only), but 0/6 runs registered a multi-step feature in Orbit on their own; the new user-invoked `/orbit-core:orbit` command ran the full resume → plan → scope check → checkpoint flow in 3/3 headless runs (see AGENT-HANDOFF.md table). Codex: Orbit used for resume in both versions; Codex did not surface the new MCP instructions to the model, so Codex adoption depends on its skill/AGENTS.md; multi-step runs BLOCKED by the elevated-sandbox credential error. Antigravity (v0.32.0 only): Orbit tools callable with an allow-rule, but no unprompted use when reopening a project; multi-step BLOCKED by headless command denial. Candidate: unprompted `orbit_project_resume` on reopen (n=1); unexplained Gemini 400 on a `questions` schema in 2/5 runs with two Orbit servers connected; fresh-Windows `python` Store-stub launch risk open. Acceptance scenarios A–G (new project, existing project, feature, debug, pause/restart recovery, opt-out, fresh profile) must be recorded with transcripts showing tool calls before release.
+
+---
+
 # Orbit Core — current v0.33 integration and acceptance gate (2026-11-18)
 
 **Continuity note (2026-11-22):** Cross-agent resumption rules are maintained in [AGENT-HANDOFF.md](AGENT-HANDOFF.md). This v0.33 candidate intentionally uses the manual-main-only release workflow documented in [RELEASE-PROCESS.md](RELEASE-PROCESS.md); do not copy the current mainline tag-push prerelease trigger into this candidate. Revalidate host/SQLite state and exact branch heads before resuming. This note does not authorize publication.
@@ -231,3 +256,12 @@ Neither published prerelease nor these host reports constitute production certif
 ## v0.26.0 source candidate (2026-10-29)
 
 The M3 engineering improvements and M4.1 optional compact project resume are merged into development source. `release/v0.26.0-candidate` is preparing a compatible **minor** candidate because the accumulated work adds user-facing capabilities, not just fixes. Its `VERSION=0.26.0` and `NEXT_VERSION=0.26.1` are **source metadata** until a separately authorized release. CI builds unpublished test ZIP/MCPB artifacts and checks bundle parity, SQLite upgrade behavior and Linux/Windows regressions. Do not mark the live native-host, installer, browser or Issue #9 security gates PASS based on this work; publication is separately approval-gated.
+
+## 2026-12-02 — Windows source-key handle-sharing gate
+
+The current verified base is #207 at `26cf7ef1990e15f927f7849740601fd31468c43d`, whose exact-head push CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7. Draft #208 replays DPAPI CurrentUser key storage onto that base and closes the static `FILE_SHARE_WRITE` gap by refusing write/delete sharing for key-file opens and the pinned local-NTFS parent chain. Added Windows tests cover pre-existing and subsequent file/parent writer handles. This is a new candidate, not accepted security proof: exact-head CI, independent review, fresh-profile/second-user and real host acceptance remain required. Historical #204 is not current-head evidence. v0.34.0 remains HOLD.
+
+
+## 2026-12-03 ? PR #208 Windows DPAPI publication gate
+
+Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; source audit 12 PASS / 3 skips; Claude plugin parity 5/5. Desktop MCPB strict source parity and local release ZIP/checksum builds PASS. Committed/pushed as `27357a0b0d0ee65358e06f5193109af2ac671851`; exact-head CI #47060836710 is queued. Independent security/host acceptance is pending. Fresh Windows profiles cannot downgrade to pre-DPAPI releases without changing snapshot-key continuity; explicit release acceptance is required. v0.34.0 remains HOLD.

@@ -92,7 +92,7 @@ jobs:
           echo "ORBIT_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           echo "ORBIT_RELEASE_TYPE=$RELEASE_TYPE" >> "$GITHUB_ENV"
       - name: Prepare versioned candidate bundle from canonical runtime
-        run: python scripts/prepare_release_candidate.py
+        run: python scripts/prepare_release_candidate.py --rebuild-content-drift
       - name: Enforce reusable public release readiness checks
         run: python scripts/check_release_readiness.py
       - name: Compile code

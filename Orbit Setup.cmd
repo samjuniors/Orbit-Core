@@ -1,18 +1,30 @@
 @echo off
-setlocal
-cd /d "%~dp0"
-rem Prefer an installed tested Python with Tkinter; do not silently select Python 3.14/3.15.
-for %%V in (3.12 3.13 3.11 3.10) do (
-    py -%%V -c "import tkinter" >nul 2>&1
-    if not errorlevel 1 (
-        py -%%V "%~dp0orbit_setup.py" --gui
-        if errorlevel 1 pause
-        exit /b
-    )
+setlocal DisableDelayedExpansion
+set "ORBIT_SETUP_POWERSHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+rem Group Policy is authoritative and cannot be overridden by this launcher.
+"%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -Command "$securityModule = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'; if (-not (Test-Path -LiteralPath $securityModule -PathType Leaf)) { exit 1 }; Import-Module -Name $securityModule -ErrorAction Stop; if ((Get-ExecutionPolicy -Scope MachinePolicy) -ne 'Undefined' -or (Get-ExecutionPolicy -Scope UserPolicy) -ne 'Undefined') { exit 23 }"
+if errorlevel 23 (
+    echo.
+    echo Orbit Setup cannot run because Group Policy defines a PowerShell execution policy.
+    echo Ask your administrator to deploy a signed launcher or approve an installation method.
+    exit /b 1
 )
-echo Orbit Setup requires Python 3.10-3.13 with Tkinter.
-echo Recommended: install Python 3.12 and double-click Orbit Setup.cmd again.
-echo Available Python installations:
-py -0p
-pause
-exit /b 1
+if errorlevel 1 (
+    echo.
+    echo Orbit Setup could not verify the PowerShell execution policy.
+    echo Check Windows PowerShell availability and try again.
+    exit /b 1
+)
+rem The following Bypass applies only to this child process. It does not persistently
+rem change CurrentUser or LocalMachine policy. Group Policy was checked above and blocks.
+echo PowerShell policy: using a temporary process-only override for this Orbit Setup launch.
+echo Saved execution-policy settings are not changed; Group Policy is not overridden.
+if /i "%~1"=="--check-python" goto check_python
+"%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0source\windows\orbit_setup_launcher.ps1"
+set "ORBIT_SETUP_STATUS=%ERRORLEVEL%"
+if not "%ORBIT_SETUP_STATUS%"=="0" pause
+exit /b %ORBIT_SETUP_STATUS%
+
+:check_python
+"%ORBIT_SETUP_POWERSHELL%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0source\windows\orbit_setup_launcher.ps1" -CheckPython
+exit /b %ERRORLEVEL%

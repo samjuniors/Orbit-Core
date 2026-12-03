@@ -216,6 +216,7 @@ class UnsafeVisualSourceError(OSError):
 
 _WIN_FILE_LIST_DIRECTORY = _WIN_FILE_READ_DATA = 0x1
 _WIN_FILE_TRAVERSE, _WIN_FILE_READ_ATTRIBUTES, _WIN_SYNCHRONIZE = 0x20, 0x80, 0x100000
+_WIN_READ_CONTROL = 0x00020000
 _WIN_ATTR_DIRECTORY, _WIN_ATTR_REPARSE_POINT = 0x10, 0x400
 _win_api = None
 
@@ -269,11 +270,12 @@ def _visual_win_check_handle(handle, *, directory):
     if not kernel32.GetFileInformationByHandleEx(handle, 9, info, len(info)):
         raise UnsafeVisualSourceError("Unable to read opened handle attributes")
     attributes, _tag = struct.unpack("<LL", info.raw)
-    if attributes & _WIN_ATTR_REPARSE_POINT or bool(attributes & _WIN_ATTR_DIRECTORY) != directory:
+    if (attributes & _WIN_ATTR_REPARSE_POINT
+            or (directory is not None and bool(attributes & _WIN_ATTR_DIRECTORY) != directory)):
         raise UnsafeVisualSourceError("Opened handle is a reparse point or wrong kind")
 
 
-def _visual_win_open_relative(parent, name, *, directory):
+def _visual_win_open_relative(parent, name, *, directory, strict=False, create=False, deny_write_sharing=False):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
             or any(c in name for c in "\\/:\0")):
@@ -284,24 +286,41 @@ def _visual_win_open_relative(parent, name, *, directory):
     # unpaired surrogates that _visual_win_list decoded the same way.
     encoded = name.encode("utf-16-le", "surrogatepass")
     size = len(encoded)
+    if size > 65532:
+        raise UnsafeVisualSourceError("Source path component is too long")
     buffer = ctypes.create_string_buffer(encoded + b"\0\0")
     object_name = UnicodeString(size, size, ctypes.cast(buffer, wintypes.LPWSTR))
+    # OBJ_DONT_REPARSE and exact spelling for audited children on NTFS.
+    object_flags = 0x1000 if strict else 0x40  # otherwise OBJ_CASE_INSENSITIVE
     attributes = ObjectAttributes(ctypes.sizeof(ObjectAttributes), parent,
-                                  ctypes.pointer(object_name), 0x40, None, None)
+                                  ctypes.pointer(object_name), object_flags, None, None)
     status_block = IoStatusBlock()
     handle = wintypes.HANDLE()
-    access = (_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE if directory else _WIN_FILE_READ_DATA)
+    if create and (not strict or directory is None):
+        raise ValueError("Relative creation requires a verified explicit object type")
+    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL) if directory
+              else (0 if directory is None else _WIN_FILE_READ_DATA))
+    if create and directory is False:
+        access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
-    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition; share read/write/delete.
-    options = (0x1 if directory else 0x40) | 0x20 | 0x200000
+    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Strict traversal denies delete sharing;
+    # source-key parent pins also deny write sharing to exclude concurrent writers.
+    options = (0x1 if directory else 0x40 if directory is False else 0) | 0x20 | 0x200000
+    share = 0 if create and directory is False else (1 if deny_write_sharing else (3 if strict else 7))
     status = ntdll.NtCreateFile(ctypes.byref(handle),
                                 access | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE,
                                 ctypes.byref(attributes), ctypes.byref(status_block),
-                                None, 0, 7, 1, options, None, 0)
+                                None, 0, share, 2 if create else 1, options, None, 0)
+    if create and status & 0xFFFFFFFF == 0xC0000035:  # STATUS_OBJECT_NAME_COLLISION
+        raise FileExistsError("Relative object already exists")
+    if strict and status & 0xFFFFFFFF == 0xC0000034:  # STATUS_OBJECT_NAME_NOT_FOUND
+        raise FileNotFoundError("Relative object does not exist")
     if status < 0 or not handle.value:
         raise UnsafeVisualSourceError(f"Relative open failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})")
     try:
-        _visual_win_check_handle(handle.value, directory=directory)
+        # The writer validates a new file inside its rollback scope before any bytes are written.
+        if not (create and directory is False):
+            _visual_win_check_handle(handle.value, directory=directory)
     except BaseException:
         kernel32.CloseHandle(handle.value)
         raise
@@ -378,23 +397,45 @@ def _visual_win_list(handle):
         info_class = 14
         offset = 0
         while True:
+            header_size = 68  # FIELD_OFFSET(FILE_FULL_DIR_INFO, FileName)
+            if offset + header_size > len(buffer):
+                raise UnsafeVisualSourceError("Invalid directory record header")
             next_offset, = struct.unpack_from("<L", buffer, offset)
             attributes, name_length = struct.unpack_from("<LL", buffer, offset + 56)
-            name = ctypes.string_at(ctypes.addressof(buffer) + offset + 68,
-                                    name_length).decode("utf-16-le", "surrogatepass")
+            record_end = offset + next_offset if next_offset else len(buffer)
+            start = offset + header_size
+            if (record_end > len(buffer) or (next_offset and next_offset % 8)
+                    or not name_length or name_length % 2 or start + name_length > record_end):
+                raise UnsafeVisualSourceError("Invalid directory record extent")
+            name = buffer[start:start + name_length].decode("utf-16-le", "surrogatepass")
             yield name, attributes
             if not next_offset:
                 break
             offset += next_offset
 
 
-def _visual_walk(base):
-    """Yield (relative parts, directory handle, dirs, files) beneath a pinned root.
+_WALK_MAX_DIR_ENTRIES = 10000
+_WALK_MAX_TOTAL_ENTRIES = 200000
+_WALK_MAX_DEPTH = 64
 
-    Top-down like os.walk; callers may prune ``dirs`` in place. Symlinks and
-    reparse points are omitted and never descended. Unreadable directories are
-    skipped, as os.walk does.
+
+def _visual_walk(base, skipped=None, unreadable=None, truncated=None):
+    """Yield relative entries through pinned handles; callers may prune dirs.
+
+    Optional mutable lists receive skipped symlink/reparse counts and unreadable
+    directory paths so bounded audits can fail closed rather than imply completeness.
+    Listing stops at per-directory, total and depth budgets before entries are
+    materialized; truncated[0] is then set so callers can report INCOMPLETE.
     """
+    budget = [_WALK_MAX_TOTAL_ENTRIES]
+
+    def over_budget(count):
+        if count >= _WALK_MAX_DIR_ENTRIES or budget[0] <= 0:
+            if truncated is not None:
+                truncated[0] = True
+            return True
+        budget[0] -= 1
+        return False
     import os
     import stat
     from pathlib import PurePosixPath
@@ -408,12 +449,24 @@ def _visual_walk(base):
 
             def walk(parts, handle):
                 dirs, files = [], []
+                if len(parts) > _WALK_MAX_DEPTH:
+                    if truncated is not None:
+                        truncated[0] = True
+                    return
                 try:
                     for name, attributes in _visual_win_list(handle):
-                        if name in (".", "..") or attributes & _WIN_ATTR_REPARSE_POINT:
+                        if name in (".", ".."):
+                            continue
+                        if over_budget(len(dirs) + len(files)):
+                            break
+                        if attributes & _WIN_ATTR_REPARSE_POINT:
+                            if skipped is not None:
+                                skipped[0] += 1
                             continue
                         (dirs if attributes & _WIN_ATTR_DIRECTORY else files).append(name)
                 except OSError:
+                    if unreadable is not None:
+                        unreadable.append(PurePosixPath(*parts).as_posix() or ".")
                     return
                 yield parts, handle, dirs, files
                 for name in dirs:
@@ -430,19 +483,57 @@ def _visual_walk(base):
         else:
             def is_link(name, dir_fd):
                 try:
-                    return stat.S_ISLNK(os.stat(name, dir_fd=dir_fd,
-                                                follow_symlinks=False).st_mode)
+                    linked = stat.S_ISLNK(os.stat(name, dir_fd=dir_fd,
+                                                  follow_symlinks=False).st_mode)
+                    if linked and skipped is not None:
+                        skipped[0] += 1
+                    return linked
                 except OSError:
                     return False  # the no-follow open below fails closed instead
 
-            walker = os.fwalk(".", topdown=True, follow_symlinks=False, dir_fd=root)
-            try:
-                for path, dirs, files, dir_fd in walker:
-                    dirs[:] = [d for d in dirs if not is_link(d, dir_fd)]
-                    yield (PurePosixPath(path).parts, dir_fd, dirs,
-                           [f for f in files if not is_link(f, dir_fd)])
-            finally:
-                walker.close()
+            def onerror(exc):
+                if unreadable is not None:
+                    unreadable.append(str(getattr(exc, "filename", None) or "."))
+
+            dir_flags = (os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                         | getattr(os, "O_CLOEXEC", 0))
+
+            def walk(parts, dir_fd):
+                # Replaces os.fwalk, which lists a whole directory before any
+                # caller budget can apply.
+                if len(parts) > _WALK_MAX_DEPTH:
+                    if truncated is not None:
+                        truncated[0] = True
+                    return
+                dirs, files = [], []
+                try:
+                    with os.scandir(dir_fd) as iterator:
+                        for entry in iterator:
+                            if over_budget(len(dirs) + len(files)):
+                                break
+                            try:
+                                is_dir = entry.is_dir(follow_symlinks=False)
+                            except OSError:
+                                is_dir = False
+                            (dirs if is_dir else files).append(entry.name)
+                except OSError as exc:
+                    onerror(exc)
+                    return
+                dirs[:] = [d for d in dirs if not is_link(d, dir_fd)]
+                yield parts, dir_fd, dirs, [f for f in files if not is_link(f, dir_fd)]
+                for name in dirs:  # the caller may have pruned dirs in place
+                    try:
+                        child = os.open(name, dir_flags, dir_fd=dir_fd)
+                    except OSError as exc:
+                        if unreadable is not None:
+                            unreadable.append("/".join(parts + (name,)))
+                        continue
+                    try:
+                        yield from walk(parts + (name,), child)
+                    finally:
+                        os.close(child)
+
+            yield from walk((), root)
     finally:
         _visual_close_root(root)
 
@@ -530,7 +621,8 @@ def scan_visual_project(root):
     candidate_count = 0
     max_files, max_bytes, max_entries = 160, 4 * 1024 * 1024, 2400
 
-    walker = _visual_walk(base)
+    walk_truncated = [False]
+    walker = _visual_walk(base, truncated=walk_truncated)
     try:
         for rel_dir, directory, dirs, names in walker:
             depth = len(rel_dir)
@@ -689,7 +781,7 @@ def scan_visual_project(root):
                                            if any(part in k.lower() for part in
                                                   ("react", "vue", "svelte", "lucide",
                                                    "radix", "shadcn", "motion", "icon"))} ,
-        "partial_reasons": sorted(reasons),
+        "partial_reasons": sorted(reasons | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())),
         "not_scanned_or_guaranteed": "Dynamic routes, runtime-rendered states, remote assets, native UI, and unrecognized code patterns.",
         "expected_browser_qa_states": ["default", "loading", "empty", "error", "partial"],
         "screen_inventory_complete": False,

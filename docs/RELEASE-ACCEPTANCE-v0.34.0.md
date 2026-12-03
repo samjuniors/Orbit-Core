@@ -1,0 +1,183 @@
+# v0.34.0 — Release candidate acceptance record
+
+## 2026-12-03 — integrated repair-stack verification (release HOLD)
+
+The current #206 → #207 → #208 repair stack has been merged into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`, and pushed as source merge commit `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). The latest documentation-only branch head is `3949b40db3eaf23700c8e9b3ce81ea9de0eaacc5`. Merge-tree preview and actual merge completed without conflicts. PR #191 remains a draft; it is not merged to `main`.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Full Windows suite | PASS | Python 3.13: 1,004 tests, 74 skipped, 0 failures (231.528 s). First run had one transient `WinError 5` replacing a disposable manifest; isolated test and full rerun passed. |
+| Strict source/MCPB parity | PASS | `python scripts/check_version.py --strict-bundle` |
+| Release readiness | PASS | `python scripts/check_release_readiness.py` |
+| Claude Code plugin snapshot | PASS | 282 files; SHA256 `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac` |
+| ZIP packaging and checksum manifests | PASS | `python scripts/build_release.py --verify`; Universal 230 files, Antigravity 72 files, Plugin Suite 282 files |
+| Disposable install and MCP stdio smoke | PASS | `smoke_release_zip.py`: `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools; no real IDE/UI/browser tested |
+| `git diff --check` | PASS | no whitespace errors |
+| PR #191 integrated exact-head CI | PASS | [run #47064216245](https://github.com/samjuniors/Orbit-Core/actions/runs/47064216245), 7/7. Windows Python 3.12: 1,004 tests, 44 skipped, 0 failures; both MCP stress jobs passed. |
+| Latest docs-only exact-head CI | PASS | Commit `3949b40`; [run #47065774563](https://github.com/samjuniors/Orbit-Core/actions/runs/47065774563), 7/7. Windows Python 3.12: 1,004 tests, 44 skipped, 0 failures; 12 disposable upgrade rehearsals and both MCP stress jobs passed. CI Universal ZIP SHA256 matches local build: `292d25d64c24267a242b0b734558ebf2793acfac39f83b03bdff6be487b0b0cc`. |
+| Windows upgrade rehearsals | PASS | 12 disposable stock upgrades from v0.24.1, v0.25.1, v0.26.0, v0.27.0, v0.27.1, v0.28.0, v0.29.0, v0.30.0, v0.31.0, v0.32.0, v0.33.0 and v0.33.1. |
+| PR #208 exact-head CI | PASS | [run #47061256712](https://github.com/samjuniors/Orbit-Core/actions/runs/47061256712), 7/7 on `4ec7d29` |
+| PR #191 previous-head CI | PASS (superseded head) | [run #46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022), 7/7 on `5c0e8c6` |
+| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved (2 current-position, 10 outdated); no independent security sign-off. The requested Codex review was blocked by the account's code-review usage limit (comment #7371947952). |
+| Signed-in host acceptance | NOT VERIFIED | Claude Code, Codex and Antigravity |
+| DPAPI fresh-profile/second-user/recovery | NOT VERIFIED | Separate owner-profile acceptance remains required |
+
+Local unpublished package hashes from the merged source:
+- Universal Setup ZIP (230 files): final SHA256 is recorded in PR #191/Notion, not embedded in this package's included documentation (avoids a self-referential checksum).
+- Antigravity plugin ZIP (72 files): `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`
+- Plugin Suite ZIP (282 files): `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`
+- Claude Desktop MCPB: `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`
+
+Separate release blockers remain open: #183 filesystem/project containment; #184 source-key/digest privacy and storage; #188 intermittent MCP subprocess crash/root cause; #189 mission lock namespace/DACL/cross-session behavior. Fresh Windows profile downgrade may change source-snapshot continuity because fresh profiles store only the DPAPI sidecar; owner acceptance is required. Local fixed NTFS only; no ReFS/SMB/Darwin guarantee. No merge, publication, installation, deployment, profile migration, host permission change or paid spend has occurred. **v0.34.0 remains HOLD.**
+
+
+
+## 2026-12-02 — current synchronized stack evidence (release HOLD)
+
+- Replacement POSIX-key PR #206 head `fcb653e64ff377b9f62b62ad3ece6b06823d6aed` passed exact-head CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342), 7/7. Windows Python 3.12 ran 977 tests with 44 skips; the unsupported-Darwin key test passed, Linux-only key race tests skipped on Windows, and disposable upgrades v0.24.1 through v0.33.1 passed. Both MCP stress jobs passed 200/200 iterations. Release-only parity/checksum/upload steps are intentionally skipped in PR CI.
+- Old #202 was closed unmerged as superseded by #206. Replacement #207 replays the Windows mission mutex upgrade-interoperability fix on #206; exact-head CI is pending.
+- #204's earlier 7/7 result remains historical and is not acceptance of a synchronized #206 → #207 → #208 stack. Windows cross-user/session DACL behavior, independent security review, #188 root cause and real host acceptance remain open. v0.34.0 remains HOLD.
+
+## 2026-11-30 - Later draft stack evidence (release HOLD)
+
+- #200 POSIX lock-parent exact-head CI: [46363709397](https://github.com/samjuniors/Orbit-Core/actions/runs/46363709397), 7/7 PASS at `759009985eaef9f1c8afff0ed6d58d8a59c8fdb3`.
+- Later drafts: #201 (`de98599e61e43af41005063940fdbb1695e8a77e`) narrows Windows one-click Setup interpreter discovery. #202 (`930bccf7e86a40261500cb40a3d8fa3f8abc3190`) atomically publishes the POSIX source-audit key. The Windows interop follow-up keeps old and new supervisors on the same Global lock protocol. Do not substitute any older package or CI result for the exact final head.
+- Native Windows CPython 3.12.10: Setup discovery 5/5; same-account Windows upgrade exclusion 2/2; source audit 12 passed/8 skipped (including Linux-only source key tests); MCP protocol 10/10. Local full suite on #201: FAIL (968 collected, 57 failures, 68 skips; Git fixture setup reported missing `GIT_CONFIG_VALUE_0`). Disposable ZIP/MCP stdio smoke exposed 59 tools; does not certify IDE behavior.
+- Open: Windows audit-key migration, staging and original-path admission, Windows lock DACL and other-account/session verification, independent #183 review, #188 original crash root cause, fresh Windows profile and all candidate native-host acceptance. Notion was not reverified. Release remains HOLD.
+
+**Status:** REVIEW HOLD — draft PR #191; not merged or published
+**Repository:** samjuniors/Orbit-Core
+**Branch:** claude/funny-bell-sxccz9
+**Reviewed source HEAD:** `a306a3025288b6a625e6ef15acf873b2a8ddeaec`
+**Version metadata:** VERSION=0.34.0, NEXT_VERSION=0.35.0
+**Decision authority:** Owner approval is required for PR/merge, release version bump, installation, host configuration and publication.
+
+This record separates implementation evidence from security certification, native-host acceptance and publication. It does not authorize those actions.
+
+## Current gate summary — 2026-11-28
+
+- Exact-head GitHub Actions run [#46134522074](https://github.com/samjuniors/Orbit-Core/actions/runs/46134522074): Linux Python 3.10/3.11/3.12/3.13 unit jobs and both MCP subprocess stress jobs **PASS**; Windows Python 3.12 unit/MCP and historical-upgrade job **IN PROGRESS** at this record update.
+- Local Windows Python 3.13 full suite on the immediately preceding code head `f8aea07`: **922 tests passed, 67 skipped, 0 failures** in 233.746 seconds. The exact current head `beda7af` then passed the focused filesystem/agent-factory/Windows adapter set: **51 tests, 21 skipped, 0 failures**; this includes the platform-independent openat2 ABI allowlist test.
+- `prepare_release_candidate.py` on `beda7af`: **PASS**, `generated=false`, bundle SHA-256 `ad138047fdb21795d66489c836cb664017927755c36476742ee80d023c7ca1c6`.
+- `check_release_readiness.py`: **PASS**.
+- `check_version.py --strict-bundle`: **PASS**.
+- Antigravity plugin and Plugin Suite rebuilt from current source; `build_release.py --verify`: **PASS**. Universal Setup SHA-256 `9a4643eb3b61f56f26a36dd16053f4ff48de1af91de787d5968192fd6c8c602f`; Antigravity ZIP SHA-256 `08b76778e1f02c9ea4c15fe0289303117401b3ec577ea48265d221c6f7c4c282`; Plugin Suite ZIP SHA-256 `ad62c1c1601dcdc089a89943bf89f06908a2006634ac13a51af6c2c6755f1964`.
+- `smoke_release_zip.py`: **PASS**, 59 tools; this is a disposable install/stdio smoke test, not a real IDE, desktop UI or browser test.
+- POSIX confirmed candidate writes now fail closed unless Linux 5.6+ `openat2` is available on an allowlisted 64-bit ABI. The project root must be owned by the effective user and not group/other writable; `.orbit`, `.orbit/agent-candidates` and the candidate directory must be owned by that user with mode 0700. Existing projects with a 0755 `.orbit` need its permissions corrected before confirmed candidate writes; previews remain available. Same-UID post-create renames are explicitly outside the OS security boundary and are reported by a best-effort post-write check.
+- CodeRabbit's review of prior head `6538313` reported 22 Major findings. The owner recorded fixes for three Codex findings and selected CodeRabbit findings, but 19 Major findings and lower-severity comments from that review remain untriaged. A fresh CodeRabbit review request was rate-limited; Codex review could not run because a repository review environment is not configured.
+- Open privacy follow-up: `orbit_source_audit.inventory_snapshot_sha256` remains an unkeyed content-derived digest persisted in the readiness ledger. It needs a locally persisted key or a redesigned non-content-derived identifier; the per-process HMAC in the security-review planner does **not** fix this separate field.
+- Independent human security review: **NOT DONE**. Signed-in native-host acceptance (Codex, Claude Code, Antigravity): **NOT VERIFIED**.
+- Publication and merge: **NOT APPROVED**. Keep PR #191 in draft; do not publish while security/review gates remain open.
+
+The full-suite result above is one commit behind the exact current head; the latest head has focused local validation plus the exact-head CI matrix in progress.
+
+## Capability acceptance
+
+| Capability | Current result | Evidence / limitation |
+|---|---|---|
+| Project structure discovery | IMPLEMENTED / Windows adapter tested | Win32 directory handles are pinned without delete sharing; child reparse points are rejected. A raced/unsafe path makes the scan INCOMPLETE. |
+| Source-content audit | IMPLEMENTED / Windows adapter tested; POSIX adapter added | Windows reads use pinned ancestors and no-delete-share leaf handles. POSIX reads use a pinned root descriptor, descriptor-relative directory traversal and O_NOFOLLOW leaf opens. Both reject multiply-linked files; raw source is not returned or persisted. POSIX regression tests passed in exact-head Linux CI. |
+| Findings ledger and reconciliation | IMPLEMENTED / TESTED | Stable finding identity, scope separation, review/disposition and revision-guarded task linking; no automatic task creation from unreviewed findings. |
+| Audit-to-plan preview | IMPLEMENTED / TESTED | Read-only planning and dependency previews; consequential task creation requires review/confirmation. |
+| Specialist candidate | IMPLEMENTED / Windows tested; POSIX adapter added | Windows uses pinned Win32 handles. POSIX uses root-relative openat2 exclusive creation on allowlisted 64-bit Linux ABIs, with private-directory ownership/mode checks; unsupported systems remain preview-only. Same-UID post-create renames are outside the OS boundary and are reported as unverified. POSIX regression tests passed in exact-head Linux CI; no host agent is registered, installed or activated. |
+| Claude Code lifecycle adapter | Adapter IMPLEMENTED / synthetic smoke PASS | Optional hooks are not auto-loaded. Actual native Claude Code event delivery remains NOT VERIFIED. |
+| Model selection | ADVISORY ONLY | Host-reported model names inform recommendations. Orbit does not switch the active model, provider or account. |
+| Quota/capacity | ADVISORY / UNKNOWN without host evidence | Caller-reported context/rate/worker signals are not authoritative subscription quota or billing telemetry. |
+| Checkpoint/recovery context | IMPLEMENTED / TESTED | Readiness, finding and resume state are revision/scope-aware. |
+
+## Verification matrix
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Windows filesystem adapter | PASS | Nine Windows-specific tests cover junction swaps, hard-link insertion, directory rename denial, safe scanning and exclusive candidate creation. |
+| Focused Windows integration | PASS | 56 tests across filesystem adapter, project/source audit, readiness, installer and protocol validation; four skips are OS symlink-creation restrictions. |
+| Installer runtime inventory | PASS | Installer includes orbit_windows_fs.py and orbit_posix_fs.py; disposable install planning verifies both are shipped. |
+| Python / GUI compilation | PASS | Focused py_compile completed without errors. |
+| Full Windows test suite | PASS | Python 3.12: 858 tests, 46 skipped, zero failures after the plugin README and canonical package-inventory changes. POSIX-only tests are skipped on Windows; remaining skips are platform-specific or require symlink privileges. |
+| Exact-head GitHub CI | PASS | Review head `92d9eb961f24725ef090bd3b3c89e786b0e4a790`; run [#45992428500](https://github.com/samjuniors/Orbit-Core/actions/runs/45992428500) passed 5/5: Ubuntu Python 3.10/3.11/3.12/3.13 and Windows Python 3.12. |
+| Claude Code plugin directory validation | PASS WITH WARNING | Plugin manifest and marketplace validate; plugin-specific README and marketplace install command are included from canonical source. The validator reports only the non-blocking missing listing-icon warning. |
+| Independent review packet | PREPARED / REVIEW NOT DONE | [SECURITY-REVIEW-PACKET-v0.34.md](SECURITY-REVIEW-PACKET-v0.34.md) defines the threat model, adversarial checklist and required report. A qualified independent reviewer has not yet returned findings. |
+| Release packaging / ZIP smoke | PASS | Disposable copy built the 0.33.1 candidate MCPB, passed readiness and strict bundle parity, generated all three ZIP packages/checksums, and passed extracted ZIP/MCP stdio smoke with 58 tools. No tracked/published artifact was modified; this is not a v0.34 release. |
+| Independent security review | REQUIRED | Review Win32 API semantics, POSIX path traversal/writes, network shares, unusual filesystems and concurrent mutation. |
+| Claude lifecycle native integration | NOT VERIFIED | Synthetic adapter payload tests pass and the plugin directory validates. A session-only native host smoke did not complete under the current Claude CLI provider configuration; no active plugin or user settings were changed. Hook event delivery remains unverified. |
+| Active model switching | NOT IMPLEMENTED | Current router recommends models; it does not switch active host models. |
+| Public release / native host certification | NOT APPROVED / NOT VERIFIED | Draft PRs #182, #186 and #187 are open; no merge, version bump, tag, release, plugin install, hook activation or live host certification. |
+
+## Security implementation notes
+
+The Windows adapter pins each traversed directory using a Win32 handle opened without FILE_SHARE_DELETE. Leaf opens use FILE_FLAG_OPEN_REPARSE_POINT; reparse points and files with multiple hard links are rejected. Candidate writes use CREATE_NEW beneath the pinned, resolved parent chain. POSIX candidate writes use an opened root descriptor, dir_fd-relative directory creation, O_NOFOLLOW, and exclusive O_CREAT|O_EXCL leaf creation. POSIX structural inventory and source-content audit now use descriptor-relative traversal. The source audit pins the root, reopens each directory component with O_NOFOLLOW, opens source leaves relative to held directory descriptors, rejects non-regular/multiply-linked files, and enforces a total entry bound. POSIX regression tests passed in exact-head Linux CI; independent security review remains pending.
+
+This is a tested containment design, not a formal proof or independent security certification. Network shares and filesystems with different handle/share semantics have not been certified; keep those environments out of the supported claim until reviewed.
+
+## Remaining exit criteria
+
+1. Obtain independent security review of both platform adapters, including concurrent mutation, reparse-point semantics, hard links, supported filesystem boundaries and failure behavior.
+2. Preserve the exact-head Linux/Windows CI evidence; rerun after any source or test change.
+3. Validate Claude Code lifecycle hooks in a disposable plugin installation without changing the owner's active plugin.
+4. Keep model routing advisory unless a supported host API for observing and switching the active model is verified and separately authorized.
+5. Only after those gates, prepare a reviewed release branch: update VERSION/NEXT_VERSION, installer/runtime version declarations, CHANGELOG, README/quickstart and this acceptance record together.
+
+**Historical verdict for the earlier development-hold checkpoint:** Windows structural/source scanning and specialist-candidate creation were enabled through handle-pinning adapters; POSIX structural/source traversal had descriptor-relative implementations. The earlier 858-test Windows suite (46 skipped), 5/5 CI, disposable package/MCP smoke and Claude plugin directory validation passed. The current status is superseded by the dated integrated-candidate and current gate summaries above; do not treat this historical hold as the latest status.
+
+## 2026-11-28 — Integrated v0.34.0 release candidate
+
+Branch `claude/funny-bell-sxccz9`, based on main `fae73b3`. Merges context-aware intelligence, filesystem security (PR #186), mission supervisor with the #189 lock fix (PR #187), security review planner (PR #182), resource-first specialists (PR #181), skill lifecycle (PR #180) and Team Builder model routing (PR #179). Conflicts were additive (installer runtime list, tool inventory, tests); no test was dropped. Adds the 128-bit FileIdInfo root identity for #183 and bumps VERSION to 0.34.0 / NEXT_VERSION to 0.35.0.
+
+Linux cloud container, disposable worktrees:
+
+| Check | Result |
+|---|---|
+| `check_release_readiness`, `check_version --strict-bundle`, `prepare_release_candidate` (`generated=false` after regeneration) | PASS |
+| Full unit suite | PASS (886 passed, 19 skipped; Windows-only tests skipped here) |
+| `build_release --verify` (3 ZIPs), `smoke_release_zip` | PASS, 59 tools |
+| Upgrade rehearsal from v0.32.0 and v0.33.0 (codex + antigravity) | PASS |
+| Exact-head Linux/Windows CI on `841d784` ([run #46105837103](https://github.com/samjuniors/Orbit-Core/actions/runs/46105837103)) | PASS 5/5 |
+| Windows FileIdInfo and mission-mutex tests on a real Windows PC (owner's DESKTOP-4MRHICM, Python 3.13, disposable clone of `841d784` in %TEMP%, deleted after) | PASS: `tests.test_windows_fs` 12/12 including both 128-bit file-ID tests; `tests.test_autopilot_mission` 22 run, 0 failed, 7 POSIX-only skipped, including `test_second_supervisor_is_held_by_exclusive_process_lock` on the named-mutex path |
+| Independent human security review | NOT DONE |
+| Signed-in host acceptance (Codex, Claude Code, Antigravity) | NOT VERIFIED |
+
+Historical checkpoint note: this entry predates publication of v0.33.1 and the current `16ec829` head. The v0.33.1 publication prerequisite and disposable upgrade rehearsal are now satisfied; the current review/security hold and owner decision remain as stated in the summary above.
+
+## 2026-11-28 — v0.33.1 to v0.34.0 upgrade rehearsal
+
+The immutable v0.33.1 tag is now available, so scripts/smoke_upgrade_previous.py recognizes 0.33.1 as a supported prior source version.
+
+Windows disposable rehearsal on DESKTOP-4MRHICM (Python 3.13.17), using a fresh clone of PR head ece56ff and a detached worktree at tag v0.33.1:
+
+| Check | Result |
+|---|---|
+| prepare_release_candidate.py | PASS (generated=false; candidate bundle already exact) |
+| check_release_readiness.py | PASS |
+| build_release.py --verify | PASS (220-file Universal Setup ZIP; Antigravity plugin and plugin suite verified) |
+| smoke_upgrade_previous.py --previous-root <v0.33.1> --hosts codex antigravity | PASS: DISPOSABLE_STOCK_UPGRADE_PASS |
+
+The disposable rehearsal verified both Codex and Antigravity installer targets. A customized installed Orbit-managed file correctly blocked the upgrade without being overwritten; the subsequent stock upgrade preserved custom AGENTS.md, .orbit/STATE.md, the existing database bytes, and the v0.33.1 runtime. Preview mode made no changes, and the v0.34.0 runtime matched the candidate package. The Antigravity agent backup/preservation check also passed. The CI matrix now checks out immutable tag v0.33.1 and repeats this rehearsal on Python 3.12 under both Linux and Windows.
+
+All fixtures and the checkout were under the Windows user's temporary directory, not the F: working copy. This is disposable installer/migration evidence only; it does not certify a signed-in IDE session or real user profile.
+
+## 2026-11-28 late checkpoint — exact integrated head a306a30
+
+- Exact-head [CI #46150444393](https://github.com/samjuniors/Orbit-Core/actions/runs/46150444393): **7/7 jobs PASS** — Ubuntu Python 3.10/3.11/3.12/3.13, Windows Python 3.12, and MCP subprocess stress jobs on Python 3.10 and 3.13.
+- Artifacts: host-acceptance report [15265936153](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15265936153), Python 3.10 stress [15264984686](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15264984686), Python 3.13 stress [15265776739](https://api.github.com/repos/samjuniors/Orbit-Core/actions/artifacts/15265776739). Artifact digests are recorded in the GitHub Actions artifact metadata.
+- The controlled stress comparison remains 400 iterations / 1,600 child processes with zero reproduced crashes. Issue #188 remains open because the original native crash root cause is not established.
+- **Correction to the earlier privacy note:** the current a306a30 source-audit path computes `inventory_snapshot_sha256` as an HMAC using a per-installation `source-snapshot.key`; the earlier statement that this field remains an unkeyed content-derived digest is superseded for this head. The key-file path/permissions and Windows filesystem semantics still require independent review; issue #184 remains open pending review.
+- [Draft PR #192](https://github.com/samjuniors/Orbit-Core/pull/192) separately fixes aggregate source-audit byte accounting, including undecodable files and read caps based on remaining bytes. Its exact-head CI [#46168900437](https://github.com/samjuniors/Orbit-Core/actions/runs/46168900437) was in progress at this update; this fix is not yet part of #191 head.
+- Current exact-head static review blockers are recorded in [PR #191 comment #7242837087](https://github.com/samjuniors/Orbit-Core/pull/191#issuecomment-7242837087): Windows descendant opens remain pathname-based after directory pinning; mission completion can lack run-bound handoff evidence; rework feedback is not task-key/revision bound; verified stop can be followed by another launch; the local status CLI reads a missing top-level field; updater shutdown can block on the lifecycle lock before its join timeout; and REWORK evidence is not bound to the local runner `run_id`.
+- The earlier CodeRabbit report's 22 Major findings reviewed commit `65383134`, not this final head. Several later commits address findings, but there is no fresh human security review of a306a30. Automated review comments are not human approval.
+- [Security review packet](SECURITY-REVIEW-PACKET-v0.34.md) now targets the integrated candidate; independent human review is still NOT DONE. Signed-in Claude Code, Codex and Antigravity acceptance remains NOT VERIFIED.
+
+**Disposition remains REVIEW HOLD.** CI is necessary but not sufficient. Do not merge, tag, publish, install or certify v0.34.0 until the exact-head findings above are resolved, the packet is independently reviewed, host acceptance is recorded, and all release gates pass.
+
+
+## 2026-12-03 ? PR #208 Windows DPAPI publication gate
+
+- Canonical worktree: `.worktree/v034-184-windows-dpapi`; branch `fix/v034-184-windows-dpapi-key-resync-20261202`. GitHub branch tip at start of this correction: `d46ddc274a26561185227586a712ec8135ec1016`.
+- Exact-head workflow [#47055021674](https://github.com/samjuniors/Orbit-Core/actions/runs/47055021674) failed only the Windows Python 3.12 unit job; four Ubuntu unit jobs and both MCP stress jobs passed. Windows ran 1,001 tests, 44 skipped, 5 failures and 1 error. The failures were DPAPI key publication returning unavailable, not plugin snapshot parity.
+- Root cause reproduced locally on DESKTOP-4MRHICM using disposable LocalAppData files: path-based `MoveFileExW` returned `ERROR_SHARING_VIOLATION (32)` because the pinned database-parent handle intentionally denies write sharing. Allowing directory write sharing makes publication work but weakens the existing-writer admission gate; that experiment was rejected and is not retained.
+- Corrective implementation in the current uncommitted worktree: keep the local-NTFS ancestor/leaf pins and strict directory share modes; create `source-snapshot.key.dpapi` exclusively relative to the pinned parent handle, write/flush through the exclusive handle, and read back/validate the completed DPAPI blob. Do not reopen/rename the directory by path. Preserve legacy `source-snapshot.key` unchanged as a rollback-compatible key copy; verify the DPAPI sidecar represents the identical 32-byte key. A corrupt or mismatched sidecar fails closed.
+- Targeted native Windows evidence on DESKTOP-4MRHICM / Python 3.13: `test_windows_source_key.py` 25/25 PASS (exclusive-create concurrency, mismatch, interrupted-flush cleanup and hard-link rejection); `test_source_audit.py` 15 run, 12 PASS / 3 platform skips; `test_plugin_suite.py` 5/5 PASS. Full Windows suite: 1,002 tests, 74 skipped, 0 failures. A first full run had one transient autopilot-ordering error; the isolated test and complete 27-test autopilot file passed, and the full rerun was clean.
+- Local release checks: `scripts/check_release_readiness.py` PASS; `scripts/check_version.py --strict-bundle` PASS after rebuilding `ORBIT-Claude-Desktop-v0.34.0.mcpb` from canonical source. `scripts/build_release.py --verify` PASS: Universal ZIP (230 files), SHA256 verified against its generated manifest and recorded in the Notion handoff (kept out of this archive to avoid a self-referential checksum); Antigravity plugin ZIP (72 files) SHA256 `102d5d97272b17014dc890ef4c31a9b09d420407aab9c56d5be39c9cfa70806f`; plugin-suite ZIP (282 files) SHA256 `569e3c0d2744a399d270a6c8dbd9eaae61420f77f1fbbbb2a9ba4cf22d8c125a`. All three ZIP SHA256 manifests verified. Desktop MCPB SHA256: `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`. These are local candidate artifacts, not published.
+- New Windows profiles store only the DPAPI sidecar; downgrading them to pre-DPAPI releases will create a different legacy snapshot key and lose source-snapshot continuity. Existing legacy profiles retain their raw key as a rollback-compatible copy. This downgrade tradeoff requires explicit release acceptance; no project database contents are lost.
+- Committed and pushed to PR #208 as `27357a0b0d0ee65358e06f5193109af2ac671851`; the worktree is clean. Exact-head CI [#47060836710](https://github.com/samjuniors/Orbit-Core/actions/runs/47060836710) is queued, not yet verified. No merge, release, installation, deployment, existing-profile migration, paid spend or host permission change occurred.
+- Remaining PR #208 DPAPI gates: independent security review; DPAPI fresh-profile/second-user and recovery acceptance; crash/recovery behavior for interrupted sidecar writes; SQLite DB-open boundary; owner-profile Claude Code/Codex/Antigravity acceptance. GitHub issue #184 is a separate source-derived-hash/privacy finding; #183 project-audit containment, #188 intermittent MCP crash, and #189 Windows mission lock are separate open security gates. Local fixed NTFS only; no ReFS/SMB/Darwin claim.
+- v0.34.0 remains HOLD. Next: independent security review, fresh-profile/second-user/recovery acceptance, explicit downgrade-policy approval, commit/push the focused correction to PR #208, and require all seven exact-head CI jobs before integrated-candidate reconciliation.
