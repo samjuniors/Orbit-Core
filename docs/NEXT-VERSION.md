@@ -246,3 +246,8 @@ The M3 engineering improvements and M4.1 optional compact project resume are mer
 ## 2026-12-02 — Windows source-key handle-sharing gate
 
 The current verified base is #207 at `26cf7ef1990e15f927f7849740601fd31468c43d`, whose exact-head push CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7. Draft #208 replays DPAPI CurrentUser key storage onto that base and closes the static `FILE_SHARE_WRITE` gap by refusing write/delete sharing for key-file opens and the pinned local-NTFS parent chain. Added Windows tests cover pre-existing and subsequent file/parent writer handles. This is a new candidate, not accepted security proof: exact-head CI, independent review, fresh-profile/second-user and real host acceptance remain required. Historical #204 is not current-head evidence. v0.34.0 remains HOLD.
+
+
+## 2026-12-03 ? PR #208 Windows DPAPI publication gate
+
+Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; source audit 12 PASS / 3 skips; Claude plugin parity 5/5. Desktop MCPB strict source parity and local release ZIP/checksum builds PASS. Changes remain uncommitted/unpushed; exact-head CI and independent security/host acceptance are pending. Fresh Windows profiles cannot downgrade to pre-DPAPI releases without changing snapshot-key continuity; explicit release acceptance is required. v0.34.0 remains HOLD.

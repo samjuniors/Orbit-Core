@@ -1,14 +1,16 @@
 """Current-user DPAPI storage for the Windows source-audit snapshot key.
 
 The key remains 32 bytes in memory. On disk it is a versioned DPAPI blob.
-Legacy raw 32-byte files are migrated atomically without changing the key.
-All filesystem access is limited to a pinned local NTFS database directory.
+Legacy raw 32-byte files are preserved as rollback-compatible copies. Windows
+publishes a DPAPI-protected sidecar by exclusive creation relative to the pinned
+local NTFS database directory; it never needs a directory rename.
 """
 from __future__ import annotations
 
 import ctypes
 import os
 import secrets
+import time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -19,15 +21,15 @@ else:  # pragma: no cover - Windows-only implementation
 
 import orbit_windows_fs as winfs
 
+# KEY_NAME is the legacy portable key path used by earlier releases and POSIX.
+# Windows keeps it intact for rollback and stores the CurrentUser DPAPI blob beside it.
 KEY_NAME = "source-snapshot.key"
+PROTECTED_KEY_NAME = "source-snapshot.key.dpapi"
 MAGIC = b"ORBIT-SNAPSHOT-KEY\x01"
 ENTROPY = b"Orbit Core source-audit snapshot key v1"
 MAX_KEY_FILE_BYTES = 4096
 
 CRYPTPROTECT_UI_FORBIDDEN = 0x1
-MOVEFILE_REPLACE_EXISTING = 0x1
-MOVEFILE_WRITE_THROUGH = 0x8
-
 _SE_FILE_OBJECT = 1
 _OWNER_SECURITY_INFORMATION = 0x1
 _DACL_SECURITY_INFORMATION = 0x4
@@ -85,9 +87,6 @@ def _apis():
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
-    kernel32.MoveFileExW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
-    kernel32.MoveFileExW.restype = wintypes.BOOL
-
     crypt32.CryptProtectData.argtypes = [
         ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB),
         ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB),
@@ -308,39 +307,8 @@ def _read_file(path: Path) -> bytes:
         os.close(fd)
 
 
-def _write_stage(parent: Path, payload: bytes) -> Path:
-    temporary = parent / (".source-snapshot-" + secrets.token_hex(16) + ".tmp")
-    fd = winfs.open_regular_file_fd(temporary, create_new=True, write=True, share_write=False)
-    try:
-        _validate_security(handle=msvcrt.get_osfhandle(fd))
-        with os.fdopen(fd, "wb", closefd=False) as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(fd)
-    except BaseException:
-        os.close(fd)
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
-    else:
-        os.close(fd)
-    return temporary
-
-
 def _is_sharing_violation(exc: OSError) -> bool:
     return getattr(exc, "winerror", None) == 32 or getattr(exc, "errno", None) == 32
-
-
-def _move_file(source: Path, destination: Path, *, replace: bool):
-    kernel32, _crypt32, _advapi32 = _apis()
-    flags = MOVEFILE_WRITE_THROUGH | (MOVEFILE_REPLACE_EXISTING if replace else 0)
-    if not kernel32.MoveFileExW(winfs._win_path(source), winfs._win_path(destination), flags):
-        code = ctypes.get_last_error()
-        if not replace and code in (80, 183):
-            raise FileExistsError(code, ctypes.FormatError(code), str(destination))
-        raise OSError(code, ctypes.FormatError(code), str(destination))
 
 
 def _load_current(path: Path) -> tuple[bytes, bool]:
@@ -353,20 +321,74 @@ def _load_current(path: Path) -> tuple[bytes, bool]:
     return _unprotect(payload), False
 
 
+def _read_protected_key(path: Path) -> bytes:
+    key, legacy = _load_current(path)
+    if legacy:
+        raise ValueError("DPAPI sidecar contains an unprotected legacy key")
+    return key
+
+
+def _read_protected_key_retry(path: Path, *, attempts: int = 100) -> bytes:
+    """Wait briefly for a concurrent exclusive creator to finish its file."""
+    for attempt in range(attempts):
+        try:
+            return _read_protected_key(path)
+        except OSError as exc:
+            if not _is_sharing_violation(exc) or attempt + 1 == attempts:
+                raise
+            time.sleep(0.01)
+    raise OSError("Protected source snapshot key remained busy")
+
+
+def _create_protected_key(parent_handle, payload: bytes) -> None:
+    """Create the final DPAPI sidecar relative to the already-pinned parent."""
+    handle = winfs._source_relative_handle(
+        parent_handle, PROTECTED_KEY_NAME, directory=False, create=True
+    )
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+    except BaseException:
+        winfs._CloseHandle(handle)
+        raise
+    try:
+        with os.fdopen(fd, "wb", closefd=False) as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(fd)
+    except BaseException:
+        # The newly-created handle includes DELETE; remove a partial sidecar
+        # before closing it. If disposition fails, the next launch fails closed.
+        try:
+            delete = ctypes.c_ubyte(1)
+            winfs._SetFileInformationByHandle(
+                msvcrt.get_osfhandle(fd), 4, ctypes.byref(delete), ctypes.sizeof(delete)
+            )
+        except Exception:
+            pass
+        raise
+    finally:
+        os.close(fd)
+
+
 def load_windows_key(db) -> bytes | None:
-    """Load, create or migrate the current-user DPAPI key without losing legacy bytes."""
+    """Load or create a CurrentUser DPAPI key while preserving any legacy key."""
     if os.name != "nt":
         return None
     db = Path(db)
-    if not db.is_absolute() or not db.name or db.name == KEY_NAME:
+    if not db.is_absolute() or not db.name or db.name in (KEY_NAME, PROTECTED_KEY_NAME):
         return None
     parent = db.parent
-    key_path = parent / KEY_NAME
-    temporary = None
+    legacy_path = parent / KEY_NAME
+    protected_path = parent / PROTECTED_KEY_NAME
     try:
         # Pin every component and require local NTFS before any key-file access.
+        # The leaf directory denies write/delete sharing so an existing writer
+        # blocks admission and its identity cannot be replaced while pinned.
+        # Create the DPAPI sidecar relative to this handle; do not rename through
+        # the path, which would require reopening the protected directory for write.
         pins, parent_handle = winfs.pin_source_root(
-            parent, expected_path=str(parent.resolve(strict=True)), deny_write_sharing=True)
+            parent, expected_path=str(parent.resolve(strict=True)), deny_write_sharing=True
+        )
         with pins:
             _validate_security(handle=parent_handle.handle)
             db_fd = winfs.open_regular_file_fd(db)
@@ -376,54 +398,36 @@ def load_windows_key(db) -> bytes | None:
                 os.close(db_fd)
 
             try:
-                key, legacy = _load_current(key_path)
+                key = _read_protected_key_retry(protected_path)
             except FileNotFoundError:
-                key = secrets.token_bytes(32)
-                temporary = _write_stage(parent, _protect(key))
                 try:
-                    _move_file(temporary, key_path, replace=False)
-                except OSError as exc:
-                    if not isinstance(exc, FileExistsError) and not _is_sharing_violation(exc):
-                        raise
-                    # Another creator may have published while its no-delete handle was live.
-                    # Read the winner under the same strict sharing policy.
-                else:
-                    temporary = None
-                winner_key, winner_legacy = _load_current(key_path)
-                if temporary is not None:
-                    try:
-                        temporary.unlink()
-                    except OSError:
-                        pass
-                    temporary = None
-                if winner_legacy:
-                    temporary = _write_stage(parent, _protect(winner_key))
-                    try:
-                        _move_file(temporary, key_path, replace=True)
-                    except OSError as exc:
-                        if not _is_sharing_violation(exc):
-                            raise
-                        return winner_key
-                    temporary = None
-                return winner_key
+                    legacy_key, _legacy = _load_current(legacy_path)
+                except FileNotFoundError:
+                    legacy_key = None
+                key_to_publish = legacy_key if legacy_key is not None else secrets.token_bytes(32)
+                payload = _protect(key_to_publish)
+                try:
+                    _create_protected_key(parent_handle, payload)
+                except FileExistsError:
+                    # A concurrent creator won. Wait until its exclusive write handle
+                    # closes, then validate the complete DPAPI blob before using it.
+                    winner = _read_protected_key_retry(protected_path)
+                    if legacy_key is not None and winner != legacy_key:
+                        raise OSError("Concurrent DPAPI key differs from the preserved legacy key")
+                    return winner
+                published = _read_protected_key_retry(protected_path)
+                if published != key_to_publish:
+                    raise OSError("Published DPAPI key did not match the selected source key")
+                return published
 
-            if legacy:
-                temporary = _write_stage(parent, _protect(key))
-                try:
-                    _move_file(temporary, key_path, replace=True)
-                except OSError as exc:
-                    # Another reader may hold the legacy key without delete sharing.
-                    # Preserve the original key and defer migration until a later launch.
-                    if not _is_sharing_violation(exc):
-                        raise
-                    return key
-                temporary = None
+            # If a legacy key is still present, it must represent the same source
+            # identity. Keep it intact as a rollback-compatible copy.
+            try:
+                legacy_key, _legacy = _load_current(legacy_path)
+            except FileNotFoundError:
+                return key
+            if legacy_key != key:
+                raise ValueError("DPAPI sidecar differs from the preserved legacy source key")
             return key
     except (OSError, ValueError, ctypes.ArgumentError):
         return None
-    finally:
-        if temporary is not None:
-            try:
-                temporary.unlink()
-            except OSError:
-                pass

@@ -151,8 +151,11 @@ class SourceAuditTests(unittest.TestCase):
                 self.assertEqual(key_file.stat().st_mode & 0o777, 0o600)
             else:
                 import orbit_windows_key
-                self.assertTrue(key_file.read_bytes().startswith(orbit_windows_key.MAGIC))
-                self.assertNotEqual(key_file.read_bytes(), first)
+                protected = db.parent / orbit_windows_key.PROTECTED_KEY_NAME
+                payload = protected.read_bytes()
+                self.assertTrue(payload.startswith(orbit_windows_key.MAGIC))
+                self.assertNotEqual(payload, first)
+                self.assertFalse(key_file.exists())
 
     def test_aggregate_byte_budget_counts_invalid_utf8_on_all_platforms(self):
         # Invalid UTF-8 must still consume the aggregate read budget. Otherwise

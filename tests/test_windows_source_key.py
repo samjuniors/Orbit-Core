@@ -55,6 +55,7 @@ class WindowsSourceKeyTests(unittest.TestCase):
         self.db = self.db_dir / "memory.sqlite3"
         self.db.write_bytes(b"disposable sqlite placeholder")
         self.key_file = self.db_dir / store.KEY_NAME
+        self.protected_key_file = self.db_dir / store.PROTECTED_KEY_NAME
         self.env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(self.db)})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -63,37 +64,43 @@ class WindowsSourceKeyTests(unittest.TestCase):
         key = store.load_windows_key(self.db)
         self.assertIsInstance(key, bytes)
         self.assertEqual(len(key), 32)
-        payload = self.key_file.read_bytes()
+        payload = self.protected_key_file.read_bytes()
         self.assertTrue(payload.startswith(store.MAGIC))
         self.assertNotEqual(payload, key)
+        self.assertFalse(self.key_file.exists())
         self.assertEqual(store.load_windows_key(self.db), key)
-        self.assertEqual(self.key_file.read_bytes(), payload)
+        self.assertEqual(self.protected_key_file.read_bytes(), payload)
 
-    def test_legacy_raw_key_migrates_without_changing_snapshot_key(self):
+    def test_legacy_raw_key_migrates_to_dpapi_sidecar_without_changing_snapshot_key(
+        self,
+    ):
         import orbit_source_audit
         project = self.root / "project"
         project.mkdir()
-        (project / "main.py").write_text("value = 1\\n", encoding="utf-8")
+        (project / "main.py").write_text("value = 1\n", encoding="utf-8")
         legacy = bytes(range(32))
         before = orbit_source_audit.scan_source(project, legacy)
         self.key_file.write_bytes(legacy)
         recovered = store.load_windows_key(self.db)
         self.assertEqual(recovered, legacy)
-        payload = self.key_file.read_bytes()
+        payload = self.protected_key_file.read_bytes()
         self.assertTrue(payload.startswith(store.MAGIC))
         self.assertNotEqual(payload, legacy)
+        self.assertEqual(self.key_file.read_bytes(), legacy)  # rollback-compatible copy
         self.assertEqual(store.load_windows_key(self.db), legacy)
         self.assertEqual(store._unprotect(payload), legacy)
         after = orbit_source_audit.scan_source(project, recovered)
         self.assertEqual(after["inventory_snapshot_sha256"],
                          before["inventory_snapshot_sha256"])
 
-    def test_legacy_key_survives_failed_atomic_migration(self):
+    def test_legacy_key_survives_failed_dpapi_sidecar_creation(self):
         legacy = bytes(range(32))
         self.key_file.write_bytes(legacy)
-        with mock.patch.object(store, "_move_file", side_effect=OSError("simulated interruption")):
+        with mock.patch.object(store, "_create_protected_key",
+                               side_effect=OSError("simulated interrupted sidecar creation")):
             self.assertIsNone(store.load_windows_key(self.db))
         self.assertEqual(self.key_file.read_bytes(), legacy)
+        self.assertFalse(self.protected_key_file.exists())
 
     def test_concurrent_legacy_migration_preserves_the_same_key(self):
         legacy = bytes(range(32))
@@ -102,21 +109,23 @@ class WindowsSourceKeyTests(unittest.TestCase):
             first, second = pool.map(store.load_windows_key, (self.db, self.db))
         self.assertEqual(first, legacy)
         self.assertEqual(second, legacy)
-        payload = self.key_file.read_bytes()
-        if payload.startswith(store.MAGIC):
-            self.assertEqual(store._unprotect(payload), legacy)
-        else:
-            # A competing reader may keep a no-delete handle open; migration must
-            # defer rather than replace the legacy file while that handle is live.
-            self.assertEqual(payload, legacy)
-        self.assertEqual(store.load_windows_key(self.db), legacy)
-        payload = self.key_file.read_bytes()
+        payload = self.protected_key_file.read_bytes()
         self.assertTrue(payload.startswith(store.MAGIC))
         self.assertEqual(store._unprotect(payload), legacy)
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+        self.assertEqual(store.load_windows_key(self.db), legacy)
 
-    def test_new_key_is_not_published_when_atomic_move_fails(self):
-        with mock.patch.object(store, "_move_file", side_effect=OSError("simulated interruption")):
+    def test_interrupted_sidecar_flush_removes_partial_file(self):
+        with mock.patch.object(store.os, "fsync", side_effect=OSError("simulated flush failure")):
             self.assertIsNone(store.load_windows_key(self.db))
+        self.assertFalse(self.protected_key_file.exists())
+        self.assertFalse(self.key_file.exists())
+
+    def test_new_key_is_not_published_when_exclusive_sidecar_creation_fails(self):
+        with mock.patch.object(store, "_create_protected_key",
+                               side_effect=OSError("simulated interrupted creation")):
+            self.assertIsNone(store.load_windows_key(self.db))
+        self.assertFalse(self.protected_key_file.exists())
         self.assertFalse(self.key_file.exists())
         self.assertEqual(list(self.db_dir.glob(".source-snapshot-*.tmp")), [])
 
@@ -126,13 +135,26 @@ class WindowsSourceKeyTests(unittest.TestCase):
         self.assertIsInstance(first, bytes)
         self.assertEqual(len(first), 32)
         self.assertEqual(first, second)
-        self.assertEqual(store._unprotect(self.key_file.read_bytes()), first)
+        self.assertEqual(store._unprotect(self.protected_key_file.read_bytes()), first)
 
     def test_corrupt_dpapi_blob_fails_closed_without_replacement(self):
+        legacy = bytes(range(32))
         corrupt = store.MAGIC + b"not-a-dpapi-blob"
-        self.key_file.write_bytes(corrupt)
+        self.key_file.write_bytes(legacy)
+        self.protected_key_file.write_bytes(corrupt)
         self.assertIsNone(store.load_windows_key(self.db))
-        self.assertEqual(self.key_file.read_bytes(), corrupt)
+        self.assertEqual(self.protected_key_file.read_bytes(), corrupt)
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+
+    def test_mismatched_dpapi_sidecar_and_legacy_copy_fail_closed(self):
+        legacy = bytes(range(32))
+        different = bytes(reversed(range(32)))
+        protected = store._protect(different)
+        self.key_file.write_bytes(legacy)
+        self.protected_key_file.write_bytes(protected)
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.key_file.read_bytes(), legacy)
+        self.assertEqual(self.protected_key_file.read_bytes(), protected)
 
     def test_non_32_byte_legacy_file_fails_closed_without_replacement(self):
         malformed = b"old-key-is-not-32-bytes"
@@ -148,6 +170,7 @@ class WindowsSourceKeyTests(unittest.TestCase):
             self.skipTest(f"Filesystem does not permit disposable hard links: {exc}")
         self.assertIsNone(store.load_windows_key(self.db))
         self.assertFalse(self.key_file.exists())
+        self.assertFalse(self.protected_key_file.exists())
 
     def test_hard_linked_key_file_is_rejected_without_replacing_legacy_bytes(self):
         legacy = bytes(range(32))
@@ -157,17 +180,26 @@ class WindowsSourceKeyTests(unittest.TestCase):
         self.assertIsNone(store.load_windows_key(self.db))
         self.assertEqual(self.key_file.read_bytes(), legacy)
 
+    def test_hard_linked_dpapi_sidecar_is_rejected_without_replacement(self):
+        payload = store._protect(bytes(range(32)))
+        self.protected_key_file.write_bytes(payload)
+        alias = self.db_dir / "sidecar-alias"
+        os.link(self.protected_key_file, alias)
+        self.assertIsNone(store.load_windows_key(self.db))
+        self.assertEqual(self.protected_key_file.read_bytes(), payload)
+        self.assertTrue(alias.exists())
+
     def test_key_file_with_untrusted_write_access_is_rejected(self):
-        legacy = bytes(range(32))
-        self.key_file.write_bytes(legacy)
+        payload = store._protect(bytes(range(32)))
+        self.protected_key_file.write_bytes(payload)
         grant = subprocess.run(
-            ["icacls.exe", str(self.key_file), "/grant", "*S-1-1-0:M"],
+            ["icacls.exe", str(self.protected_key_file), "/grant", "*S-1-1-0:M"],
             capture_output=True, text=True, timeout=15,
         )
         if grant.returncode:
             self.skipTest(f"Disposable key-file DACL setup unavailable: {grant.stderr}")
         self.assertIsNone(store.load_windows_key(self.db))
-        self.assertEqual(self.key_file.read_bytes(), legacy)
+        self.assertEqual(self.protected_key_file.read_bytes(), payload)
 
     def test_database_parent_junction_is_rejected(self):
         alias_parent = self.root / "db-alias"
@@ -196,6 +228,7 @@ class WindowsSourceKeyTests(unittest.TestCase):
             db.write_bytes(b"disposable")
             self.assertIsNone(store.load_windows_key(db))
             self.assertFalse((parent / store.KEY_NAME).exists())
+            self.assertFalse((parent / store.PROTECTED_KEY_NAME).exists())
 
     def _open_raw_handle(self, path, access, share, *, directory=False):
         flags = winfs._FILE_FLAG_OPEN_REPARSE_POINT
@@ -210,21 +243,26 @@ class WindowsSourceKeyTests(unittest.TestCase):
         return handle, 0
 
     def test_existing_key_writer_handle_blocks_key_admission(self):
-        legacy = bytes(range(32))
-        self.key_file.write_bytes(legacy)
-        handle, error = self._open_raw_handle(self.key_file, 0x40000000, 0x7)
+        key = bytes(range(32))
+        payload = store._protect(key)
+        self.protected_key_file.write_bytes(payload)
+        handle, error = self._open_raw_handle(self.protected_key_file, 0x40000000, 0x7)
         self.assertIsNotNone(handle, f"CreateFileW writer open failed: {error}")
         try:
             self.assertIsNone(store.load_windows_key(self.db))
-            self.assertEqual(self.key_file.read_bytes(), legacy)
+            self.assertEqual(self.protected_key_file.read_bytes(), payload)
         finally:
             winfs._CloseHandle(handle)
 
     def test_key_reader_blocks_subsequent_writer_open(self):
-        self.key_file.write_bytes(bytes(range(32)))
-        fd = winfs.open_regular_file_fd(self.key_file, share_write=False, share_delete=False)
+        self.protected_key_file.write_bytes(store._protect(bytes(range(32))))
+        fd = winfs.open_regular_file_fd(
+            self.protected_key_file, share_write=False, share_delete=False
+        )
         try:
-            handle, error = self._open_raw_handle(self.key_file, 0x40000000, 0x7)
+            handle, error = self._open_raw_handle(
+                self.protected_key_file, 0x40000000, 0x7
+            )
             self.assertIsNone(handle)
             self.assertEqual(error, 32, "writer must fail with ERROR_SHARING_VIOLATION")
         finally:
@@ -236,6 +274,7 @@ class WindowsSourceKeyTests(unittest.TestCase):
         try:
             self.assertIsNone(store.load_windows_key(self.db))
             self.assertFalse(self.key_file.exists())
+            self.assertFalse(self.protected_key_file.exists())
         finally:
             winfs._CloseHandle(handle)
 
