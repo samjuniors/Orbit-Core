@@ -2,7 +2,7 @@
 
 ## 2026-12-03 — integrated repair-stack verification (release HOLD)
 
-The current #206 → #207 → #208 repair stack has been merged locally into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`. Local merge commit: `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). Merge-tree preview and actual merge both completed without conflicts. This commit has not yet been pushed; it is not merged to `main`.
+The current #206 → #207 → #208 repair stack has been merged into [draft PR #191](https://github.com/samjuniors/Orbit-Core/pull/191), whose base is `main` at `fae73b3`, and pushed as head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`. Merge commit: `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`). Merge-tree preview and actual merge both completed without conflicts. PR #191 remains a draft; it is not merged to `main`.
 
 | Gate | Result | Evidence |
 |---|---|---|
@@ -13,14 +13,16 @@ The current #206 → #207 → #208 repair stack has been merged locally into [dr
 | ZIP packaging and checksum manifests | PASS | `python scripts/build_release.py --verify`; Universal 230 files, Antigravity 72 files, Plugin Suite 282 files |
 | Disposable install and MCP stdio smoke | PASS | `smoke_release_zip.py`: `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools; no real IDE/UI/browser tested |
 | `git diff --check` | PASS | no whitespace errors |
+| PR #191 integrated exact-head CI | PASS | [run #47064216245](https://github.com/samjuniors/Orbit-Core/actions/runs/47064216245), 7/7. Windows Python 3.12: 1,004 tests, 44 skipped, 0 failures; both MCP stress jobs passed. |
+| Windows upgrade rehearsals | PASS | 12 disposable stock upgrades from v0.24.1, v0.25.1, v0.26.0, v0.27.0, v0.27.1, v0.28.0, v0.29.0, v0.30.0, v0.31.0, v0.32.0, v0.33.0 and v0.33.1. |
 | PR #208 exact-head CI | PASS | [run #47061256712](https://github.com/samjuniors/Orbit-Core/actions/runs/47061256712), 7/7 on `4ec7d29` |
-| PR #191 previous-head CI | PASS (superseded head) | [run #46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022), 7/7 on `5c0e8c6`; new merge commit requires fresh exact-head CI |
-| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved; no independent security sign-off |
+| PR #191 previous-head CI | PASS (superseded head) | [run #46938484022](https://github.com/samjuniors/Orbit-Core/actions/runs/46938484022), 7/7 on `5c0e8c6` |
+| Independent human security review | NOT DONE | 12 of 19 PR #191 review threads remain unresolved; no independent security sign-off. The requested Codex review was blocked by the account's code-review usage limit (comment #7371947952). |
 | Signed-in host acceptance | NOT VERIFIED | Claude Code, Codex and Antigravity |
 | DPAPI fresh-profile/second-user/recovery | NOT VERIFIED | Separate owner-profile acceptance remains required |
 
 Local unpublished package hashes from the merged source:
-- Universal Setup ZIP (230 files): `8e02b42c6af154628b384f5d4741ea532bacef60c37add67e8c3d84abaddbe5f`
+- Universal Setup ZIP (230 files): final SHA256 is recorded in PR #191/Notion, not embedded in this package's included documentation (avoids a self-referential checksum).
 - Antigravity plugin ZIP (72 files): `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`
 - Plugin Suite ZIP (282 files): `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`
 - Claude Desktop MCPB: `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`

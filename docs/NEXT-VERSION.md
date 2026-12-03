@@ -2,13 +2,13 @@
 
 ## 2026-12-03 — integrated candidate update (HOLD)
 
-The Windows/POSIX repair stack from draft PRs #206 → #207 → #208 has been merged locally into the main-based integrated candidate PR #191 at `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`); no conflicts were reported. This is a local draft integration only, not a merge to `main`.
+The Windows/POSIX repair stack from draft PRs #206 → #207 → #208 has been merged into the main-based integrated candidate PR #191 at `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`) and pushed as head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`; no conflicts were reported. PR #191 remains a draft and is not merged to `main`.
 
 - Windows Python 3.13 full suite: **1,004 tests, 74 skipped, 0 failures** on the complete rerun. One `WinError 5` occurred in the first full run during a disposable manifest replace; isolated test and full rerun passed.
 - Strict bundle parity, release readiness, Claude Code plugin parity (282 files), diff check, release ZIP verification and disposable install/MCP stdio smoke (59 tools): **PASS**.
-- Local unpublished artifact SHA256: Universal ZIP `8e02b42c6af154628b384f5d4741ea532bacef60c37add67e8c3d84abaddbe5f`; Antigravity ZIP `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`; Plugin Suite ZIP `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`; Claude Desktop MCPB `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`.
-- PR #208 exact-head CI #47061256712 passed 7/7. PR #191 prior head CI #46938484022 passed 7/7, but the newly merged candidate head still needs fresh exact-head CI after push.
-- PR #191 currently has 12 unresolved of 19 review threads; independent security sign-off is NOT DONE. Issues #183, #184, #188 and #189 remain OPEN. DPAPI fresh-profile/second-user/recovery, signed-in Claude Code/Codex/Antigravity acceptance and owner acceptance of the fresh-profile downgrade/source-snapshot limitation remain required.
+- Local unpublished artifact SHA256: Universal ZIP includes this document, so its final hash is recorded in PR #191/Notion rather than embedded here. Antigravity ZIP `2bcc3929c039f36f7042800ed3ab2673acdbf366d4f9c88598bc881b2f9f7401`; Plugin Suite ZIP `33990e571c3bfeb9438302a823aac9ed86f53560f502c4941003ff86546935ac`; Claude Desktop MCPB `04863f6eb967722e944c50aeccd498a7f334e4fcf387a0f3d6fd24b0ddc70c9d`.
+- PR #208 exact-head CI #47061256712 passed 7/7; PR #191 prior head CI #46938484022 passed 7/7. The pushed integrated PR #191 head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd` also passed exact-head [CI #47064216245](https://github.com/samjuniors/Orbit-Core/actions/runs/47064216245), **7/7**. Windows Python 3.12 ran 1,004 tests with 44 skips and zero failures; all 12 disposable upgrade rehearsals (v0.24.1–v0.33.1) and both MCP stress jobs passed.
+- PR #191 currently has 12 unresolved of 19 review threads; independent security sign-off is NOT DONE. The requested Codex review was blocked by the account's code-review usage limit (GitHub comment #7371947952); no independent review was produced. Issues #183, #184, #188 and #189 remain OPEN. DPAPI fresh-profile/second-user/recovery, signed-in Claude Code/Codex/Antigravity acceptance and owner acceptance of the fresh-profile downgrade/source-snapshot limitation remain required.
 
 **Disposition: v0.34.0 HOLD.** Do not merge, publish, install or migrate profiles until exact-head CI, independent review, host acceptance and owner decisions are complete.
 
