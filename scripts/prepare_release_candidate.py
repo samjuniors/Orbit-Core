@@ -5,6 +5,7 @@ Run before CI tests that inspect the matching current-version desktop bundle.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -43,7 +44,7 @@ def source_parity(root, bundle, expected_version):
     return hashlib.sha256(bundle.read_bytes()).hexdigest()
 
 
-def prepare(root=ROOT):
+def prepare(root=ROOT, *, rebuild_content_drift=False):
     root = Path(root)
     version = (root / "VERSION").read_text(encoding="utf-8").strip()
     current = semver(version)
@@ -54,11 +55,14 @@ def prepare(root=ROOT):
         try:
             source_parity(root, target, version)
         except ValueError as exc:
-            # A feature branch may add a canonical runtime module while the
-            # checked-in current-version candidate still has the older module
-            # inventory. Rebuild only for that structural drift. Content drift
-            # in an existing module remains a hard failure.
-            if str(exc) != "Desktop bundle runtime module inventory differs from source":
+            # A feature branch may add a runtime module or edit an existing
+            # module while the checked-in current-version candidate is stale.
+            # Structural drift is always rebuildable. Content drift requires an
+            # explicit caller flag so ordinary verification still fails closed.
+            reason = str(exc)
+            structural_drift = reason == "Desktop bundle runtime module inventory differs from source"
+            content_drift = reason == "Desktop bundle runtime source differs from checkout"
+            if not structural_drift and not (content_drift and rebuild_content_drift):
                 raise
             build(root=root)
             created = True
@@ -88,4 +92,11 @@ def prepare(root=ROOT):
 
 
 if __name__ == "__main__":
-    print(json.dumps(prepare(), indent=2))
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--rebuild-content-drift",
+        action="store_true",
+        help="Explicitly rebuild the unpublished current-version candidate when runtime source differs",
+    )
+    args = parser.parse_args()
+    print(json.dumps(prepare(rebuild_content_drift=args.rebuild_content_drift), indent=2))

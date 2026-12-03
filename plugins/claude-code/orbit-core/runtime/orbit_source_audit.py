@@ -48,7 +48,7 @@ MAX_FILE_BYTES = 512 * 1024
 MAX_TOTAL_BYTES = 16 * 1024 * 1024
 MAX_FINDINGS = 100
 MAX_LINES_PER_SIGNAL = 20
-# Windows scans require the packaged Win32 handle-pinning adapter.
+# Windows scans require the packaged handle-relative adapter.
 _WINDOWS_SAFE_RELATIVE_SCAN = (
     os.name != "nt" or (orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE)
 )
@@ -152,8 +152,27 @@ def _python_signals(text, rel):
 _PROCESS_SNAPSHOT_KEY = secrets.token_bytes(32)
 
 
-def _snapshot_digest(key):
-    return hmac.new(key or _PROCESS_SNAPSHOT_KEY, digestmod=hashlib.sha256)
+_SNAPSHOT_FORMAT = "orbit-source-snapshot/v2"
+_SNAPSHOT_SEMANTICS = (
+    "Keyed HMAC-SHA256 over sorted repository-relative paths, byte lengths and "
+    "per-file SHA256 of stable bounded reads, including files that cannot be decoded. "
+    "Coverage may be incomplete; this is not a Git revision."
+)
+
+
+def _snapshot_digest(key, records):
+    digest = hmac.new(key if key is not None else _PROCESS_SNAPSHOT_KEY,
+                      _SNAPSHOT_FORMAT.encode("ascii") + b"\0", hashlib.sha256)
+    for encoded_path, byte_count, content_hash in sorted(records):
+        digest.update(len(encoded_path).to_bytes(4, "big"))
+        digest.update(encoded_path)
+        digest.update(byte_count.to_bytes(8, "big"))
+        digest.update(content_hash)
+    return digest.hexdigest()
+
+
+def _snapshot_record(relative, raw):
+    return (relative.encode("utf-8", "surrogatepass"), len(raw), hashlib.sha256(raw).digest())
 
 
 def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
@@ -171,7 +190,7 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
         os.close(root_fd)
         raise ValueError("Select a specific project directory")
 
-    digest = _snapshot_digest(snapshot_key)
+    snapshot_records = []
     languages = Counter()
     unreadable = []
     findings = []
@@ -182,6 +201,9 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
     entries_seen = 0
     try:
         while stack:
+            if total_bytes >= MAX_TOTAL_BYTES:
+                truncated = True
+                break
             parts, depth = stack.pop()
             directory_fd = os.dup(root_fd)
             try:
@@ -200,13 +222,16 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     if entries_seen > MAX_TOTAL_ENTRIES:
                         truncated = True
                         entries = entries[:remaining_entries]
-                    names = sorted((entry.name for entry in entries), key=str.casefold)
+                    names = sorted((entry.name for entry in entries), key=lambda name: (name.casefold(), name))
                 except OSError:
                     unreadable.append("/".join(parts) or ".")
                     continue
 
                 child_dirs = []
                 for name in names:
+                    if total_bytes >= MAX_TOTAL_BYTES:
+                        truncated = True
+                        break
                     try:
                         info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                     except OSError:
@@ -261,7 +286,11 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                             if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
                                 truncated = True
                                 break
-                            raw = handle.read(MAX_FILE_BYTES + 1)
+                            remaining_bytes = MAX_TOTAL_BYTES - total_bytes
+                            raw = handle.read(min(MAX_FILE_BYTES + 1, remaining_bytes))
+                            # Charge bytes as soon as they are read, including data
+                            # later rejected as invalid UTF-8 or changed during the read.
+                            total_bytes += len(raw)
                             after = os.fstat(handle.fileno())
                             if (len(raw) != actual.st_size or len(raw) > MAX_FILE_BYTES
                                     or (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_nlink)
@@ -272,18 +301,16 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     except OSError:
                         unreadable.append(relative)
                         continue
+                    snapshot_records.append(_snapshot_record(relative, raw))
                     try:
                         text = raw.decode("utf-8")
                     except UnicodeDecodeError:
                         unreadable.append(relative)
+                        if len(snapshot_records) >= MAX_FILES:
+                            truncated = True
+                            break
                         continue
 
-                    encoded_path = relative.encode("utf-8", "surrogatepass")
-                    digest.update(len(encoded_path).to_bytes(4, "big"))
-                    digest.update(encoded_path)
-                    digest.update(len(raw).to_bytes(8, "big"))
-                    digest.update(hashlib.sha256(raw).digest())
-                    total_bytes += len(raw)
                     files_read += 1
                     languages[suffix] += 1
                     name_low = name.casefold()
@@ -302,17 +329,17 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                                 findings.append(item)
                             else:
                                 truncated = True
-                    if files_read >= MAX_FILES:
+                    if len(snapshot_records) >= MAX_FILES:
                         truncated = True
                         break
-                if files_read >= MAX_FILES:
+                if len(snapshot_records) >= MAX_FILES:
                     break
                 stack.extend(reversed(child_dirs))
             except OSError:
                 unreadable.append("/".join(parts) or ".")
             finally:
                 os.close(directory_fd)
-            if files_read >= MAX_FILES:
+            if len(snapshot_records) >= MAX_FILES:
                 stack.clear()
                 break
     finally:
@@ -323,8 +350,10 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
         "audit_scope": "SOURCE",
         "scan_mode": "BOUNDED_DESCRIPTOR_RELATIVE_POSIX_SOURCE_CONTENT_ANALYSIS",
         "root_identity": root_identity,
-        "inventory_snapshot_sha256": digest.hexdigest(),
-        "snapshot_semantics": "Keyed HMAC-SHA256 over repository-relative source paths, byte lengths and per-file content SHA256; local to this installation, not a Git revision.",
+        "inventory_snapshot_sha256": _snapshot_digest(snapshot_key, snapshot_records),
+        "snapshot_format": _SNAPSHOT_FORMAT,
+        "snapshot_key_scope": "INSTALLATION" if snapshot_key is not None else "PROCESS",
+        "snapshot_semantics": _SNAPSHOT_SEMANTICS,
         "limits": {"max_files": MAX_FILES, "max_depth": MAX_DEPTH,
                    "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
                    "max_total_entries": MAX_TOTAL_ENTRIES,
@@ -339,150 +368,145 @@ def _scan_source_posix(root: Path, snapshot_key=None) -> dict:
                     "languages_by_extension": dict(sorted(languages.items()))},
         "findings": findings, "findings_count": len(findings),
         "audit_scope_description": "Deterministic static review leads only. No semantic architecture proof, dependency advisory scan, runtime test, exploitability determination or vulnerability certification.",
-        "data_written": False, "source_contents_read": files_read > 0,
+        "data_written": False, "source_contents_read": total_bytes > 0,
         "source_contents_returned": False, "source_contents_persisted": False,
         "project_scripts_executed": False, "project_files_written": False,
         "external_network_access": False,
     }
 
 
-def scan_source(root: Path, snapshot_key=None) -> dict:
+def _blocked_windows_scan(root):
+    return {
+        "status": "INCOMPLETE",
+        "audit_scope": "SOURCE",
+        "scan_mode": "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL",
+        "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
+        "inventory_snapshot_sha256": None,
+        "snapshot_semantics": "No source files were opened; no snapshot was produced.",
+        "limits": {
+            "max_files": MAX_FILES, "max_depth": MAX_DEPTH,
+            "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
+            "max_file_bytes": MAX_FILE_BYTES, "max_total_bytes": MAX_TOTAL_BYTES,
+            "max_findings": MAX_FINDINGS,
+        },
+        "truncated": True,
+        "unreadable_paths": [],
+        "symlinks_skipped": 0,
+        "summary": {
+            "source_files": 0, "source_bytes_read": 0,
+            "python_files": 0, "python_files_parsed": 0,
+            "test_files": 0, "todo_markers": 0,
+            "languages_by_extension": {},
+        },
+        "findings": [], "findings_count": 0,
+        "audit_scope_description": "Source audit requires a verified local NTFS project root and handle-relative traversal. No source content was read.",
+        "scan_block_reason": "WINDOWS_REPARSE_POINT_SAFE_RELATIVE_OPEN_UNAVAILABLE",
+        "data_written": False, "source_contents_read": False,
+        "source_contents_returned": False, "source_contents_persisted": False,
+        "project_scripts_executed": False, "project_files_written": False,
+        "external_network_access": False,
+    }
+
+
+def scan_source(root: Path, snapshot_key=None, *, windows_requested_root=None) -> dict:
     """Read bounded source files and emit content-hash-backed static review leads.
 
     snapshot_key keys the inventory snapshot so it can be compared across runs on
     this installation but not reproduced elsewhere from guessed file contents.
     """
+    if snapshot_key is not None and (not isinstance(snapshot_key, bytes) or len(snapshot_key) != 32):
+        raise ValueError("Source audit snapshot key must be 32 bytes")
     root = Path(root)
     if os.name != "nt":
         return _scan_source_posix(root, snapshot_key)
     if not root.is_absolute():
         raise ValueError("Project root must be an absolute directory")
-    if not _WINDOWS_SAFE_RELATIVE_SCAN:
-        # Fail closed on Windows until traversal and file opens are relative to
-        # verified directory handles. O_NOFOLLOW on the leaf does not protect
-        # intermediate junction/reparse-point components from replacement.
-        return {
-            "status": "INCOMPLETE",
-            "audit_scope": "SOURCE",
-            "scan_mode": "BLOCKED_UNSAFE_WINDOWS_PATH_TRAVERSAL",
-            "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
-            "inventory_snapshot_sha256": None,
-            "snapshot_semantics": "No source files were opened; no snapshot was produced.",
-            "limits": {
-                "max_files": MAX_FILES, "max_depth": MAX_DEPTH,
-                "max_entries_per_directory": MAX_ENTRIES_PER_DIR,
-                "max_file_bytes": MAX_FILE_BYTES, "max_total_bytes": MAX_TOTAL_BYTES,
-                "max_findings": MAX_FINDINGS,
-            },
-            "truncated": True,
-            "unreadable_paths": [],
-            "symlinks_skipped": 0,
-            "summary": {
-                "source_files": 0, "source_bytes_read": 0,
-                "python_files": 0, "python_files_parsed": 0,
-                "test_files": 0, "todo_markers": 0,
-                "languages_by_extension": {},
-            },
-            "findings": [], "findings_count": 0,
-            "audit_scope_description": "Source audit is blocked on Windows until handle-relative reparse-safe traversal is implemented. No source content was read.",
-            "scan_block_reason": "WINDOWS_REPARSE_POINT_SAFE_RELATIVE_OPEN_UNAVAILABLE",
-            "data_written": False, "source_contents_read": False,
-            "source_contents_returned": False, "source_contents_persisted": False,
-            "project_scripts_executed": False, "project_files_written": False,
-            "external_network_access": False,
-        }
-    pins = None
-    if os.name == "nt" and _WINDOWS_SAFE_RELATIVE_SCAN:
-        pins = orbit_windows_fs.pin_directory_chain(root)
-        root = pins.root_path
-    else:
-        if root.is_symlink() or not root.is_dir():
-            raise ValueError("Project root must be an absolute, existing non-symlink directory")
-        root = root.resolve(strict=True)
-    if root == Path(root.anchor) or root == Path.home().resolve():
-        if pins is not None:
-            pins.close()
+    if root == Path(root.anchor) or root == Path.home():
         raise ValueError("Select a specific project directory")
+    if not _WINDOWS_SAFE_RELATIVE_SCAN:
+        return _blocked_windows_scan(root)
+    requested = root if windows_requested_root is None else Path(windows_requested_root)
+    try:
+        pins, directory = orbit_windows_fs.pin_source_root(requested, expected_path=root)
+    except OSError:
+        return _blocked_windows_scan(root)
+    with pins:
+        return _scan_source_windows(root, pins, directory, snapshot_key)
 
+
+def _scan_source_windows(root, pins, root_directory, snapshot_key):
     candidates = []
     unreadable = []
     skipped_symlinks = 0
     truncated = False
     entries_seen = 0
-    stack = [(root, 0)]
+    stack = [(root_directory, 0)]
     while stack:
-        folder, depth = stack.pop()
-        # Aggregate budget: a tree of empty directories must not pin handles and
-        # grow the stack without bound before any file limit is reached.
+        directory, depth = stack.pop()
+        # Result labels only. Neither pathname is used for filesystem I/O.
+        folder = directory.path.relative_to(root_directory.path)
         remaining = MAX_TOTAL_ENTRIES - entries_seen
         if remaining <= 0:
             truncated = True
             break
         try:
-            with os.scandir(folder) as iterator:
-                limit = min(MAX_ENTRIES_PER_DIR, remaining)
-                entries = list(islice(iterator, limit + 1))
-                if len(entries) > limit:
-                    truncated = True
-                    entries = entries[:limit]
-                entries_seen += len(entries)
-                entries.sort(key=lambda entry: entry.name.casefold())
+            limit = min(MAX_ENTRIES_PER_DIR, remaining)
+            iterator = orbit_windows_fs.source_directory_entries(directory)
+            entries = list(islice((row for row in iterator if row[0] not in {".", ".."}), limit + 1))
+            if len(entries) > limit:
+                truncated = True
+                entries = entries[:limit]
+            entries_seen += len(entries)
+            entries.sort(key=lambda entry: (entry[0].casefold(), entry[0]))
         except OSError:
-            unreadable.append(folder.relative_to(root).as_posix() or ".")
+            unreadable.append(folder.as_posix())
             continue
-        for entry in entries:
-            if entry.is_symlink():
+        for name, attrs in entries:
+            if not name or any(character in name for character in "\\/:\0"):
+                unreadable.append(folder.as_posix())
+                continue
+            path = folder / name
+            rel = path.as_posix()
+            if attrs & orbit_windows_fs._FILE_ATTRIBUTE_REPARSE_POINT:
                 skipped_symlinks += 1
+                unreadable.append(rel)
+                continue
+            if attrs & orbit_windows_fs._FILE_ATTRIBUTE_DIRECTORY:
+                low_name = name.casefold()
+                if low_name in SKIP_DIRS or low_name in SENSITIVE_DIRS or name.startswith("."):
+                    continue
+                if depth >= MAX_DEPTH:
+                    truncated = True
+                    continue
+                try:
+                    child = orbit_windows_fs.pin_source_child(pins, directory, name)
+                    stack.append((child, depth + 1))
+                except OSError:
+                    unreadable.append(rel)
+                continue
+            if path.suffix.casefold() not in SOURCE_SUFFIXES or not _safe_name(name):
                 continue
             try:
-                if entry.is_dir(follow_symlinks=False):
-                    low_name = entry.name.casefold()
-                    if low_name in SKIP_DIRS or low_name in SENSITIVE_DIRS:
-                        continue
-                    if entry.name.startswith("."):
-                        continue
-                    if depth >= MAX_DEPTH:
-                        truncated = True
-                    else:
-                        child = Path(entry.path)
-                        try:
-                            if pins is not None:
-                                pins.pin(child)
-                            stack.append((child, depth + 1))
-                        except OSError:
-                            unreadable.append(child.relative_to(root).as_posix())
-                elif entry.is_file(follow_symlinks=False):
-                    suffix = Path(entry.name).suffix.casefold()
-                    if suffix not in SOURCE_SUFFIXES or not _safe_name(entry.name):
-                        continue
-                    if any(part.casefold() in SENSITIVE_DIRS for part in Path(entry.path).relative_to(root).parts[:-1]):
-                        continue
-                    try:
-                        if pins is not None:
-                            fd = orbit_windows_fs.open_regular_file_fd(entry.path)
-                            try:
-                                info = os.fstat(fd)
-                            finally:
-                                os.close(fd)
-                        else:
-                            info = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        unreadable.append(Path(entry.path).relative_to(root).as_posix())
-                        continue
-                    if info.st_size > MAX_FILE_BYTES:
-                        unreadable.append(Path(entry.path).relative_to(root).as_posix())
-                        truncated = True
-                        continue
-                    if len(candidates) >= MAX_FILES:
-                        truncated = True
-                        stack.clear()
-                        break
-                    candidates.append((Path(entry.path), info))
+                fd, identity = orbit_windows_fs.open_source_file_fd(directory, name)
+                try:
+                    info = os.fstat(fd)
+                finally:
+                    os.close(fd)
             except OSError:
-                unreadable.append(Path(entry.path).relative_to(root).as_posix())
+                unreadable.append(rel)
+                continue
+            if info.st_size > MAX_FILE_BYTES:
+                unreadable.append(rel)
+                truncated = True
+                continue
+            if len(candidates) >= MAX_FILES:
+                truncated = True
+                stack.clear()
+                break
+            candidates.append((rel, path, directory, name, info, identity))
 
-    candidates.sort(key=lambda pair: pair[0].relative_to(root).as_posix().casefold())
-    digest = _snapshot_digest(snapshot_key)
+    candidates.sort(key=lambda item: (item[0].casefold(), item[0]))
+    snapshot_records = []
     languages = Counter()
     test_files = 0
     python_files = 0
@@ -493,31 +517,26 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
     findings = []
     findings_truncated = False
 
-    for path, observed in candidates:
-        rel = path.relative_to(root).as_posix()
+    for rel, path, directory, name, observed, observed_identity in candidates:
+        if total_bytes >= MAX_TOTAL_BYTES:
+            truncated = True
+            break
         try:
-            if pins is not None:
-                fd = orbit_windows_fs.open_regular_file_fd(path)
-            else:
-                flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-                fd = os.open(str(path), flags)
+            fd, identity = orbit_windows_fs.open_source_file_fd(directory, name)
             with os.fdopen(fd, "rb") as handle:
                 actual = os.fstat(handle.fileno())
-                if not stat.S_ISREG(actual.st_mode):
-                    unreadable.append(rel)
-                    continue
-                # Windows file identity fields (st_dev/st_ino) are not
-                # consistently comparable between DirEntry.stat() and fstat().
-                # Size is checked against discovery metadata; mtime is checked
-                # on the same open handle before/after the bounded read.
-                if actual.st_size != observed.st_size:
+                if (not stat.S_ISREG(actual.st_mode) or identity != observed_identity
+                        or (actual.st_size, actual.st_mtime_ns) != (observed.st_size, observed.st_mtime_ns)):
                     unreadable.append(rel)
                     continue
                 if total_bytes + actual.st_size > MAX_TOTAL_BYTES:
                     truncated = True
-                    stack.clear()
                     break
-                raw = handle.read(MAX_FILE_BYTES + 1)
+                remaining_bytes = MAX_TOTAL_BYTES - total_bytes
+                raw = handle.read(min(MAX_FILE_BYTES + 1, remaining_bytes))
+                # Charge bytes immediately, even when the file later fails
+                # stability checks or UTF-8 decoding.
+                total_bytes += len(raw)
                 after = os.fstat(handle.fileno())
                 if (len(raw) > MAX_FILE_BYTES or len(raw) != actual.st_size
                         or (after.st_size, after.st_mtime_ns) != (actual.st_size, actual.st_mtime_ns)):
@@ -528,19 +547,13 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
             unreadable.append(rel)
             continue
 
+        snapshot_records.append(_snapshot_record(rel, raw))
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             unreadable.append(rel)
             continue
 
-        content_hash = hashlib.sha256(raw).digest()
-        encoded_path = rel.encode("utf-8", "surrogatepass")
-        digest.update(len(encoded_path).to_bytes(4, "big"))
-        digest.update(encoded_path)
-        digest.update(len(raw).to_bytes(8, "big"))
-        digest.update(content_hash)
-        total_bytes += len(raw)
         files_read += 1
         suffix = path.suffix.casefold()
         languages[suffix] += 1
@@ -567,8 +580,10 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
         "audit_scope": "SOURCE",
         "scan_mode": "BOUNDED_READ_ONLY_SOURCE_CONTENT_ANALYSIS",
         "root_identity": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest()[:16],
-        "inventory_snapshot_sha256": digest.hexdigest(),
-        "snapshot_semantics": "Keyed HMAC-SHA256 over repository-relative source paths, byte lengths and per-file content SHA256; local to this installation, not a Git revision.",
+        "inventory_snapshot_sha256": _snapshot_digest(snapshot_key, snapshot_records),
+        "snapshot_format": _SNAPSHOT_FORMAT,
+        "snapshot_key_scope": "INSTALLATION" if snapshot_key is not None else "PROCESS",
+        "snapshot_semantics": _SNAPSHOT_SEMANTICS,
         "limits": {
             "max_files": MAX_FILES,
             "max_depth": MAX_DEPTH,
@@ -593,7 +608,7 @@ def scan_source(root: Path, snapshot_key=None) -> dict:
         "findings_count": len(findings),
         "audit_scope_description": "Deterministic static review leads only. No semantic architecture proof, dependency advisory scan, runtime test, exploitability determination or vulnerability certification.",
         "data_written": False,
-        "source_contents_read": files_read > 0,
+        "source_contents_read": total_bytes > 0,
         "source_contents_returned": False,
         "source_contents_persisted": False,
         "project_scripts_executed": False,

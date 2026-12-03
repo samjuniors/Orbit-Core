@@ -6,6 +6,7 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 
 - The orbit-core-mcp stdio MCP server, launched from this plugin's runtime directory.
 - Orbit specialist-agent definitions and the Orbit skill with supporting workflow references.
+- The `/orbit-core:orbit <task>` command: you start it to have Orbit recover project state, register a bounded plan for a multi-step task, check changed files against it and save a checkpoint. Claude does not start it on its own.
 - Read-only discovery and audit tools, plus explicitly guarded task and workflow actions.
 - Optional lifecycle-hook configuration kept separate from the default plugin hooks.
 

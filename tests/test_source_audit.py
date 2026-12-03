@@ -1,5 +1,6 @@
 """Tests for bounded, consented, non-executing source audits."""
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -15,10 +16,20 @@ import orbit_findings
 
 class SourceAuditTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        temp_parent = os.environ.get("LOCALAPPDATA") if os.name == "nt" else None
+        self.temp = tempfile.TemporaryDirectory(dir=temp_parent)
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "project"
         self.root.mkdir()
+        db = self.root.parent.resolve() / "db" / "memory.sqlite3"
+        db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        db.touch()
+        env = mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)})
+        env.start()
+        self.addCleanup(env.stop)
+        if os.name == "nt":
+            # Match the canonical root supplied by MCP after scope validation.
+            self.root = self.root.resolve(strict=True)
 
     @unittest.skipUnless(orbit_source_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
     def test_source_review_signals_are_not_confirmed_defects_and_raw_code_is_not_returned(self):
@@ -84,15 +95,82 @@ class SourceAuditTests(unittest.TestCase):
         plain.update(len(raw).to_bytes(8, "big")); plain.update(hashlib.sha256(raw).digest())
         self.assertNotEqual(first["inventory_snapshot_sha256"], plain.hexdigest())
 
+    @unittest.skipUnless(orbit_source_audit._WINDOWS_SAFE_RELATIVE_SCAN, "Safe traversal adapter unavailable")
+    def test_snapshot_matches_canonical_hmac_and_commits_invalid_utf8(self):
+        import hashlib
+        import hmac
+
+        (self.root / "a").mkdir()
+        files = {"z.py": b"value = 1", "a/inside.py": b"value = 2", "bad.py": b"\xff"}
+        for relative, raw in files.items():
+            (self.root / relative).write_bytes(raw)
+        key = b"k" * 32
+        result = orbit_source_audit.scan_source(self.root, key)
+        expected = hmac.new(key, b"orbit-source-snapshot/v2\0", hashlib.sha256)
+        for relative, raw in sorted(files.items()):
+            encoded = relative.encode("utf-8")
+            expected.update(len(encoded).to_bytes(4, "big") + encoded)
+            expected.update(len(raw).to_bytes(8, "big") + hashlib.sha256(raw).digest())
+        self.assertEqual(result["inventory_snapshot_sha256"], expected.hexdigest())
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["snapshot_key_scope"], "INSTALLATION")
+        self.assertEqual(result["summary"]["source_files"], 2)
+        (self.root / "bad.py").write_bytes(b"\xfe")
+        updated = orbit_source_audit.scan_source(self.root, key)
+        self.assertNotEqual(updated["inventory_snapshot_sha256"], result["inventory_snapshot_sha256"])
+        self.assertEqual(updated["summary"], result["summary"])
+        self.assertEqual(orbit_source_audit.scan_source(self.root)["snapshot_key_scope"], "PROCESS")
+        with self.assertRaises(ValueError):
+            orbit_source_audit.scan_source(self.root, b"")
+
+    def test_confirmed_reconcile_does_not_persist_process_snapshot(self):
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {"project_root": str(self.root), "project": "sample",
+                "action": "source_reconcile", "confirm_read": True, "confirm_write": True}
+        with mock.patch.object(orbit_mcp, "source_snapshot_key", return_value=None), \
+                mock.patch.object(orbit_source_audit, "scan_source") as scan, \
+                mock.patch.object(orbit_mcp.orbit_readiness, "begin_source_scan") as begin:
+            result = orbit_mcp.execute(conn, "orbit_project_findings", args)
+        self.assertEqual(result["status"], "HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE")
+        self.assertFalse(result["data_written"])
+        scan.assert_not_called()
+        begin.assert_not_called()
+
     def test_source_snapshot_key_persists_privately(self):
         import os
-        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(Path(self.temp.name) / "db" / "m.sqlite3")}):
+        db = Path(self.temp.name).resolve() / "db" / "m.sqlite3"
+        db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        db.touch()
+        with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)}):
             first = orbit_mcp.source_snapshot_key()
             self.assertEqual(len(first), 32)
             self.assertEqual(orbit_mcp.source_snapshot_key(), first)
-            key_file = Path(self.temp.name) / "db" / "source-snapshot.key"
+            key_file = db.parent / "source-snapshot.key"
             if os.name != "nt":
                 self.assertEqual(key_file.stat().st_mode & 0o777, 0o600)
+            else:
+                import orbit_windows_key
+                protected = db.parent / orbit_windows_key.PROTECTED_KEY_NAME
+                payload = protected.read_bytes()
+                self.assertTrue(payload.startswith(orbit_windows_key.MAGIC))
+                self.assertNotEqual(payload, first)
+                self.assertFalse(key_file.exists())
+
+    def test_aggregate_byte_budget_counts_invalid_utf8_on_all_platforms(self):
+        # Invalid UTF-8 must still consume the aggregate read budget. Otherwise
+        # many rejected files could bypass the scanner's MAX_TOTAL_BYTES limit.
+        for name in ("a.py", "b.py", "c.py"):
+            (self.root / name).write_bytes(b"\xff" * 4)
+        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_BYTES", 8), \
+                mock.patch.object(orbit_source_audit, "MAX_FILE_BYTES", 8):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["summary"]["source_bytes_read"], 8)
+        self.assertEqual(result["summary"]["source_files"], 0)
+        self.assertTrue(result["source_contents_read"])
+        self.assertEqual(set(result["unreadable_paths"]), {"a.py", "b.py"})
 
     def test_oversized_source_marks_scan_incomplete(self):
         path = self.root / "large.py"
@@ -117,7 +195,7 @@ class SourceAuditTests(unittest.TestCase):
     def test_stale_structural_scan_does_not_reconcile_findings(self):
         import os
         import orbit_readiness
-        db = Path(self.temp.name) / "db" / "memory.sqlite3"
+        db = Path(self.temp.name).resolve() / "db" / "memory.sqlite3"
         with mock.patch.dict(os.environ, {"ORBIT_LOCAL_DB": str(db)}):
             conn = orbit_mcp.db_connect()
         try:

@@ -753,74 +753,104 @@ def _windows_mutex_lock(digest):
     # database must serialize too. Mutexes need no SeCreateGlobalPrivilege; if
     # another user holds the name with a restrictive DACL, creation fails and
     # the lock fails closed (LOCK_UNSAFE).
+    # Upgrade contract: keep the original exact object name and treat *any*
+    # existing handle as contention. Waiting for ownership or changing the
+    # name would allow entry alongside a legacy, deliberately unowned mutex.
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, "Global\\orbit-mission-" + digest)
+    error = ctypes.get_last_error()
     if not handle:
         yield LOCK_UNSAFE
         return
     try:
-        error_already_exists = 183
-        yield (LOCK_HELD if ctypes.get_last_error() == error_already_exists
-               else LOCK_ACQUIRED)
+        if error == 183:  # ERROR_ALREADY_EXISTS
+            yield LOCK_HELD
+        elif error == 0:
+            yield LOCK_ACQUIRED
+        else:
+            yield LOCK_UNSAFE
     finally:
         kernel32.CloseHandle(handle)
 
 
+def _pin_posix_lock_parent(path, uid, flags):
+    """Pin each component from / and admit only trusted namespace owners.
+
+    A root-owned sticky directory (e.g. /tmp) protects entries owned by
+    root or this UID, which are the only owners admitted at the next step.
+    A process with this same UID or root is outside this lock's trust boundary.
+    """
+    import stat
+
+    path = Path(path)
+    if path.anchor != "/" or ".." in path.parts:
+        raise OSError("Mission lock parent is not an absolute local path")
+    fd = os.open("/", flags)
+    try:
+        for part in (*path.parts[1:], None):
+            info = os.fstat(fd)
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid not in {0, uid}
+                    or (info.st_mode & 0o022 and not
+                        (info.st_uid == 0 and info.st_mode & stat.S_ISVTX))):
+                raise OSError("Mission lock parent is not in a trusted directory chain")
+            if part is not None:
+                child = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 @contextmanager
 def _posix_flock_lock(digest):
+    import errno
     import fcntl
     import stat
-    if os.open not in os.supports_dir_fd or not hasattr(os, "O_NOFOLLOW") \
-            or not hasattr(os, "O_DIRECTORY"):
+    if (os.open not in os.supports_dir_fd or os.mkdir not in os.supports_dir_fd
+            or not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")):
         yield LOCK_UNSAFE
         return
     uid = os.geteuid()
-    folder = Path(tempfile.gettempdir()) / f"orbit-mission-locks-{uid}"
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    parent_fd = dir_fd = fd = None
     try:
-        os.mkdir(folder, 0o700)
-    except FileExistsError:
-        pass
-    except OSError:
-        yield LOCK_UNSAFE
-        return
-    # Pin the directory by descriptor; O_NOFOLLOW rejects a symlinked folder and
-    # every later operation is relative to this descriptor, never the pathname.
-    try:
-        dir_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError:
-        yield LOCK_UNSAFE
-        return
-    fd = None
-    try:
-        info = os.fstat(dir_fd)
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
-                or info.st_mode & 0o077):
-            yield LOCK_UNSAFE
-            return
         try:
-            fd = os.open(digest + ".lock",
-                         os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600,
-                         dir_fd=dir_fd)
+            parent_fd = _pin_posix_lock_parent(tempfile.gettempdir(), uid, directory_flags)
+            directory = f"orbit-mission-locks-{uid}"
+            try:
+                os.mkdir(directory, 0o700, dir_fd=parent_fd)
+            except FileExistsError:
+                pass
+            dir_fd = os.open(directory, directory_flags, dir_fd=parent_fd)
+            info = os.fstat(dir_fd)
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
+                    or info.st_mode & 0o077):
+                raise OSError("Unsafe mission lock directory")
+            flags = (os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+                     | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0))
+            fd = os.open(digest + ".lock", flags, 0o600, dir_fd=dir_fd)
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid
+                    or info.st_nlink != 1 or info.st_mode & 0o077):
+                raise OSError("Unsafe mission lock file")
         except OSError:
-            yield LOCK_UNSAFE
-            return
-        info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid
-                or info.st_nlink != 1 or info.st_mode & 0o077):
             yield LOCK_UNSAFE
             return
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield LOCK_HELD
+        except OSError as exc:
+            yield LOCK_HELD if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK} else LOCK_UNSAFE
             return
         try:
             yield LOCK_ACQUIRED
         finally:
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
-        if fd is not None:
-            os.close(fd)
-        os.close(dir_fd)
+        for opened in (fd, dir_fd, parent_fd):
+            if opened is not None:
+                os.close(opened)
 
 
 def run_mission(conn, root, project, mission, revision, *,

@@ -216,6 +216,7 @@ class UnsafeVisualSourceError(OSError):
 
 _WIN_FILE_LIST_DIRECTORY = _WIN_FILE_READ_DATA = 0x1
 _WIN_FILE_TRAVERSE, _WIN_FILE_READ_ATTRIBUTES, _WIN_SYNCHRONIZE = 0x20, 0x80, 0x100000
+_WIN_READ_CONTROL = 0x00020000
 _WIN_ATTR_DIRECTORY, _WIN_ATTR_REPARSE_POINT = 0x10, 0x400
 _win_api = None
 
@@ -269,11 +270,12 @@ def _visual_win_check_handle(handle, *, directory):
     if not kernel32.GetFileInformationByHandleEx(handle, 9, info, len(info)):
         raise UnsafeVisualSourceError("Unable to read opened handle attributes")
     attributes, _tag = struct.unpack("<LL", info.raw)
-    if attributes & _WIN_ATTR_REPARSE_POINT or bool(attributes & _WIN_ATTR_DIRECTORY) != directory:
+    if (attributes & _WIN_ATTR_REPARSE_POINT
+            or (directory is not None and bool(attributes & _WIN_ATTR_DIRECTORY) != directory)):
         raise UnsafeVisualSourceError("Opened handle is a reparse point or wrong kind")
 
 
-def _visual_win_open_relative(parent, name, *, directory):
+def _visual_win_open_relative(parent, name, *, directory, strict=False, create=False, deny_write_sharing=False):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
             or any(c in name for c in "\\/:\0")):
@@ -284,24 +286,41 @@ def _visual_win_open_relative(parent, name, *, directory):
     # unpaired surrogates that _visual_win_list decoded the same way.
     encoded = name.encode("utf-16-le", "surrogatepass")
     size = len(encoded)
+    if size > 65532:
+        raise UnsafeVisualSourceError("Source path component is too long")
     buffer = ctypes.create_string_buffer(encoded + b"\0\0")
     object_name = UnicodeString(size, size, ctypes.cast(buffer, wintypes.LPWSTR))
+    # OBJ_DONT_REPARSE and exact spelling for audited children on NTFS.
+    object_flags = 0x1000 if strict else 0x40  # otherwise OBJ_CASE_INSENSITIVE
     attributes = ObjectAttributes(ctypes.sizeof(ObjectAttributes), parent,
-                                  ctypes.pointer(object_name), 0x40, None, None)
+                                  ctypes.pointer(object_name), object_flags, None, None)
     status_block = IoStatusBlock()
     handle = wintypes.HANDLE()
-    access = (_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE if directory else _WIN_FILE_READ_DATA)
+    if create and (not strict or directory is None):
+        raise ValueError("Relative creation requires a verified explicit object type")
+    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL) if directory
+              else (0 if directory is None else _WIN_FILE_READ_DATA))
+    if create and directory is False:
+        access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
-    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition; share read/write/delete.
-    options = (0x1 if directory else 0x40) | 0x20 | 0x200000
+    # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Strict traversal denies delete sharing;
+    # source-key parent pins also deny write sharing to exclude concurrent writers.
+    options = (0x1 if directory else 0x40 if directory is False else 0) | 0x20 | 0x200000
+    share = 0 if create and directory is False else (1 if deny_write_sharing else (3 if strict else 7))
     status = ntdll.NtCreateFile(ctypes.byref(handle),
                                 access | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE,
                                 ctypes.byref(attributes), ctypes.byref(status_block),
-                                None, 0, 7, 1, options, None, 0)
+                                None, 0, share, 2 if create else 1, options, None, 0)
+    if create and status & 0xFFFFFFFF == 0xC0000035:  # STATUS_OBJECT_NAME_COLLISION
+        raise FileExistsError("Relative object already exists")
+    if strict and status & 0xFFFFFFFF == 0xC0000034:  # STATUS_OBJECT_NAME_NOT_FOUND
+        raise FileNotFoundError("Relative object does not exist")
     if status < 0 or not handle.value:
         raise UnsafeVisualSourceError(f"Relative open failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})")
     try:
-        _visual_win_check_handle(handle.value, directory=directory)
+        # The writer validates a new file inside its rollback scope before any bytes are written.
+        if not (create and directory is False):
+            _visual_win_check_handle(handle.value, directory=directory)
     except BaseException:
         kernel32.CloseHandle(handle.value)
         raise
@@ -378,10 +397,17 @@ def _visual_win_list(handle):
         info_class = 14
         offset = 0
         while True:
+            header_size = 68  # FIELD_OFFSET(FILE_FULL_DIR_INFO, FileName)
+            if offset + header_size > len(buffer):
+                raise UnsafeVisualSourceError("Invalid directory record header")
             next_offset, = struct.unpack_from("<L", buffer, offset)
             attributes, name_length = struct.unpack_from("<LL", buffer, offset + 56)
-            name = ctypes.string_at(ctypes.addressof(buffer) + offset + 68,
-                                    name_length).decode("utf-16-le", "surrogatepass")
+            record_end = offset + next_offset if next_offset else len(buffer)
+            start = offset + header_size
+            if (record_end > len(buffer) or (next_offset and next_offset % 8)
+                    or not name_length or name_length % 2 or start + name_length > record_end):
+                raise UnsafeVisualSourceError("Invalid directory record extent")
+            name = buffer[start:start + name_length].decode("utf-16-le", "surrogatepass")
             yield name, attributes
             if not next_offset:
                 break

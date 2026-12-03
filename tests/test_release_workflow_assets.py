@@ -70,6 +70,15 @@ class ReleaseAssetManifestTests(unittest.TestCase):
         self.assertIn("Existing published release assets do not match the reviewed source; refusing success", workflow)
         self.assertNotIn("missing expected asset $asset", workflow)
 
+    def test_release_and_recovery_rebuild_candidate_from_canonical_source_explicitly(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        recovery = (ROOT / ".github/workflows/recover-release.yml").read_text(encoding="utf-8")
+        preparer = (ROOT / "scripts/prepare_release_candidate.py").read_text(encoding="utf-8")
+        self.assertIn("python scripts/prepare_release_candidate.py --rebuild-content-drift", release)
+        self.assertIn("python scripts/prepare_release_candidate.py --rebuild-content-drift", recovery)
+        self.assertIn("rebuild_content_drift=False", preparer)
+        self.assertIn("content_drift and rebuild_content_drift", preparer)
+
     def test_publication_requires_explicit_manual_dispatch_from_main(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("on:\n  workflow_dispatch:", workflow)

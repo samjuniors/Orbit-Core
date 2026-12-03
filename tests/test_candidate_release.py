@@ -49,6 +49,19 @@ class CandidatePackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs"):
             source_parity(self.root, self.root / "ORBIT-Claude-Desktop-v0.25.0.mcpb", "0.25.0")
 
+    def test_content_drift_rebuild_requires_explicit_flag_and_preserves_prior(self):
+        prepare(self.root)
+        candidate = self.root / "ORBIT-Claude-Desktop-v0.25.0.mcpb"
+        (self.root / "source/runtime/orbit_tasks.py").write_bytes(b"# updated-source\\n")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            prepare(self.root)
+        rebuilt = prepare(self.root, rebuild_content_drift=True)
+        self.assertTrue(rebuilt["generated"])
+        self.assertEqual(rebuilt["sha256"], source_parity(self.root, candidate, "0.25.0"))
+        self.assertEqual(self.prior_digest, sha256(self.prior.read_bytes()).hexdigest())
+        with zipfile.ZipFile(candidate) as bundle:
+            self.assertEqual(bundle.read("server/orbit_tasks.py"), b"# updated-source\\n")
+
     def test_missing_prior_fails_without_generating_new_bundle(self):
         self.prior.unlink()
         with self.assertRaisesRegex(ValueError, "prior immutable"):

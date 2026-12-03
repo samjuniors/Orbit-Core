@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Prepare reproducible desktop bundle for current source version
-        run: python scripts/prepare_release_candidate.py
+        run: python scripts/prepare_release_candidate.py --rebuild-content-drift
       - name: Validate public release notes, docs and desktop metadata
         run: python scripts/check_release_readiness.py
       - name: Compile Python sources
@@ -42,6 +42,29 @@ jobs:
         run: python -m py_compile install_orbit_gui.pyw
       - name: Unit and MCP protocol tests
         run: python -m unittest discover -s tests -v
+      - name: Diagnose Windows PowerShell policy module after test failure
+        if: failure() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Host "PSVersion=$($PSVersionTable.PSVersion)"
+          Write-Host "PSHOME=$PSHOME"
+          Write-Host "PSModulePath=$env:PSModulePath"
+          Write-Host "PSModuleAutoLoadingPreference=$PSModuleAutoLoadingPreference"
+          $securityModule = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
+          Write-Host "SecurityModuleManifest=$securityModule"
+          try {
+            if (-not (Test-Path -LiteralPath $securityModule -PathType Leaf)) {
+              throw "The in-box Microsoft.PowerShell.Security manifest is missing."
+            }
+            Import-Module -Name $securityModule -ErrorAction Stop
+            Get-ExecutionPolicy -List | Format-Table -AutoSize | Out-String | Write-Host
+          } catch {
+            Write-Host "ImportModuleError=$($_.Exception.ToString())"
+            Write-Host "FullyQualifiedErrorId=$($_.FullyQualifiedErrorId)"
+            Write-Host "CategoryInfo=$($_.CategoryInfo)"
+          }
       - name: Version consistency
         run: python scripts/check_version.py
       - name: Rebuild ZIP and check layout
