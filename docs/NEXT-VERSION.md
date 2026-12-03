@@ -664,3 +664,41 @@ Microsoft's Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/w
 - The newer Windows Setup / key-storage stack is separate: #206 → #207 → #208. #206 exact-head CI [#46935017342](https://github.com/samjuniors/Orbit-Core/actions/runs/46935017342) passed 7/7; #207 exact-head CI [#46935343851](https://github.com/samjuniors/Orbit-Core/actions/runs/46935343851) passed 7/7. #208 current head `30c6b57cb01da7ee5fd1c3020a42cdd1067a64d5` has no Actions run/status and is NOT TESTED. These security slices have not been integrated into #191.
 - Do not treat #191's green CI as evidence for #206–#208, and do not treat component PR green CI as evidence for the integrated #191 candidate. Reconcile the stack only after #208 exact-head Windows CI and independent review; then rerun all relevant exact-head jobs on the resulting integrated candidate.
 - v0.34.0 remains HOLD. No merge, release or install occurred.
+
+
+## 2026-12-03 22:12 IST — live nightly reconciliation
+
+### Canonical repository and release state
+
+- Revalidated the canonical repository [samjuniors/Orbit-Core](https://github.com/samjuniors/Orbit-Core); default branch is `main`, current main SHA remains `fae73b3027c7ac88d1386754093014c960e1b321`.
+- Live search returned 59 open pull requests and 11 open issues. The repository is public and the connected GitHub integration has admin/push permissions. Main branch metadata reports `protected=false`; branch protection is disabled and the rulesets endpoint returned an empty list. Do not assume required CI/review enforcement.
+- Latest published prerelease remains v0.33.1; latest stable remains v0.30.0. No v0.34.0 release exists.
+
+### Integrated candidate — PR #191
+
+- [PR #191](https://github.com/samjuniors/Orbit-Core/pull/191) is OPEN / DRAFT, head `1e00fecd048804f6fd05255c80e34710f9b2665a`, base `main` at `fae73b3027c7ac88d1386754093014c960e1b321`.
+- Exact-head workflow [#47079582630](https://github.com/samjuniors/Orbit-Core/actions/runs/47079582630) is complete and PASS 7/7: Ubuntu Python 3.10–3.13, Windows Python 3.12, and MCP subprocess stress Python 3.10/3.13. Windows ran 1,004 tests with 44 skipped and zero failures; release ZIP/MCP stdio smoke and 12 disposable upgrade rehearsals passed.
+- Live review-thread query returns 19 threads: 7 resolved, 12 unresolved. The unresolved threads remain a release/security gate; do not auto-resolve them or equate outdated status with acceptance.
+- [PR #191 review quota attempt](https://github.com/samjuniors/Orbit-Core/pull/191) previously returned the Codex review usage-limit message. No new independent Codex review or human security sign-off is recorded.
+
+### Windows key-storage stack — corrected reconciliation
+
+- [PR #208](https://github.com/samjuniors/Orbit-Core/pull/208) remains OPEN / DRAFT as a component PR at head `4ec7d295c5ea5f986753c41ebdb70be8c60a04aa`. Its exact-head workflow [#47061256712](https://github.com/samjuniors/Orbit-Core/actions/runs/47061256712) passed 7/7, including Windows Python 3.12 and both MCP stress jobs. Its earlier failure on `30c6b57` is superseded by this later head; do not describe the current #208 head as untested.
+- The #206 → #207 → #208 repair stack was integrated into the PR #191 candidate through merge commit `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`), then candidate head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`; documentation-only follow-ups advanced #191 to `1e00fecd`. The integrated candidate's own exact-head CI is separately green as recorded above. The component PRs remain open drafts; their historical runs are not substitutes for candidate CI.
+- #208 support is explicitly limited to local fixed NTFS. DPAPI CurrentUser fresh-profile/second-user/recovery, downgrade/source-snapshot continuity policy, and independent security review remain open.
+
+### Remaining security stack and release blockers
+
+- Issues #183, #184, #188 and #189 remain OPEN.
+- PRs #196–#198 (Windows source/structural/candidate containment), #199 (source-audit HMAC evidence), and #200 (POSIX mission-lock parent trust) are a separate draft stack based on #195; do not imply those changes are integrated into #191. Their PR bodies do not establish current exact-head hosted CI for the latest heads. Revalidate each before integration.
+- #191's remaining review findings include POSIX candidate-directory replacement, source-audit aggregate enumeration/read budgets, and findings-ledger path-contract consistency. Verify each against the current candidate before marking resolved.
+- #188's 400-iteration / 1,600-child-process stress evidence remains useful but does not establish the original native crash root cause; keep the issue open for lifecycle review and recurrence monitoring.
+- Keep v0.34.0 HOLD until independent human security review, the remaining #183/#184/#189 decisions, #188 disposition, fresh-profile/second-user/recovery acceptance, signed-in Claude Code/Codex/Antigravity acceptance, package/release provenance checks, and explicit owner go/no-go are complete.
+
+### Environment and connector limitations
+
+- Desktop Commander reports DESKTOP-4MRHICM and DESKTOP-AND1FUJ both OFFLINE. Remote Arc lists DESKTOP-AND1FUJ offline; its registered workspace roots do not include the Orbit Core F: workspace. No local source execution or owner-profile host acceptance was possible in this run.
+- Orbit ChatGPT plugin connector is not exposed. GitHub and Notion integrations were used; do not claim Orbit plugin execution.
+- Existing primary Microsoft/Windows API research for file sharing, DPAPI and handle-relative rename remains in the Notion research page. No new external research or benchmark claim was added in this run.
+
+No merge, release, installation, deployment, paid spend, host permission change, or existing-profile migration occurred. Orbit Commander remains paused and out of scope.
