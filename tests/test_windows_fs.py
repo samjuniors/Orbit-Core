@@ -19,6 +19,8 @@ import orbit_project_audit
 import orbit_source_audit
 import orbit_agent_factory
 import orbit_mcp
+import orbit_security_review
+import orbit_specialists
 
 
 @unittest.skipUnless(os.name == "nt", "Windows handle semantics required")
@@ -530,6 +532,88 @@ class WindowsFilesystemTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "pin the project root safely"):
             orbit_mcp.execute(conn, "orbit_decision_route", args)
+
+    def test_visual_pin_root_rejects_unc_and_non_fixed_volumes(self):
+        unc = Path(r"\\127.0.0.1\C$\Windows")
+        with mock.patch.object(orbit_specialists, "_visual_win_api", wraps=orbit_specialists._visual_win_api) as api_spy:
+            with self.assertRaises(orbit_specialists.UnsafeVisualSourceError):
+                orbit_specialists._visual_pin_root(unc)
+        api_spy.assert_called()
+        # Non-fixed drive type (e.g. DRIVE_REMOTE=4) fails closed before opening handles.
+        ctypes_mod, wintypes, kernel32, *rest = orbit_specialists._visual_win_api()
+        with mock.patch.object(kernel32, "GetDriveTypeW", return_value=4), \
+                mock.patch.object(kernel32, "CreateFileW") as create_file:
+            with self.assertRaises(orbit_specialists.UnsafeVisualSourceError):
+                orbit_specialists._visual_pin_root(self.root)
+        create_file.assert_not_called()
+
+    def test_mcp_project_root_and_scanners_reject_dotdot_segments(self):
+        canonical = self.root / "nested"
+        canonical.mkdir()
+        (canonical / "app.py").write_text("x = 1\n", encoding="utf-8")
+        alias = Path(self.temp.name) / "dotdot-alias"
+        self._junction(alias, self.outside)
+        dotdot_path = str(alias) + "\\..\\" + self.root.name + "\\nested"
+        with self.assertRaisesRegex(ValueError, "normalized"):
+            orbit_mcp.project_root({"project_root": dotdot_path})
+        sec = orbit_security_review.scan_project(
+            canonical, permission_state="APPROVED", windows_requested_root=Path(dotdot_path)
+        )
+        self.assertEqual(sec["status"], "HOLD_UNSAFE_PROJECT_PATH")
+        self.assertEqual(sec["source_files_scanned"], 0)
+        with self.assertRaises(ValueError):
+            orbit_specialists.scan_visual_project(canonical, windows_requested_root=Path(dotdot_path))
+
+    def test_security_review_and_visual_scan_report_skipped_reparse_and_unreadable_dirs(self):
+        (self.root / "app.py").write_text("x = 1\n", encoding="utf-8")
+        (self.outside / "secret.py").write_text("api_key = 'supersecretvalue1234'\n", encoding="utf-8")
+        (self.root / "src").mkdir()
+        (self.root / "src" / "App.tsx").write_text("export const App = () => null;\n", encoding="utf-8")
+        self._junction(self.root / "src_link", self.outside)
+        sec = orbit_security_review.scan_project(
+            self.root, permission_state="APPROVED", windows_requested_root=self.root
+        )
+        self.assertIn("SYMLINK_OR_REPARSE_SKIPPED", sec["partial_reasons"])
+        self.assertEqual(sec["findings"], [])
+        vis = orbit_specialists.scan_visual_project(self.root, windows_requested_root=self.root)
+        self.assertIn("SYMLINK_OR_REPARSE_SKIPPED", vis["partial_reasons"])
+        raced_dir = self.root / "raced_dir"
+        raced_dir.mkdir()
+        original = orbit_specialists._visual_win_open_relative
+
+        def race_child(parent, name, *, directory, **kwargs):
+            if directory and name == "raced_dir":
+                raise orbit_specialists.UnsafeVisualSourceError("Simulated race")
+            return original(parent, name, directory=directory, **kwargs)
+
+        with mock.patch.object(orbit_specialists, "_visual_win_open_relative", side_effect=race_child):
+            sec_raced = orbit_security_review.scan_project(
+                self.root, permission_state="APPROVED", windows_requested_root=self.root
+            )
+        self.assertIn("UNREADABLE_DIRECTORY", sec_raced["partial_reasons"])
+
+    def test_mcp_checkpoint_rejects_windows_orbit_junction(self):
+        self._junction(self.root / ".orbit", self.outside)
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        with self.assertRaisesRegex(ValueError, "reparse"):
+            orbit_mcp.snapshot(self.root)
+        args = {
+            "project_root": str(self.root),
+            "project": "sample",
+            "milestone": "m1",
+            "gate": "g1",
+            "last_result": "PASS",
+            "last_step": "s1",
+            "next_step": "s2",
+            "evidence": "e1",
+            "confirm_write": True,
+            "expected_revision": "MISSING",
+        }
+        with self.assertRaisesRegex(ValueError, "reparse"):
+            orbit_mcp.execute(conn, "orbit_project_checkpoint", args)
+        self.assertEqual(list(self.outside.iterdir()), [])
 
 
 if __name__ == "__main__":

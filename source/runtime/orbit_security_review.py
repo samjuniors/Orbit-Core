@@ -263,7 +263,7 @@ def scan_project(root, *, permission_state="UNKNOWN", windows_requested_root=Non
             "network_accessed": False,
         }
     base = Path(root)
-    if base.is_symlink() or not base.is_dir():
+    if ".." in base.parts or base.is_symlink() or not base.is_dir():
         raise ValueError("Expected an existing non-symlink project root")
     base = Path(os.path.abspath(base)) if os.name == "nt" else base.resolve(strict=True)
     max_files, max_bytes, max_entries = 240, 8 * 1024 * 1024, 4000
@@ -271,7 +271,7 @@ def scan_project(root, *, permission_state="UNKNOWN", windows_requested_root=Non
     expected_base = None
     if os.name == "nt" and windows_requested_root is not None:
         requested = Path(windows_requested_root)
-        if requested.is_symlink() or not requested.is_dir():
+        if ".." in requested.parts or requested.is_symlink() or not requested.is_dir():
             return _unsafe_project_path_scan(max_files, max_bytes, max_entries)
         walk_base = Path(os.path.abspath(requested))
         expected_base = base
@@ -282,8 +282,11 @@ def scan_project(root, *, permission_state="UNKNOWN", windows_requested_root=Non
     findings = []
     snapshot = hmac.new(_SNAPSHOT_KEY, digestmod=hashlib.sha256)
     walk_truncated = [False]
+    walk_skipped = [0]
+    walk_unreadable = []
     walker = orbit_specialists._visual_walk(
-        walk_base, truncated=walk_truncated, expected_path=expected_base)
+        walk_base, skipped=walk_skipped, unreadable=walk_unreadable,
+        truncated=walk_truncated, expected_path=expected_base)
     try:
         try:
             first_entry = next(walker)
@@ -395,7 +398,12 @@ def scan_project(root, *, permission_state="UNKNOWN", windows_requested_root=Non
         "source_snapshot_sha256": snapshot.hexdigest(),
         "source_snapshot_keyed_per_process": True,
         "source_revision_verified": False,
-        "partial_reasons": sorted(reasons | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())),
+        "partial_reasons": sorted(
+            reasons
+            | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())
+            | ({"SYMLINK_OR_REPARSE_SKIPPED"} if walk_skipped[0] else set())
+            | ({"UNREADABLE_DIRECTORY"} if walk_unreadable else set())
+        ),
         "scan_limits": {"max_files": max_files, "max_bytes": max_bytes,
                         "max_entries": max_entries, "max_findings": 120},
         "source_text_returned": False,

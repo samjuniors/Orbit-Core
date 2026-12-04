@@ -1,5 +1,11 @@
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
+## 2026-12-04 — Phase 1 security review of PR #209 (v0.34.0 HOLD)
+
+- **PR #209 audit & hardening (`fix/v034-183-security-review-containment`):** Independent review of `5e9762a` uncovered and fixed: (1) missing local fixed NTFS / UNC / `VolumeSerialNumber` validation in `orbit_specialists._visual_pin_root`; (2) `..` path-segment bypass over junctions in `orbit_mcp.project_root` and security/visual scanners; (3) permissive `share=7` / swallowed Windows `unreadable` dirs / omitted `partial_reasons` (`SYMLINK_OR_REPARSE_SKIPPED`, `UNREADABLE_DIRECTORY`) in `_visual_walk`, `scan_project`, and `scan_visual_project`; (4) `.orbit` NTFS junction bypass in `orbit_mcp.checkpoint` and `snapshot()`.
+- **Open blockers & gates:** `#184` second-user DPAPI & downgrade tradeoff approval, `#189` cross-user/session/UAC mutex security, `#188` uncaptured original crash root cause (Windows stress `20/20` PASS), Windows Store `python.exe` alias in `Orbit.ps1` / Antigravity & Codex plugins, interactive Antigravity IDE GUI / Claude Code / Codex acceptance, and independent security sign-off on PR #209 & PR #191 (`12/19` threads open).
+- **Disposition: v0.34.0 remains HOLD.**
+
 ## 2026-12-04 — v0.34.0 security & Antigravity acceptance update (HOLD)
 
 - **Branch / PR status:** Integrated PR `#191` (`claude/funny-bell-sxccz9`, head `1e00fecd`, CI [#47079582630](https://github.com/samjuniors/Orbit-Core/actions/runs/47079582630) 7/7 PASS) had an active `#183` Windows junction-bypass defect in `orbit_security_review_plan` and `orbit_decision_route` (`project_root(a)` called `.resolve()` before `scan_project` / `scan_visual_project`). Fixed and regression-tested on `fix/v034-183-security-review-containment` (branched from `1e00fecd`, stacked onto `#191`), along with missing Windows `MAX_TOTAL_ENTRIES` empty-dir test (`#9/#15`) and pre-created wrong-type/restrictive-DACL mutex fail-closed tests (`#189`). Synced `plugins/claude-code/orbit-core/runtime/` and rebuilt `ORBIT-Claude-Desktop-v0.34.0.mcpb`.

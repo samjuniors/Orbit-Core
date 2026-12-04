@@ -255,6 +255,12 @@ def _visual_win_api():
         kernel32.GetFinalPathNameByHandleW.argtypes = (
             wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
         kernel32.GetFinalPathNameByHandleW.restype = wintypes.DWORD
+        kernel32.GetDriveTypeW.argtypes = (wintypes.LPCWSTR,)
+        kernel32.GetDriveTypeW.restype = wintypes.UINT
+        kernel32.GetVolumeInformationByHandleW.argtypes = (
+            wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPDWORD,
+            wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPWSTR, wintypes.DWORD)
+        kernel32.GetVolumeInformationByHandleW.restype = wintypes.BOOL
         ntdll.NtCreateFile.argtypes = (
             ctypes.POINTER(wintypes.HANDLE), wintypes.ULONG, ctypes.POINTER(ObjectAttributes),
             ctypes.POINTER(IoStatusBlock), ctypes.c_void_p, wintypes.ULONG, wintypes.ULONG,
@@ -345,21 +351,41 @@ def _visual_win_final_path(handle):
     return os.path.normcase(os.path.normpath(value))
 
 
+def _visual_win_volume_serial(handle):
+    import ctypes
+    import struct
+    kernel32 = _visual_win_api()[2]
+    info = ctypes.create_string_buffer(24)  # FILE_ID_INFO: ULONGLONG VolumeSerialNumber + 16-byte FileId
+    if not kernel32.GetFileInformationByHandleEx(handle, 18, info, len(info)):
+        raise UnsafeVisualSourceError("Unable to verify volume identity")
+    volume_serial, = struct.unpack_from("<Q", info.raw, 0)
+    if volume_serial == 0 or info.raw[8:24] == bytes(16):
+        raise UnsafeVisualSourceError("Filesystem reported an empty file identity")
+    return volume_serial
+
+
 def _visual_pin_root(base, *, expected_path=None):
     """Open the project root once, proving no component is a link or reparse point.
 
     POSIX walks every component of the resolved absolute path from "/" with
     O_DIRECTORY|O_NOFOLLOW, so an ancestor swapped for a symlink fails closed.
-    Windows receives the *unresolved* absolute path and opens each component
-    relative to its parent handle with FILE_OPEN_REPARSE_POINT, rejecting any
-    junction, symlink or mount point, including the root itself. All later
-    enumeration and opens are relative to the returned handle, so later ancestor
+    Windows receives the *unresolved* absolute path on a local fixed NTFS drive
+    and opens each component relative to its parent handle with
+    FILE_OPEN_REPARSE_POINT and OBJ_DONT_REPARSE, rejecting any junction,
+    symlink or mount point, including the root itself. All later enumeration
+    and opens are relative to the returned handle, so later ancestor
     replacement cannot redirect the scan.
     """
+    import ctypes
     import os
+    if ".." in base.parts:
+        raise UnsafeVisualSourceError("Parent-traversal path segments are forbidden")
     if os.name == "nt":
         ctypes, wintypes, kernel32, *_ = _visual_win_api()
-        anchor, *parts = base.parts  # drive or UNC share root, then components
+        anchor, *parts = base.parts  # drive root, then components
+        if (not re.fullmatch(r"[A-Za-z]:\\", anchor) or not parts
+                or kernel32.GetDriveTypeW(anchor) != 3):  # DRIVE_FIXED
+            raise UnsafeVisualSourceError("Source scan requires a specific directory on a local fixed drive")
         handle = kernel32.CreateFileW(
             anchor, _WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE
             | _WIN_FILE_READ_ATTRIBUTES | _WIN_SYNCHRONIZE, 7, None, 3,
@@ -368,10 +394,19 @@ def _visual_pin_root(base, *, expected_path=None):
             raise UnsafeVisualSourceError("Unable to open volume root handle")
         try:
             _visual_win_check_handle(handle, directory=True)
+            fs_name = ctypes.create_unicode_buffer(32)
+            if (_visual_win_final_path(handle) != os.path.normcase(anchor)
+                    or not kernel32.GetVolumeInformationByHandleW(
+                        handle, None, 0, None, None, None, fs_name, len(fs_name))
+                    or fs_name.value != "NTFS"):
+                raise UnsafeVisualSourceError("Source scan requires a verified local NTFS volume root")
+            volume = _visual_win_volume_serial(handle)
             for part in parts:
-                child = _visual_win_open_relative(handle, part, directory=True)
+                child = _visual_win_open_relative(handle, part, directory=True, strict=True)
                 kernel32.CloseHandle(handle)
                 handle = child
+            if _visual_win_volume_serial(handle) != volume:
+                raise UnsafeVisualSourceError("Pinned root crossed a volume boundary")
             if expected_path is not None:
                 expected = os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(expected_path))))
                 if _visual_win_final_path(handle) != expected:
@@ -493,8 +528,10 @@ def _visual_walk(base, skipped=None, unreadable=None, truncated=None, *, expecte
                 yield parts, handle, dirs, files
                 for name in dirs:
                     try:
-                        child = _visual_win_open_relative(handle, name, directory=True)
+                        child = _visual_win_open_relative(handle, name, directory=True, strict=True)
                     except OSError:
+                        if unreadable is not None:
+                            unreadable.append(PurePosixPath(*(parts + (name,))).as_posix())
                         continue
                     try:
                         yield from walk(parts + (name,), child)
@@ -574,7 +611,7 @@ def _open_visual_source(directory, name):
     import stat
     if os.name == "nt":
         import msvcrt
-        handle = _visual_win_open_relative(directory, name, directory=False)
+        handle = _visual_win_open_relative(directory, name, directory=False, strict=True)
         try:
             fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, "O_BINARY", 0))
         except BaseException:
@@ -620,7 +657,7 @@ def scan_visual_project(root, *, windows_requested_root=None):
     from pathlib import Path, PurePath
 
     base = Path(root)
-    if base.is_symlink() or not base.is_dir():
+    if ".." in base.parts or base.is_symlink() or not base.is_dir():
         raise ValueError("Expected an existing non-symlink project root")
     # Windows: never resolve(); it would follow a junction/symlink root or ancestor
     # before _visual_pin_root could reject it. abspath is lexical only.
@@ -629,7 +666,7 @@ def scan_visual_project(root, *, windows_requested_root=None):
     expected_base = None
     if os.name == "nt" and windows_requested_root is not None:
         requested = Path(windows_requested_root)
-        if requested.is_symlink() or not requested.is_dir():
+        if ".." in requested.parts or requested.is_symlink() or not requested.is_dir():
             raise ValueError("Expected an existing non-symlink project root")
         walk_base = Path(os.path.abspath(requested))
         expected_base = base
@@ -652,7 +689,11 @@ def scan_visual_project(root, *, windows_requested_root=None):
     max_files, max_bytes, max_entries = 160, 4 * 1024 * 1024, 2400
 
     walk_truncated = [False]
-    walker = _visual_walk(walk_base, truncated=walk_truncated, expected_path=expected_base)
+    walk_skipped = [0]
+    walk_unreadable = []
+    walker = _visual_walk(
+        walk_base, skipped=walk_skipped, unreadable=walk_unreadable,
+        truncated=walk_truncated, expected_path=expected_base)
     try:
         for rel_dir, directory, dirs, names in walker:
             depth = len(rel_dir)
@@ -811,7 +852,12 @@ def scan_visual_project(root, *, windows_requested_root=None):
                                            if any(part in k.lower() for part in
                                                   ("react", "vue", "svelte", "lucide",
                                                    "radix", "shadcn", "motion", "icon"))} ,
-        "partial_reasons": sorted(reasons | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())),
+        "partial_reasons": sorted(
+            reasons
+            | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())
+            | ({"SYMLINK_OR_REPARSE_SKIPPED"} if walk_skipped[0] else set())
+            | ({"UNREADABLE_DIRECTORY"} if walk_unreadable else set())
+        ),
         "not_scanned_or_guaranteed": "Dynamic routes, runtime-rendered states, remote assets, native UI, and unrecognized code patterns.",
         "expected_browser_qa_states": ["default", "loading", "empty", "error", "partial"],
         "screen_inventory_complete": False,

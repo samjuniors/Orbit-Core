@@ -45,6 +45,10 @@ import orbit_agent_factory
 import orbit_team_builder
 import orbit_team_events
 import orbit_security_review
+try:
+    import orbit_windows_fs
+except ImportError:  # pragma: no cover - packaged import guard
+    orbit_windows_fs = None
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -99,8 +103,8 @@ def require_string(obj, name, max_len=4000):
 def project_root(obj):
     raw = require_string(obj, 'project_root', 2000)
     p = Path(raw).expanduser()
-    if not p.is_absolute() or p.is_symlink():
-        raise ValueError('project_root must be an absolute, non-symlink directory')
+    if not p.is_absolute() or '..' in p.parts or p.is_symlink():
+        raise ValueError('project_root must be an absolute, normalized, non-symlink directory')
     p = p.resolve(strict=True)
     if not p.is_dir() or p == Path(p.anchor) or p == Path.home().resolve():
         raise ValueError('Select a specific existing project directory')
@@ -138,7 +142,43 @@ def safe_checkpoint_path(root):
     return path
 
 
-def snapshot(root):
+def _win_read_checkpoint(root, windows_requested_root=None):
+    requested = root if windows_requested_root is None else windows_requested_root
+    try:
+        pins, dir_handle = orbit_windows_fs.pin_source_root(requested, expected_path=root)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
+    with pins:
+        try:
+            orbit_handle = orbit_windows_fs.pin_source_child(pins, dir_handle, '.orbit')
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
+        try:
+            fd, _ = orbit_windows_fs.open_source_file_fd(orbit_handle, 'STATE.md')
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
+        with os.fdopen(fd, 'rb') as stream:
+            if os.fstat(stream.fileno()).st_size > MAX_STATE_BYTES:
+                raise ValueError('Existing checkpoint is not a bounded regular file')
+            raw = stream.read(MAX_STATE_BYTES + 1)
+        if len(raw) > MAX_STATE_BYTES:
+            raise ValueError('Existing checkpoint is not a bounded regular file')
+        return raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+
+
+def snapshot(root, windows_requested_root=None):
+    if os.name == 'nt' and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+        body = _win_read_checkpoint(root, windows_requested_root=windows_requested_root)
+        if body is None:
+            return {'revision': 'MISSING', 'content': '', 'exists': False, 'content_trust': UNTRUSTED}
+        return {'revision': hashlib.sha256(body.encode('utf-8')).hexdigest(), 'content': body[:6000], 'exists': True,
+                'content_trust': UNTRUSTED}
     path = safe_checkpoint_path(root)
     if not path.exists():
         return {'revision': 'MISSING', 'content': '', 'exists': False, 'content_trust': UNTRUSTED}
@@ -306,6 +346,8 @@ def atomic_write(path, body):
 
 def checkpoint(conn, a):
     root, project = project_root(a), project_key(a)
+    requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                      if os.name == 'nt' else None)
     milestone = single_line(require_string(a, 'milestone', 250))
     gate = single_line(require_string(a, 'gate', 250))
     result = require_string(a, 'last_result', 40)
@@ -323,9 +365,20 @@ def checkpoint(conn, a):
         # serializes the read-compare-replace sequence across hosts.
         conn.execute('BEGIN IMMEDIATE')
     try:
+        if os.name == 'nt' and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE and requested_root is not None:
+            try:
+                _pins, _ = orbit_windows_fs.pin_source_root(requested_root, expected_path=root)
+                _pins.close()
+            except OSError as exc:
+                raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
         prior = snapshot(root)
         if prior['exists']:
-            full = safe_checkpoint_path(root).read_text(encoding='utf-8')
+            if os.name == 'nt' and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+                full = _win_read_checkpoint(root, windows_requested_root=requested_root)
+                if full is None:
+                    raise ValueError('Existing checkpoint disappeared before update')
+            else:
+                full = safe_checkpoint_path(root).read_text(encoding='utf-8')
             if START not in full or END not in full or full.index(START)>full.index(END):
                 return {'status':'EXISTING_UNMANAGED_STATE', 'message':'Will not overwrite .orbit/STATE.md owned by another workflow', 'revision':prior['revision']}
             prefix = full[:full.index(START)]
@@ -340,10 +393,28 @@ def checkpoint(conn, a):
         if a.get('expected_revision') != prior['revision']:
             return {'status':'STALE_REVISION', 'revision':prior['revision']}
         path = safe_checkpoint_path(root)
-        path.parent.mkdir(mode=0o700, exist_ok=True)
-        if path.parent.is_symlink() or path.is_symlink():
-            raise ValueError('Symlink checkpoint forbidden')
-        atomic_write(path, new_body)
+        if os.name == 'nt' and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+            req = root if requested_root is None else requested_root
+            try:
+                pins, dir_handle = orbit_windows_fs.pin_source_root(req, expected_path=root)
+            except OSError as exc:
+                raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
+            with pins:
+                try:
+                    orbit_handle, _created = orbit_windows_fs.pin_or_create_child(pins, dir_handle, '.orbit')
+                    try:
+                        fd, _ = orbit_windows_fs.open_source_file_fd(orbit_handle, 'STATE.md')
+                        os.close(fd)
+                    except FileNotFoundError:
+                        pass
+                except OSError as exc:
+                    raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
+                atomic_write(path, new_body)
+        else:
+            path.parent.mkdir(mode=0o700, exist_ok=True)
+            if path.parent.is_symlink() or path.is_symlink():
+                raise ValueError('Symlink checkpoint forbidden')
+            atomic_write(path, new_body)
         return {'status':'SAVED', 'revision':hashlib.sha256(new_body.encode('utf-8')).hexdigest()}
     finally:
         if confirmed:
@@ -1048,7 +1119,9 @@ def execute(conn, name, a):
         return orbit_agent_factory.candidate(root, project, a, windows_requested_root=requested_root)
     if name == "orbit_project_transfer":
         root=project_root(a)
-        return orbit_portable.transfer(conn,root,project_key(a),a,snapshot(root))
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
+        return orbit_portable.transfer(conn,root,project_key(a),a,snapshot(root, windows_requested_root=requested_root))
     if name in {'orbit_research_source_save','orbit_research_context'}:
         root = project_root(a)
         project = project_key(a)
