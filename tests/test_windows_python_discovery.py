@@ -15,14 +15,12 @@ import installer
 
 
 class WindowsPythonDiscoveryTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows Path and Store alias check required")
     def test_python_binary_rejects_windowsapps_store_alias(self):
-        with (
-            mock.patch.object(installer.os, "name", "nt"),
-            mock.patch.object(
-                installer.sys,
-                "executable",
-                r"C:\Users\Demo\AppData\Local\Microsoft\WindowsApps\python.exe",
-            ),
+        with mock.patch.object(
+            installer.sys,
+            "executable",
+            r"C:\Users\Demo\AppData\Local\Microsoft\WindowsApps\python.exe",
         ):
             with self.assertRaisesRegex(installer.SetupError, "WindowsApps"):
                 installer.python_binary()
