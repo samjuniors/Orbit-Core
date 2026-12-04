@@ -125,3 +125,95 @@ class WindowsMissionInteropTests(unittest.TestCase):
                 self.assertEqual(state, mission.LOCK_UNSAFE)
         finally:
             kernel32.CloseHandle(held)
+
+    def test_precreated_permissive_dacl_mutex_blocks_concurrent_acquisition(self):
+        import ctypes
+        from ctypes import wintypes
+
+        class SECURITY_ATTRIBUTES(ctypes.Structure):
+            _fields_ = [
+                ('nLength', wintypes.DWORD),
+                ('lpSecurityDescriptor', ctypes.c_void_p),
+                ('bInheritHandle', wintypes.BOOL),
+            ]
+
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = (
+            wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,
+        )
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+        kernel32.CreateMutexW.argtypes = (ctypes.POINTER(SECURITY_ATTRIBUTES), wintypes.BOOL, wintypes.LPCWSTR)
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+
+        sd = ctypes.c_void_p()
+        # Permissive Everyone:GA mimics pre-created object squatting: Orbit must refuse concurrent start.
+        ok = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            'D:(A;;GA;;;WD)', 1, ctypes.byref(sd), None,
+        )
+        self.assertTrue(ok)
+        sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), sd, False)
+        squatted = kernel32.CreateMutexW(ctypes.byref(sa), False, self.legacy_name)
+        kernel32.LocalFree(sd)
+        self.assertTrue(squatted)
+        try:
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_HELD)
+        finally:
+            kernel32.CloseHandle(squatted)
+
+    def test_crashed_holder_releases_mutex_for_recovery(self):
+        holder = subprocess.Popen(
+            [
+                sys.executable, '-c',
+                (
+                    'import sys, time; '
+                    'sys.path[:0] = [sys.argv[2], sys.argv[3]]; '
+                    'import orbit_autopilot_mission as m; '
+                    'cm = m._mission_lock(sys.argv[1], "sample", "upgrade-test"); '
+                    'state = cm.__enter__(); '
+                    'print(state, flush=True); '
+                    'time.sleep(30)'
+                ),
+                str(self.root), str(ROOT / 'scripts'), str(ROOT / 'source' / 'runtime'),
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            ready = holder.stdout.readline().strip()
+            self.assertEqual(ready, mission.LOCK_ACQUIRED)
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_HELD)
+            holder.kill()
+            holder.wait(timeout=10)
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_ACQUIRED)
+        finally:
+            if holder.poll() is None:
+                holder.kill()
+                holder.wait(timeout=10)
+            holder.stdout.close()
+            holder.stderr.close()
+
+    def test_mutex_handle_not_inherited_by_child_subprocess(self):
+        child = None
+        with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+            self.assertEqual(state, mission.LOCK_ACQUIRED)
+            child = subprocess.Popen(
+                [sys.executable, '-c', 'import sys, time; print("READY", flush=True); time.sleep(10)'],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, close_fds=False,
+            )
+            self.assertEqual(child.stdout.readline().strip(), 'READY')
+        try:
+            # Parent exited _mission_lock; if the handle leaked by inheritance to `child`,
+            # this re-acquisition would erroneously return LOCK_HELD while `child` stays alive.
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as reacquired:
+                self.assertEqual(reacquired, mission.LOCK_ACQUIRED)
+        finally:
+            if child is not None:
+                child.kill()
+                child.wait(timeout=10)
+                child.stdout.close()
+                child.stderr.close()
