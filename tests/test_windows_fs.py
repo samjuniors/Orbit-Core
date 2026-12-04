@@ -486,6 +486,51 @@ class WindowsFilesystemTests(unittest.TestCase):
             orbit_windows_fs.write_new_file(target, "two")
         self.assertEqual(target.read_text(encoding="utf-8"), "one")
 
+    def test_mcp_security_review_rejects_reparse_ancestor_in_original_selection(self):
+        canonical = self.root / "nested"
+        canonical.mkdir()
+        (canonical / "secret.py").write_text("api_key = 'supersecretvalue1234'\n", encoding="utf-8")
+        alias = Path(self.temp.name) / "sec-alias"
+        self._junction(alias, self.root)
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        args = {
+            "project_root": str(alias / "nested"),
+            "project": "sample",
+            "objective": "Review API security",
+            "project_profile": {"product_type": "api-service"},
+            "permission_state": "APPROVED",
+            "scan_source": True,
+        }
+        result = orbit_mcp.execute(conn, "orbit_security_review_plan", args)
+        scan = result["static_scan"]
+        self.assertEqual(scan["status"], "HOLD_UNSAFE_PROJECT_PATH")
+        self.assertEqual(scan["findings"], [])
+        self.assertEqual(scan["source_files_scanned"], 0)
+        self.assertIsNone(scan["source_snapshot_sha256"])
+
+    def test_mcp_visual_inventory_rejects_reparse_ancestor_in_original_selection(self):
+        canonical = self.root / "nested"
+        canonical.mkdir()
+        src = canonical / "src"
+        src.mkdir()
+        (src / "App.tsx").write_text("export const App = () => null;\n", encoding="utf-8")
+        alias = Path(self.temp.name) / "ui-alias"
+        self._junction(alias, self.root)
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        import orbit_intake
+        orbit_intake.setup(conn)
+        args = {
+            "project_root": str(alias / "nested"),
+            "project": "sample",
+            "product_type": "web-app",
+            "include_ui_inventory": True,
+        }
+        with self.assertRaisesRegex(ValueError, "pin the project root safely"):
+            orbit_mcp.execute(conn, "orbit_decision_route", args)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -293,6 +293,15 @@ class SourceAuditTests(unittest.TestCase):
         self.assertIn("race.py", result["unreadable_paths"])
         self.assertNotIn("SECRET_OUTSIDE_ROOT", json.dumps(result))
 
+    @unittest.skipUnless(__import__("os").name == "nt", "Windows source walk budget test")
+    def test_windows_source_scan_enforces_max_total_entries_across_empty_dirs(self):
+        for i in range(15):
+            (self.root / f"dir_{i:02d}").mkdir()
+        with mock.patch.object(orbit_source_audit, "MAX_TOTAL_ENTRIES", 6):
+            result = orbit_source_audit.scan_source(self.root)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertTrue(result["truncated"])
+
 
 if __name__ == "__main__":
     unittest.main()

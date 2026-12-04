@@ -252,6 +252,9 @@ def _visual_win_api():
         kernel32.GetFileInformationByHandleEx.argtypes = (
             wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
         kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+        kernel32.GetFinalPathNameByHandleW.argtypes = (
+            wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
+        kernel32.GetFinalPathNameByHandleW.restype = wintypes.DWORD
         ntdll.NtCreateFile.argtypes = (
             ctypes.POINTER(wintypes.HANDLE), wintypes.ULONG, ctypes.POINTER(ObjectAttributes),
             ctypes.POINTER(IoStatusBlock), ctypes.c_void_p, wintypes.ULONG, wintypes.ULONG,
@@ -327,7 +330,22 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
     return handle.value
 
 
-def _visual_pin_root(base):
+def _visual_win_final_path(handle):
+    import os
+    ctypes, _, kernel32, *_ = _visual_win_api()
+    buf = ctypes.create_unicode_buffer(32768)
+    length = kernel32.GetFinalPathNameByHandleW(handle, buf, len(buf), 0)
+    if not length or length >= len(buf):
+        raise UnsafeVisualSourceError("Unable to verify pinned root final path")
+    value = buf.value
+    if value.startswith("\\\\?\\UNC\\"):
+        value = "\\\\" + value[8:]
+    elif value.startswith("\\\\?\\"):
+        value = value[4:]
+    return os.path.normcase(os.path.normpath(value))
+
+
+def _visual_pin_root(base, *, expected_path=None):
     """Open the project root once, proving no component is a link or reparse point.
 
     POSIX walks every component of the resolved absolute path from "/" with
@@ -354,6 +372,10 @@ def _visual_pin_root(base):
                 child = _visual_win_open_relative(handle, part, directory=True)
                 kernel32.CloseHandle(handle)
                 handle = child
+            if expected_path is not None:
+                expected = os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(expected_path))))
+                if _visual_win_final_path(handle) != expected:
+                    raise UnsafeVisualSourceError("Pinned root does not match expected canonical path")
         except BaseException:
             kernel32.CloseHandle(handle)
             raise
@@ -419,7 +441,7 @@ _WALK_MAX_TOTAL_ENTRIES = 200000
 _WALK_MAX_DEPTH = 64
 
 
-def _visual_walk(base, skipped=None, unreadable=None, truncated=None):
+def _visual_walk(base, skipped=None, unreadable=None, truncated=None, *, expected_path=None):
     """Yield relative entries through pinned handles; callers may prune dirs.
 
     Optional mutable lists receive skipped symlink/reparse counts and unreadable
@@ -440,7 +462,7 @@ def _visual_walk(base, skipped=None, unreadable=None, truncated=None):
     import stat
     from pathlib import PurePosixPath
     try:
-        root = _visual_pin_root(base)
+        root = _visual_pin_root(base, expected_path=expected_path)
     except OSError as exc:
         raise ValueError("Unable to pin the project root safely") from exc
     try:
@@ -580,7 +602,7 @@ def _open_visual_source(directory, name):
     return stream, metadata
 
 
-def scan_visual_project(root):
+def scan_visual_project(root, *, windows_requested_root=None):
     """Read source as untrusted bytes; return bounded heuristic UI inventory.
 
     Does not execute project code, fetch registries, follow unsafe project paths,
@@ -603,6 +625,14 @@ def scan_visual_project(root):
     # Windows: never resolve(); it would follow a junction/symlink root or ancestor
     # before _visual_pin_root could reject it. abspath is lexical only.
     base = Path(os.path.abspath(base)) if os.name == "nt" else base.resolve(strict=True)
+    walk_base = base
+    expected_base = None
+    if os.name == "nt" and windows_requested_root is not None:
+        requested = Path(windows_requested_root)
+        if requested.is_symlink() or not requested.is_dir():
+            raise ValueError("Expected an existing non-symlink project root")
+        walk_base = Path(os.path.abspath(requested))
+        expected_base = base
 
     hashes = hashlib.sha256()
     scanned = []
@@ -622,7 +652,7 @@ def scan_visual_project(root):
     max_files, max_bytes, max_entries = 160, 4 * 1024 * 1024, 2400
 
     walk_truncated = [False]
-    walker = _visual_walk(base, truncated=walk_truncated)
+    walker = _visual_walk(walk_base, truncated=walk_truncated, expected_path=expected_base)
     try:
         for rel_dir, directory, dirs, names in walker:
             depth = len(rel_dir)

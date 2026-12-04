@@ -72,3 +72,56 @@ class WindowsMissionInteropTests(unittest.TestCase):
             self.assertEqual(state, 'ACQUIRED')
             self.assertEqual(self.child(script, self.legacy_name), 'HELD')
         self.assertEqual(self.child(script, self.legacy_name), 'ACQUIRED')
+
+    def test_precreated_wrong_object_type_fails_closed(self):
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32.CreateEventW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel32.CreateEventW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        event = kernel32.CreateEventW(None, False, False, self.legacy_name)
+        self.assertTrue(event)
+        try:
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_UNSAFE)
+        finally:
+            kernel32.CloseHandle(event)
+
+    def test_precreated_restrictive_dacl_mutex_fails_closed(self):
+        import ctypes
+        from ctypes import wintypes
+
+        class SECURITY_ATTRIBUTES(ctypes.Structure):
+            _fields_ = [
+                ('nLength', wintypes.DWORD),
+                ('lpSecurityDescriptor', ctypes.c_void_p),
+                ('bInheritHandle', wintypes.BOOL),
+            ]
+
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = (
+            wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,
+        )
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+        kernel32.CreateMutexW.argtypes = (ctypes.POINTER(SECURITY_ATTRIBUTES), wintypes.BOOL, wintypes.LPCWSTR)
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+
+        sd = ctypes.c_void_p()
+        # Explicit deny on MUTEX_ALL_ACCESS for Everyone so CreateMutexW fails closed on existing object.
+        ok = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            'D:(D;;GA;;;WD)(A;;0x120001;;;WD)', 1, ctypes.byref(sd), None,
+        )
+        self.assertTrue(ok)
+        sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), sd, False)
+        held = kernel32.CreateMutexW(ctypes.byref(sa), False, self.legacy_name)
+        kernel32.LocalFree(sd)
+        self.assertTrue(held)
+        try:
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_UNSAFE)
+        finally:
+            kernel32.CloseHandle(held)

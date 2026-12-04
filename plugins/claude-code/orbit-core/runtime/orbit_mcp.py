@@ -1015,12 +1015,15 @@ def execute(conn, name, a):
         return orbit_team_builder.preview(conn,root,project_key(a),a)
     if name=='orbit_security_review_plan':
         root=project_root(a)
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
         result = orbit_security_review.plan(a['project_profile'], a['objective'],
             permission_state=a.get('permission_state','UNKNOWN'),
             available_security_tools=a.get('available_security_tools'))
         if a.get('scan_source') is True:
             result['static_scan'] = orbit_security_review.scan_project(
-                root, permission_state=a.get('permission_state','UNKNOWN'))
+                root, permission_state=a.get('permission_state','UNKNOWN'),
+                windows_requested_root=requested_root)
         return result
     if name in {'orbit_autopilot_charter','orbit_autopilot_next','orbit_autopilot_decision'}:
         root=project_root(a)
@@ -1084,7 +1087,10 @@ def execute(conn, name, a):
                             'qa_plan_scope' in a or
                             'ui_coverage_packet' in a)
             if wants_inventory or wants_review:
-                inventory = (orbit_specialists.scan_visual_project(root)
+                requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                                  if os.name == 'nt' else None)
+                inventory = (orbit_specialists.scan_visual_project(
+                    root, windows_requested_root=requested_root)
                              if kind in orbit_specialists.VISUAL else None)
                 if wants_inventory:
                     extras['ui_inventory'] = inventory if inventory is not None else {
