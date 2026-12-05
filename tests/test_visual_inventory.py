@@ -172,8 +172,16 @@ class VisualInventoryTests(unittest.TestCase):
             encoding="utf-8")
         (outside / "OutsideOnly.tsx").write_text("export const x = 1;", encoding="utf-8")
 
+        rename_refused = []
+
         def swap():
-            components.rename(self.root / "src/components-original")
+            try:
+                components.rename(self.root / "src/components-original")
+            except PermissionError:
+                if os.name != "nt":
+                    raise
+                rename_refused.append(True)
+                return
             self._install_directory_link(components, outside)
 
         try:
@@ -181,13 +189,18 @@ class VisualInventoryTests(unittest.TestCase):
             result = self._scan_with_swap_on_open(self.root, swap, trigger="Button.tsx")
         except self.DirectoryLinkUnavailable as exc:
             self.skipTest(f"Directory symlink/junction unavailable: {exc}")
-        self.assertTrue((components / "OutsideOnly.tsx").exists(), "swap did not redirect path")
         dumped = json.dumps(result)
         self.assertNotIn("OutsideSecretComponent", dumped)
         self.assertNotIn("OutsideOnly", dumped)
-        # The open stayed on the held directory handle: the original file was read.
-        self.assertIn("src/components/Button.tsx", result["component_files"])
-        self.assertEqual(result["icon_families_imported_hint"].get("lucide"), 1)
+        if rename_refused:
+            # Verify the held handle caused the refusal by renaming once the scan ends.
+            components.rename(self.root / "src/components-original")
+            (self.root / "src/components-original").rename(components)
+        else:
+            self.assertTrue((components / "OutsideOnly.tsx").exists(), "swap did not redirect path")
+            # The open stayed on the held directory handle: the original file was read.
+            self.assertIn("src/components/Button.tsx", result["component_files"])
+            self.assertEqual(result["icon_families_imported_hint"].get("lucide"), 1)
 
     def test_project_root_ancestor_swap_during_scan_reads_no_outside_file(self):
         holder = self.root.parent / "holder"

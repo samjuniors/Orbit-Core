@@ -223,7 +223,26 @@ _SOURCE_PATTERNS = (
 )
 
 
-def scan_project(root, *, permission_state="UNKNOWN"):
+def _unsafe_project_path_scan(max_files, max_bytes, max_entries):
+    return {
+        "status": "HOLD_UNSAFE_PROJECT_PATH",
+        "findings": [], "findings_status": "NOT_SCANNED",
+        "source_files_scanned": 0, "source_bytes_scanned": 0,
+        "source_snapshot_sha256": None,
+        "source_snapshot_keyed_per_process": True,
+        "source_revision_verified": False,
+        "partial_reasons": ["UNSAFE_PROJECT_ROOT_OR_REPARSE_POINT"],
+        "scan_limits": {"max_files": max_files, "max_bytes": max_bytes,
+                        "max_entries": max_entries, "max_findings": 120},
+        "source_text_returned": False, "secret_values_returned": False,
+        "project_code_executed": False, "network_accessed": False,
+        "tool_installed_or_invoked": False, "penetration_test_performed": False,
+        "security_certification": False,
+        "next": "Select an ordinary local project directory without symlinks or Windows reparse points.",
+    }
+
+
+def scan_project(root, *, permission_state="UNKNOWN", windows_requested_root=None):
     """Run bounded, local-only source pattern checks under an approved workspace.
 
     Findings are likely indicators, not verified vulnerabilities. This scanner
@@ -244,10 +263,18 @@ def scan_project(root, *, permission_state="UNKNOWN"):
             "network_accessed": False,
         }
     base = Path(root)
-    if base.is_symlink() or not base.is_dir():
+    if ".." in base.parts or base.is_symlink() or not base.is_dir():
         raise ValueError("Expected an existing non-symlink project root")
     base = Path(os.path.abspath(base)) if os.name == "nt" else base.resolve(strict=True)
     max_files, max_bytes, max_entries = 240, 8 * 1024 * 1024, 4000
+    walk_base = base
+    expected_base = None
+    if os.name == "nt" and windows_requested_root is not None:
+        requested = Path(windows_requested_root)
+        if ".." in requested.parts or requested.is_symlink() or not requested.is_dir():
+            return _unsafe_project_path_scan(max_files, max_bytes, max_entries)
+        walk_base = Path(os.path.abspath(requested))
+        expected_base = base
     files_seen = 0
     bytes_read = 0
     entries_seen = 0
@@ -255,9 +282,23 @@ def scan_project(root, *, permission_state="UNKNOWN"):
     findings = []
     snapshot = hmac.new(_SNAPSHOT_KEY, digestmod=hashlib.sha256)
     walk_truncated = [False]
-    walker = orbit_specialists._visual_walk(base, truncated=walk_truncated)
+    walk_skipped = [0]
+    walk_unreadable = []
+    walker = orbit_specialists._visual_walk(
+        walk_base, skipped=walk_skipped, unreadable=walk_unreadable,
+        truncated=walk_truncated, expected_path=expected_base)
     try:
-        for rel_dir, directory, dirs, names in walker:
+        try:
+            first_entry = next(walker)
+        except StopIteration:
+            first_entry = None
+        except ValueError:
+            if os.name == "nt" and windows_requested_root is not None:
+                return _unsafe_project_path_scan(max_files, max_bytes, max_entries)
+            raise
+        entries_iter = ([first_entry] if first_entry is not None else [])
+        import itertools
+        for rel_dir, directory, dirs, names in itertools.chain(entries_iter, walker):
             if len(rel_dir) >= 10:
                 dirs[:] = []
                 reasons.add("MAX_DIRECTORY_DEPTH")
@@ -357,7 +398,12 @@ def scan_project(root, *, permission_state="UNKNOWN"):
         "source_snapshot_sha256": snapshot.hexdigest(),
         "source_snapshot_keyed_per_process": True,
         "source_revision_verified": False,
-        "partial_reasons": sorted(reasons | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())),
+        "partial_reasons": sorted(
+            reasons
+            | ({"WALK_ENTRY_BUDGET"} if walk_truncated[0] else set())
+            | ({"SYMLINK_OR_REPARSE_SKIPPED"} if walk_skipped[0] else set())
+            | ({"UNREADABLE_DIRECTORY"} if walk_unreadable else set())
+        ),
         "scan_limits": {"max_files": max_files, "max_bytes": max_bytes,
                         "max_entries": max_entries, "max_findings": 120},
         "source_text_returned": False,

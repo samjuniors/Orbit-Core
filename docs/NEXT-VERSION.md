@@ -1,5 +1,24 @@
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
+## 2026-12-04 — Phase 2 security verification, Windows Python discovery & host acceptance (v0.34.0 HOLD)
+
+- **Branch & PR:** `fix/v034-183-security-review-containment` ([PR #209](https://github.com/samjuniors/Orbit-Core/pull/209), targeting PR #191 `claude/funny-bell-sxccz9`), continuing from Phase 1 commit `a274542`.
+- **Phase 2 hardening & tests:** Hardened `Orbit.ps1` and `installer.py` (`orbit.cmd` / `Orbit Update Manager.cmd` + `python_binary()` + legacy `py -3` batch hash allowlist) against Microsoft Store `WindowsApps` aliases (`tests/test_windows_python_discovery.py` + `tests/test_windows_setup_launcher.py` PASS); added `#184` legacy-downgrade-reupgrade continuity, DPAPI unavailable/wrong-user fail-closed `HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE` (zero plaintext fallback), and WAL concurrency tests (`tests/test_windows_source_key.py`); added `#189` crash-recovery, handle non-inheritance, and permissive-DACL squatting tests (`tests/test_windows_mission_interop.py`); ran `50/50` clean Windows MCP stress iterations (`#188`); verified Claude Code CLI `2.1.332` `--plugin-dir` consent denial + read-only `orbit_project_scan` & `orbit_project_resume` (`PASS`), Antigravity CLI default MCP denial (`CLI PARTIAL PASS`; IDE GUI `NOT VERIFIED`), and Codex CLI flag acceptance (`BLOCKED` at 401 auth).
+- **Still open before release:** Independent review sign-off on PR `#209` and PR `#191` (`12/19` threads open), multi-account DPAPI (`#184`) and cross-user/session/UAC mutex (`#189`) manual tests, owner decision on fresh-profile DPAPI downgrade fail-closed tradeoff and static plugin `"command": "python"` Store risk, `#188` root cause, interactive Antigravity IDE GUI & authenticated Codex checks.
+- **Disposition: v0.34.0 remains HOLD.** See [RELEASE-ACCEPTANCE-v0.34.0.md](RELEASE-ACCEPTANCE-v0.34.0.md) and [AGENT-HANDOFF.md](AGENT-HANDOFF.md).
+
+## 2026-12-04 — Phase 1 security review of PR #209 (v0.34.0 HOLD)
+
+- **PR #209 audit & hardening (`fix/v034-183-security-review-containment`):** Independent review of `5e9762a` uncovered and fixed: (1) missing local fixed NTFS / UNC / `VolumeSerialNumber` validation in `orbit_specialists._visual_pin_root`; (2) `..` path-segment bypass over junctions in `orbit_mcp.project_root` and security/visual scanners; (3) permissive `share=7` / swallowed Windows `unreadable` dirs / omitted `partial_reasons` (`SYMLINK_OR_REPARSE_SKIPPED`, `UNREADABLE_DIRECTORY`) in `_visual_walk`, `scan_project`, and `scan_visual_project`; (4) `.orbit` NTFS junction bypass in `orbit_mcp.checkpoint` and `snapshot()`.
+- **Open blockers & gates:** `#184` second-user DPAPI & downgrade tradeoff approval, `#189` cross-user/session/UAC mutex security, `#188` uncaptured original crash root cause (Windows stress `20/20` PASS), Windows Store `python.exe` alias in `Orbit.ps1` / Antigravity & Codex plugins, interactive Antigravity IDE GUI / Claude Code / Codex acceptance, and independent security sign-off on PR #209 & PR #191 (`12/19` threads open).
+- **Disposition: v0.34.0 remains HOLD.**
+
+## 2026-12-04 — v0.34.0 security & Antigravity acceptance update (HOLD)
+
+- **Branch / PR status:** Integrated PR `#191` (`claude/funny-bell-sxccz9`, head `1e00fecd`, CI [#47079582630](https://github.com/samjuniors/Orbit-Core/actions/runs/47079582630) 7/7 PASS) had an active `#183` Windows junction-bypass defect in `orbit_security_review_plan` and `orbit_decision_route` (`project_root(a)` called `.resolve()` before `scan_project` / `scan_visual_project`). Fixed and regression-tested on `fix/v034-183-security-review-containment` (branched from `1e00fecd`, stacked onto `#191`), along with missing Windows `MAX_TOTAL_ENTRIES` empty-dir test (`#9/#15`) and pre-created wrong-type/restrictive-DACL mutex fail-closed tests (`#189`). Synced `plugins/claude-code/orbit-core/runtime/` and rebuilt `ORBIT-Claude-Desktop-v0.34.0.mcpb`.
+- **Antigravity host gate (`agy 1.5.20`, disposable project & `ORBIT_LOCAL_DB`):** Built v0.34.0 Antigravity plugin passed `agy plugin validate --strict --json` (exit 0; 1 non-blocking `no logo` note). Live signed-in `agy -p` discovered all `59` `orbit-core-v034` tools, surfaced `instructions.md`, enforced `request-review` auto-denial, executed scoped multi-step plan/scope-check/fix/unittest/checkpoint, resumed checkpoint/task state across restart, honored opt-out (`0` MCP calls), rejected `../` traversal, and excluded a Windows junction from `orbit_security_review_plan`. Open risks: plugin `mcp_config.json` defaults to bare `"python"` (hits Windows Store stub on fresh profiles without `ORBIT_PYTHON`), Antigravity IDE GUI flows are unverified, DPAPI downgrade-then-re-upgrade loss (`#184`) and second-user profile + cross-user/session mutex behavior (`#189`) remain open, and 12/19 PR `#191` review threads remain open awaiting human/security sign-off.
+- **Disposition: v0.34.0 remains HOLD.** See [RELEASE-ACCEPTANCE-v0.34.0.md](RELEASE-ACCEPTANCE-v0.34.0.md) and [AGENT-HANDOFF.md](AGENT-HANDOFF.md).
+
 ## 2026-12-03 — integrated candidate update (HOLD)
 
 The Windows/POSIX repair stack from draft PRs #206 → #207 → #208 has been merged into the main-based integrated candidate PR #191 at `e7de9299f2c4422b14018882a9a326ca4b77b24d` (parents `5c0e8c6` and `4ec7d29`) and pushed as head `90f3d1b8bcb35d1890007ba5f45a747fd93707cd`; no conflicts were reported. PR #191 remains a draft and is not merged to `main`.
@@ -265,3 +284,61 @@ The current verified base is #207 at `26cf7ef1990e15f927f7849740601fd31468c43d`,
 ## 2026-12-03 ? PR #208 Windows DPAPI publication gate
 
 Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; source audit 12 PASS / 3 skips; Claude plugin parity 5/5. Desktop MCPB strict source parity and local release ZIP/checksum builds PASS. Committed/pushed as `27357a0b0d0ee65358e06f5193109af2ac671851`; exact-head CI #47060836710 is queued. Independent security/host acceptance is pending. Fresh Windows profiles cannot downgrade to pre-DPAPI releases without changing snapshot-key continuity; explicit release acceptance is required. v0.34.0 remains HOLD.
+
+
+## 2026-12-04 22:20 IST — current v0.34.0 gate update
+
+- Draft #209 current head 76842254edf415307be26d78846a9f0a7b50b899; exact-head CI [#47294271781](https://github.com/samjuniors/Orbit-Core/actions/runs/47294271781) passed 7/7 (Ubuntu Python 3.10–3.13, Windows Python 3.12, MCP stress Python 3.10/3.13). Windows: 1,022 tests, 44 skips; 12 published-version upgrade rehearsals and extracted ZIP/stdio smoke passed. This is automated CI evidence, not independent security approval.
+- Phase 2 includes Windows Setup interpreter discovery/Store alias rejection, DPAPI legacy continuity and fail-closed tests, WAL concurrency, mission mutex adversarial/recovery tests, and 50/50 local Windows MCP teardown stress as recorded by the worktree handoff. Host results recorded: Claude Code CLI PASS; Antigravity CLI PARTIAL / IDE GUI NOT VERIFIED; Codex CLI BLOCKED by 401 missing auth. Cross-user/second-profile DPAPI and mutex multi-session/UAC checks remain NOT RUN.
+- Open release risks: fresh DPAPI-only profile downgrade/re-upgrade loses source-snapshot digest continuity and needs owner acceptance; static Codex/Antigravity plugin manifests still use bare command=python and can encounter Windows Store alias on fresh profiles; #188 original native crash cause remains uncaptured; independent review of #209 and #191 not recorded; main branch remains unprotected.
+- Current official host docs confirm Codex MCP configuration is shared across Codex CLI/Desktop/IDE and stored in config.toml; Antigravity CLI/IDE uses MCP JSON config and serverUrl for remote transport; Anthropic API MCP connector is HTTP-only and cannot directly launch local stdio. Keep host adapters distinct and acceptance surface-specific. Sources: [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), [Antigravity MCP](https://antigravity.google/docs/mcp?app=antigravity), [Anthropic MCP connector](https://docs.anthropic.com/en/docs/agents-and-tools/mcp-connector).
+- Disposition: v0.34.0 HOLD. No release until independent review, cross-user/profile acceptance, fresh-profile downgrade decision, IDE GUI/Codex authenticated acceptance, #188 disposition, and branch governance gates are resolved.
+
+
+## 2026-12-05 - Current v0.34.0 release gate (supersedes earlier handoff snapshots)
+
+**Canonical repository:** `samjuniors/Orbit-Core`
+**Active branch:** `fix/v034-183-security-review-containment`
+**Stack:** PR #209 (draft) targets integrated candidate PR #191 (draft).
+**Current branch head:** `370f8b95c58e54fc1c307db7b9d8096a2828ac33` (`docs(release): record Windows containment CI pass`).
+**Release disposition: HOLD.** No merge, tag, publication, install or deployment is authorized by this status.
+
+### Implemented and verified
+
+- PR #209 Phase 3 commit `5c2b2a485dea16167f5e48d041468e2d710436fc` pins Windows source-key/database admission to the already-pinned parent directory handle; key reads deny write sharing and request `READ_CONTROL`, while SQLite/WAL-compatible database sharing is retained.
+- PR #209 Phase 4 commit `64bce1e6a975d24bc2858d654f5064f4731d2357` removes the pathname `CreateDirectoryW` fallback from `orbit_windows_fs.ensure_directories`; descendant directories are created with strict `NtCreateFile` relative to held parent handles. Regressions prove the path-based helper is not called.
+- Claude Code runtime mirror synchronized; desktop MCPB rebuilt. Native Windows Python 3.13 full suite: **1,023 tests, 74 skipped, 0 failures**. Focused Windows filesystem/source-key/audit/walk-budget tests: **84 tests, 3 skipped, 0 failures**. Plugin parity + Windows filesystem: **41/41 PASS**.
+- Strict desktop bundle parity, release readiness, release build verification, disposable Universal ZIP install/MCP stdio smoke (59 tools), and Antigravity CLI 1.5.24 strict ZIP validation all PASS. Antigravity validator reports zero errors/warnings and one informational note: no logo is supplied, so the host uses a generic icon.
+- Local unpublished candidate hashes: MCPB `2C3C836EBFC5C1BA9757ABCC8E8DC55883B6CD428BBB596C6E6A39FB186DE141`; Universal ZIP `48ba5dbe88bbab957839ad49b0189a5ade73fe8e073ed43130567b1ee53932e4`; Antigravity ZIP `3815b3c2f211eaebbe4b6ccfc64846f4cefa72e4607dfc2153ca83af69b3d0c6`; Plugin Suite ZIP `497630d6e7a85f59cb7e7f75ce64e010b9a5f276e1de76c60081f9c5ab0f6e80`. Previous local candidate archives/checksums retained under `dist/previous-20261205-phase4-prebuild/`.
+- PR #191 inline review threads: **19/19 resolved** with implementation/test/CI evidence. This does not close issue-level security gates.
+- Exact-head CI for code commit `64bce1e6a975d24bc2858d654f5064f4731d2357`: [#47509441089](https://github.com/samjuniors/Orbit-Core/actions/runs/47509441089) **7/7 PASS** (Ubuntu Python 3.10-3.13, Windows Python 3.12, MCP stress Python 3.10/3.13). Exact-head CI for current docs commit `370f8b95c58e54fc1c307db7b9d8096a2828ac33`: [#47510225283](https://github.com/samjuniors/Orbit-Core/actions/runs/47510225283) **7/7 PASS**.
+
+### Open security and acceptance gates (all remain OPEN)
+
+- **#183 - filesystem containment:** independent security review and adversarial acceptance remain outstanding. Windows source audit requires fixed local NTFS and fails closed on unsupported volumes; ReFS/SMB are unsupported. Owner must explicitly accept the POSIX same-UID rename threat boundary or require a stronger isolation model.
+- **#184 - source snapshot key privacy/continuity:** independent review and second-Windows-user/DPAPI recovery acceptance remain outstanding. Fresh DPAPI-only profiles cannot safely downgrade to pre-DPAPI builds without a continuity hazard. **Proposed, not approved:** treat downgrade to pre-DPAPI releases as unsupported and retain fail-closed behavior rather than adding a plaintext compatibility key. Owner decision required.
+- **#188 - MCP subprocess crash:** 200/200 CI stress iterations on Python 3.10 and 200/200 on Python 3.13 pass, but the original native crash backtrace/core dump was never captured. Keep issue open; regression evidence is not proof of original root cause.
+- **#189 - mission locking:** Global mutex naming and fail-closed DACL/object-type checks pass; cross-user squatting DoS review, UAC split-token and multi-session acceptance remain unverified.
+- **Host acceptance:** Antigravity CLI strict ZIP validation PASS; Antigravity IDE GUI NOT VERIFIED. Authenticated Codex CLI acceptance NOT VERIFIED in the connected Windows shell (`codex` command unavailable; sandbox service process observed). Earlier Claude Code CLI acceptance is recorded as PASS, but current shell does not expose the `claude` command. Do not equate package validation with live IDE acceptance.
+- Independent security review, owner risk acceptance, and branch-governance review remain outstanding. No issues #183/#184/#188/#189 have been closed.
+
+### Next actions
+
+1. Obtain independent security review of the integrated PR #191/#209 code and record its scope/findings.
+2. Obtain owner decision on fresh DPAPI-only downgrade policy; then complete second-user DPAPI recovery acceptance.
+3. Complete cross-user/session/UAC mission-lock acceptance and document the supported user/session contract.
+4. Record an explicit #188 disposition: root cause evidence if recoverable, otherwise owner-approved mitigated-but-unresolved risk with monitoring.
+5. Complete Antigravity IDE GUI and authenticated Codex host acceptance; verify Claude Code plugin-origin behavior on the target host.
+6. Recheck branch protection/required CI policy and final release gates. Keep PRs draft and v0.34.0 on HOLD until all gates and owner sign-off are complete.
+
+## 2026-12-05 — Owner decision (#184) and Phase 5 (#189) checkpoint
+
+- Owner approved the fresh DPAPI-only downgrade policy: downgrade to pre-DPAPI builds is unsupported after a fresh profile creates a DPAPI-only key; keep fail-closed behavior and do not add plaintext compatibility fallback. Provide backup/restore guidance. Existing legacy-key profiles retain their existing compatibility behavior. This is a product policy decision, not second-user recovery or independent security-review evidence.
+- Local Phase 5 mission-lock hardening replaces `CreateMutexW`/`MUTEX_ALL_ACCESS` with `CreateMutexExW` requesting only `SYNCHRONIZE`, preserving the exact global mutex name and legacy contention protocol. Windows Python 3.13 focused mission-lock tests: 7/7 PASS; `git diff --check` PASS. Full suite and exact-head CI pending.
+- PR #209 branch `fix/v034-183-security-review-containment` base `933c8b58bac9cb0faa0c1e065e3077ecff0396fc`; changes are local/uncommitted. Issues #183/#184/#188/#189 remain OPEN; PR #209/#191 remain DRAFT; v0.34.0 remains HOLD.
+## 2026-12-05 — Phase 5 Windows mutex hardening verified locally
+
+- `CreateMutexW` requested `MUTEX_ALL_ACCESS` for existing named objects. The mission lock now uses `CreateMutexExW` with `MUTEX_SYNCHRONIZE` only, preserving the exact global name, contention semantics and legacy interop. Microsoft API references are recorded in the release-acceptance document.
+- Windows Python 3.13 focused mutex tests **7/7 PASS**; full suite **1,023 tests / 74 skipped / 0 failures**. Strict bundle parity, release readiness, release build verification and disposable install/MCP stdio smoke (59 tools) PASS. Universal ZIP SHA-256 `54e9ad60cf368a319f63a83b265f596612167482698fa75691d6ead5d293d151`.
+- Owner approved #184 fresh DPAPI-only downgrade policy: pre-DPAPI downgrade unsupported; retain fail-closed behavior, no plaintext fallback, provide backup/restore guidance. Second-user DPAPI/recovery acceptance remains open.
+- Local changes not yet committed/pushed at this checkpoint. Exact-head CI pending. PR #209/#191 remain DRAFT; issues #183/#184/#188/#189 remain OPEN; v0.34.0 remains HOLD.

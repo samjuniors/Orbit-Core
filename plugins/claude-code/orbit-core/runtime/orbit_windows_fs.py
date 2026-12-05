@@ -37,6 +37,7 @@ if WINDOWS_SAFE:
     _DELETE = 0x00010000
     _FILE_DISPOSITION_INFO_CLASS = 4  # FILE_INFO_BY_HANDLE_CLASS.FileDispositionInfo
     _FILE_LIST_DIRECTORY = 0x0001
+    _FILE_ADD_SUBDIRECTORY = 0x0004
     _FILE_TRAVERSE = 0x0020
     _FILE_READ_ATTRIBUTES = 0x0080
     _FILE_SHARE_READ = 0x00000001
@@ -243,11 +244,15 @@ class PinnedDirectory:
         self.close()
 
 
-def pin_directory(path: Path | str, *, expected_final_path: Path | str | None = None) -> PinnedDirectory:
+def pin_directory(
+    path: Path | str, *, expected_final_path: Path | str | None = None,
+    add_subdirectory: bool = False,
+) -> PinnedDirectory:
     """Open a directory itself (never its reparse target) and deny delete sharing."""
     path = Path(path)
     handle, info = _open_handle(
-        path, _FILE_LIST_DIRECTORY | _FILE_READ_ATTRIBUTES | _READ_CONTROL,
+        path, _FILE_LIST_DIRECTORY | _FILE_READ_ATTRIBUTES | _READ_CONTROL
+        | (_FILE_ADD_SUBDIRECTORY if add_subdirectory else 0),
         _FILE_FLAG_BACKUP_SEMANTICS,
     )
     attrs = info.dwFileAttributes
@@ -267,7 +272,7 @@ def pin_directory(path: Path | str, *, expected_final_path: Path | str | None = 
     return pinned
 
 
-def pin_directory_chain(path: Path | str) -> PinSet:
+def pin_directory_chain(path: Path | str, *, add_subdirectories: bool = False) -> PinSet:
     """Pin every directory from the volume/share root through the project root.
 
     Pinning only the project directory leaves its ancestor path components
@@ -280,7 +285,7 @@ def pin_directory_chain(path: Path | str) -> PinSet:
     try:
         # Open the selected directory before resolving its ancestors. This
         # captures the actual object selected by the first kernel open.
-        selected = pin_directory(original)
+        selected = pin_directory(original, add_subdirectory=add_subdirectories)
         pins.handles.append(selected)
         actual = _final_path(selected.handle)
         resolved = original.resolve(strict=True)
@@ -299,6 +304,9 @@ def pin_directory_chain(path: Path | str) -> PinSet:
         canonical_id = _file_id(canonical_root.handle, resolved)
         if selected_id != canonical_id:
             raise UnsafePathError("Project root identity changed while pinning ancestors", str(original))
+        # The originally selected handle has FILE_ADD_SUBDIRECTORY only when
+        # requested; all ancestor pins retain their least-privilege read access.
+        selected.path = resolved
         pins.root_path = resolved
         return pins
     except Exception:
@@ -308,18 +316,32 @@ def pin_directory_chain(path: Path | str) -> PinSet:
         raise
 
 
-def _source_relative_handle(parent, name, *, directory, create=False, deny_write_sharing=False):
+def _source_relative_handle(
+    parent, name, *, directory, create=False, deny_write_sharing=False,
+    read_control=False, add_subdirectory=False,
+):
     from orbit_specialists import _visual_win_check_handle, _visual_win_open_relative
 
     if parent.closed:
         raise UnsafePathError("Source directory handle is closed")
     _visual_win_check_handle(parent.handle, directory=True)
-    return _visual_win_open_relative(parent.handle, name, directory=directory, strict=True, create=create, deny_write_sharing=deny_write_sharing)
+    return _visual_win_open_relative(
+        parent.handle, name, directory=directory, strict=True, create=create,
+        deny_write_sharing=deny_write_sharing, read_control=read_control,
+        add_subdirectory=add_subdirectory,
+    )
 
 
-def pin_source_child(pins, parent, name, *, create=False, deny_write_sharing=False):
+def pin_source_child(
+    pins, parent, name, *, create=False, deny_write_sharing=False,
+    add_subdirectory=False,
+):
     """Pin one named child directory without resolving any ancestor pathname."""
-    handle = _source_relative_handle(parent, name, directory=True, create=create, deny_write_sharing=deny_write_sharing)
+    handle = _source_relative_handle(
+        parent, name, directory=True, create=create,
+        deny_write_sharing=deny_write_sharing,
+        add_subdirectory=add_subdirectory,
+    )
     try:
         pinned = PinnedDirectory(parent.path / name, handle, None)
         pins.handles.append(pinned)
@@ -381,9 +403,14 @@ def source_directory_entries(parent):
     yield from _visual_win_list(parent.handle)
 
 
-def open_source_file_fd(parent, name):
+def open_source_file_fd(
+    parent, name, *, deny_write_sharing=False, read_control=False,
+):
     """Open a single-link regular source file relative to its pinned parent."""
-    handle = _source_relative_handle(parent, name, directory=False)
+    handle = _source_relative_handle(
+        parent, name, directory=False, deny_write_sharing=deny_write_sharing,
+        read_control=read_control,
+    )
     try:
         info = _BY_HANDLE_FILE_INFORMATION()
         if (not _GetFileInformationByHandle(handle, ctypes.byref(info))
@@ -552,27 +579,32 @@ def ensure_directories(root: Path | str, relative_parts: tuple[str, ...] | list[
     root = Path(root)
     pins = PinSet()
     try:
-        pins = pin_directory_chain(root)
-        current = pins.root_path
-        for part in relative_parts:
+        # Each held parent receives FILE_ADD_SUBDIRECTORY so children can be
+        # created with NtCreateFile relative to that handle. This avoids a
+        # pathname CreateDirectoryW call after pinning, which could traverse a
+        # reparse point installed on the parent in the meantime.
+        pins = pin_directory_chain(root, add_subdirectories=True)
+        # The first handle is the originally selected project directory and,
+        # when requested above, carries FILE_ADD_SUBDIRECTORY. Ancestor handles
+        # remain least-privilege and are retained solely to block replacement.
+        parent = pins.handles[0]
+        for index, part in enumerate(relative_parts):
             if (not isinstance(part, str) or not part or part in {".", ".."}
                     or any(ch in part for ch in "\\/:\x00")):
                 raise ValueError("Invalid directory component")
-            current = current / part
-            # Verify the real final path of every folder: a pinned empty parent
-            # can be turned into a junction, so a path-based create may land
-            # outside the project even though the parent handle is still held.
+            add_subdirectory = index < len(relative_parts) - 1
             try:
-                handle = pin_directory(current, expected_final_path=current)
-            except FileNotFoundError:
-                create_directory(current)
-                try:
-                    handle = pin_directory(current, expected_final_path=current)
-                except UnsafePathError:
-                    _remove_escaped_directory(current)
-                    raise
-            pins.handles.append(handle)
-        return pins, current
+                child = pin_source_child(
+                    pins, parent, part, create=True,
+                    add_subdirectory=add_subdirectory,
+                )
+            except FileExistsError:
+                child = pin_source_child(
+                    pins, parent, part,
+                    add_subdirectory=add_subdirectory,
+                )
+            parent = child
+        return pins, parent.path
     except Exception:
         pins.close()
         raise

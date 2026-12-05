@@ -290,6 +290,18 @@ class WindowsSourceKeyTests(unittest.TestCase):
             self.assertIsNone(handle)
             self.assertEqual(error, 32, "directory writer must fail with ERROR_SHARING_VIOLATION")
 
+    def test_key_and_database_admission_use_only_pinned_relative_opens(self):
+        # Reopening absolute paths after pinning the database directory would
+        # re-traverse ancestors that intentionally allow compatible write opens.
+        with mock.patch.object(
+            winfs, "open_regular_file_fd",
+            side_effect=AssertionError("pathname-based key/database open is forbidden"),
+        ):
+            key = store.load_windows_key(self.db)
+        self.assertIsInstance(key, bytes)
+        self.assertEqual(len(key), 32)
+        self.assertEqual(store.load_windows_key(self.db), key)
+
     def test_key_parent_pin_does_not_exclude_ancestor_directory_writers(self):
         pins, _parent = winfs.pin_source_root(
             self.db_dir, expected_path=str(self.db_dir.resolve(strict=True)),
@@ -302,3 +314,103 @@ class WindowsSourceKeyTests(unittest.TestCase):
             self.assertIsNotNone(
                 handle, f"ancestor directory writer should remain compatible: {error}"
             )
+
+    def test_repeated_migration_downgrade_and_reupgrade_preserve_snapshot_digest(self):
+        import orbit_source_audit
+        project = self.root / "downgrade-project"
+        project.mkdir()
+        (project / "app.py").write_text("x = 42\n", encoding="utf-8")
+        legacy = bytes(range(32))
+        self.key_file.write_bytes(legacy)
+        baseline = orbit_source_audit.scan_source(project, legacy)["inventory_snapshot_sha256"]
+
+        # Upgrade 1: migrates to DPAPI sidecar while preserving legacy copy.
+        first = store.load_windows_key(self.db)
+        self.assertEqual(first, legacy)
+        payload = self.protected_key_file.read_bytes()
+
+        # Simulated downgrade: older binary reads source-snapshot.key directly.
+        downgraded_key = self.key_file.read_bytes()
+        self.assertEqual(
+            orbit_source_audit.scan_source(project, downgraded_key)["inventory_snapshot_sha256"],
+            baseline,
+        )
+
+        # Re-upgrade / restart: reloads and verifies exact match without rotating key.
+        restarted = store.load_windows_key(self.db)
+        self.assertEqual(restarted, legacy)
+        self.assertEqual(self.protected_key_file.read_bytes(), payload)
+        self.assertEqual(
+            orbit_source_audit.scan_source(project, restarted)["inventory_snapshot_sha256"],
+            baseline,
+        )
+
+    def test_dpapi_unavailable_and_wrong_user_fail_closed_no_plaintext_fallback(self):
+        import orbit_mcp
+        project = self.root / "fail-closed-project"
+        project.mkdir()
+        (project / "app.py").write_text("secret = False\n", encoding="utf-8")
+
+        self.db.unlink()
+        conn = orbit_mcp.db_connect()
+        try:
+            # Case 1: DPAPI Protect unavailable during new key creation -> hold without plaintext fallback.
+            with mock.patch.object(store, "_protect", side_effect=OSError("DPAPI Protect unavailable")):
+                self.assertIsNone(store.load_windows_key(self.db))
+                res = orbit_mcp.execute(
+                    conn,
+                    "orbit_project_findings",
+                    {
+                        "project_root": str(project),
+                        "project": "fail-closed-dpapi",
+                        "action": "source_reconcile",
+                        "confirm_read": True,
+                        "confirm_write": True,
+                    },
+                )
+            self.assertEqual(res["status"], "HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE")
+            self.assertFalse(res["data_written"])
+            self.assertFalse(self.key_file.exists())
+            self.assertFalse(self.protected_key_file.exists())
+
+            # Case 2: Wrong-user DPAPI Unprotect failure -> hold without replacing DPAPI blob or writing plaintext.
+            foreign_blob = store._protect(bytes(range(32)))
+            self.protected_key_file.write_bytes(foreign_blob)
+            with mock.patch.object(store, "_unprotect", side_effect=OSError("DPAPI wrong user credentials")):
+                self.assertIsNone(store.load_windows_key(self.db))
+                res = orbit_mcp.execute(
+                    conn,
+                    "orbit_project_findings",
+                    {
+                        "project_root": str(project),
+                        "project": "fail-closed-wrong-user",
+                        "action": "source_reconcile",
+                        "confirm_read": True,
+                        "confirm_write": True,
+                    },
+                )
+            self.assertEqual(res["status"], "HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE")
+            self.assertFalse(res["data_written"])
+            self.assertFalse(self.key_file.exists())
+            self.assertEqual(self.protected_key_file.read_bytes(), foreign_blob)
+        finally:
+            conn.close()
+
+    def test_live_wal_sqlite_connection_allows_key_creation_and_reload(self):
+        import orbit_mcp
+        self.db.unlink()
+        conn = orbit_mcp.db_connect()
+        try:
+            conn.execute(
+                "INSERT INTO memories(project, key, kind, summary, source, importance, status, evidence, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("wal-test", "k1", "FACT", "live wal active", "test", 3, "ACTIVE", "", "2026-12-04T00:00:00Z", "2026-12-04T00:00:00Z"),
+            )
+            key1 = store.load_windows_key(self.db)
+            conn.commit()
+            key2 = store.load_windows_key(self.db)
+            self.assertIsInstance(key1, bytes)
+            self.assertEqual(len(key1), 32)
+            self.assertEqual(key1, key2)
+        finally:
+            conn.close()
