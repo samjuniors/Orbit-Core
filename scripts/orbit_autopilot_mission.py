@@ -713,6 +713,7 @@ def timeline(conn, root, project, mission):
 LOCK_ACQUIRED = "ACQUIRED"
 LOCK_HELD = "HELD"
 LOCK_UNSAFE = "UNSAFE"
+MUTEX_SYNCHRONIZE = 0x00100000
 
 
 @contextmanager
@@ -742,9 +743,9 @@ def _windows_mutex_lock(digest):
         import ctypes
         from ctypes import wintypes
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.CreateMutexW.restype = wintypes.HANDLE
-        kernel32.CreateMutexW.argtypes = (
-            wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel32.CreateMutexExW.restype = wintypes.HANDLE
+        kernel32.CreateMutexExW.argtypes = (
+            wintypes.LPVOID, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD)
         kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     except (ImportError, OSError, AttributeError):
         yield LOCK_UNSAFE
@@ -757,7 +758,10 @@ def _windows_mutex_lock(digest):
     # existing handle as contention. Waiting for ownership or changing the
     # name would allow entry alongside a legacy, deliberately unowned mutex.
     ctypes.set_last_error(0)
-    handle = kernel32.CreateMutexW(None, False, "Global\\orbit-mission-" + digest)
+    # We only retain the handle as a live name reservation; no wait/release operation is used.
+    # SYNCHRONIZE is sufficient and avoids requesting MUTEX_ALL_ACCESS on existing objects.
+    handle = kernel32.CreateMutexExW(
+        None, "Global\\orbit-mission-" + digest, 0, MUTEX_SYNCHRONIZE)
     error = ctypes.get_last_error()
     if not handle:
         yield LOCK_UNSAFE

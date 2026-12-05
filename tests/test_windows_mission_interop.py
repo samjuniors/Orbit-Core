@@ -111,9 +111,9 @@ class WindowsMissionInteropTests(unittest.TestCase):
         kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
 
         sd = ctypes.c_void_p()
-        # Explicit deny on MUTEX_ALL_ACCESS for Everyone so CreateMutexW fails closed on existing object.
+        # Explicit deny on SYNCHRONIZE for Everyone; the least-privilege open must fail closed.
         ok = advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            'D:(D;;GA;;;WD)(A;;0x120001;;;WD)', 1, ctypes.byref(sd), None,
+            'D:(D;;GA;;;WD)(A;;0x00020001;;;WD)', 1, ctypes.byref(sd), None,
         )
         self.assertTrue(ok)
         sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), sd, False)
@@ -207,14 +207,15 @@ class WindowsMissionInteropTests(unittest.TestCase):
 
         def capture_mutex_handle(*args, **kwargs):
             kernel = original_win_dll(*args, **kwargs)
-            create_mutex = kernel.CreateMutexW
+            create_mutex = kernel.CreateMutexExW
             get_handle_information = kernel.GetHandleInformation
             get_handle_information.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
             get_handle_information.restype = wintypes.BOOL
 
             def create_and_inspect(*create_args):
                 handle = create_mutex(*create_args)
-                self.assertTrue(handle, "CreateMutexW must return a valid handle")
+                captured["desired_access"] = create_args[3]
+                self.assertTrue(handle, "CreateMutexExW must return a valid handle")
                 flags = wintypes.DWORD()
                 self.assertTrue(get_handle_information(handle, ctypes.byref(flags)))
                 captured["inherit_flag"] = bool(flags.value & 0x00000001)
@@ -223,13 +224,14 @@ class WindowsMissionInteropTests(unittest.TestCase):
             # Preserve the ctypes function attributes assigned by production code.
             create_and_inspect.argtypes = create_mutex.argtypes
             create_and_inspect.restype = create_mutex.restype
-            kernel.CreateMutexW = create_and_inspect
+            kernel.CreateMutexExW = create_and_inspect
             return kernel
 
         with patch.object(ctypes, "WinDLL", side_effect=capture_mutex_handle):
             with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
                 self.assertEqual(state, mission.LOCK_ACQUIRED)
                 self.assertIn("inherit_flag", captured)
+                self.assertEqual(captured["desired_access"], mission.MUTEX_SYNCHRONIZE)
                 self.assertFalse(
                     captured["inherit_flag"],
                     "the actual production mutex handle must not have HANDLE_FLAG_INHERIT",

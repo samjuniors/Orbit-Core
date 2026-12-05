@@ -330,3 +330,15 @@ Windows full suite: 1,002 PASS / 74 platform skips; targeted key suite 25/25; so
 4. Record an explicit #188 disposition: root cause evidence if recoverable, otherwise owner-approved mitigated-but-unresolved risk with monitoring.
 5. Complete Antigravity IDE GUI and authenticated Codex host acceptance; verify Claude Code plugin-origin behavior on the target host.
 6. Recheck branch protection/required CI policy and final release gates. Keep PRs draft and v0.34.0 on HOLD until all gates and owner sign-off are complete.
+
+## 2026-12-05 — Owner decision (#184) and Phase 5 (#189) checkpoint
+
+- Owner approved the fresh DPAPI-only downgrade policy: downgrade to pre-DPAPI builds is unsupported after a fresh profile creates a DPAPI-only key; keep fail-closed behavior and do not add plaintext compatibility fallback. Provide backup/restore guidance. Existing legacy-key profiles retain their existing compatibility behavior. This is a product policy decision, not second-user recovery or independent security-review evidence.
+- Local Phase 5 mission-lock hardening replaces `CreateMutexW`/`MUTEX_ALL_ACCESS` with `CreateMutexExW` requesting only `SYNCHRONIZE`, preserving the exact global mutex name and legacy contention protocol. Windows Python 3.13 focused mission-lock tests: 7/7 PASS; `git diff --check` PASS. Full suite and exact-head CI pending.
+- PR #209 branch `fix/v034-183-security-review-containment` base `933c8b58bac9cb0faa0c1e065e3077ecff0396fc`; changes are local/uncommitted. Issues #183/#184/#188/#189 remain OPEN; PR #209/#191 remain DRAFT; v0.34.0 remains HOLD.
+## 2026-12-05 — Phase 5 Windows mutex hardening verified locally
+
+- `CreateMutexW` requested `MUTEX_ALL_ACCESS` for existing named objects. The mission lock now uses `CreateMutexExW` with `MUTEX_SYNCHRONIZE` only, preserving the exact global name, contention semantics and legacy interop. Microsoft API references are recorded in the release-acceptance document.
+- Windows Python 3.13 focused mutex tests **7/7 PASS**; full suite **1,023 tests / 74 skipped / 0 failures**. Strict bundle parity, release readiness, release build verification and disposable install/MCP stdio smoke (59 tools) PASS. Universal ZIP SHA-256 `54e9ad60cf368a319f63a83b265f596612167482698fa75691d6ead5d293d151`.
+- Owner approved #184 fresh DPAPI-only downgrade policy: pre-DPAPI downgrade unsupported; retain fail-closed behavior, no plaintext fallback, provide backup/restore guidance. Second-user DPAPI/recovery acceptance remains open.
+- Local changes not yet committed/pushed at this checkpoint. Exact-head CI pending. PR #209/#191 remain DRAFT; issues #183/#184/#188/#189 remain OPEN; v0.34.0 remains HOLD.
