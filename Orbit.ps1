@@ -18,7 +18,8 @@ function Get-LongLocalPath([string] $value) {
     try {
         $path = [IO.Path]::GetFullPath($value)
         $root = [IO.Path]::GetPathRoot($path)
-        if ([IO.DriveInfo]::new($root).DriveType -ne [IO.DriveType]::Fixed) { return }
+        $drive = [IO.DriveInfo]::new($root)
+        if ($drive.DriveType -ne [IO.DriveType]::Fixed -or $drive.DriveFormat -ne 'NTFS') { return }
         $current = $root
         foreach ($part in $path.Substring($root.Length).Split('\', [StringSplitOptions]::RemoveEmptyEntries)) {
             if ($part.TrimEnd(' ', '.') -cne $part) { return }

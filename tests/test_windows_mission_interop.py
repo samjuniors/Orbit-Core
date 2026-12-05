@@ -197,23 +197,40 @@ class WindowsMissionInteropTests(unittest.TestCase):
             holder.stdout.close()
             holder.stderr.close()
 
-    def test_mutex_handle_not_inherited_by_child_subprocess(self):
-        child = None
-        with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
-            self.assertEqual(state, mission.LOCK_ACQUIRED)
-            child = subprocess.Popen(
-                [sys.executable, '-c', 'import sys, time; print("READY", flush=True); time.sleep(10)'],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, close_fds=False,
-            )
-            self.assertEqual(child.stdout.readline().strip(), 'READY')
-        try:
-            # Parent exited _mission_lock; if the handle leaked by inheritance to `child`,
-            # this re-acquisition would erroneously return LOCK_HELD while `child` stays alive.
-            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as reacquired:
-                self.assertEqual(reacquired, mission.LOCK_ACQUIRED)
-        finally:
-            if child is not None:
-                child.kill()
-                child.wait(timeout=10)
-                child.stdout.close()
-                child.stderr.close()
+    def test_mutex_handle_is_created_non_inheritable(self):
+        import ctypes
+        from unittest.mock import patch
+        from ctypes import wintypes
+
+        original_win_dll = ctypes.WinDLL
+        captured = {}
+
+        def capture_mutex_handle(*args, **kwargs):
+            kernel = original_win_dll(*args, **kwargs)
+            create_mutex = kernel.CreateMutexW
+            get_handle_information = kernel.GetHandleInformation
+            get_handle_information.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+            get_handle_information.restype = wintypes.BOOL
+
+            def create_and_inspect(*create_args):
+                handle = create_mutex(*create_args)
+                self.assertTrue(handle, "CreateMutexW must return a valid handle")
+                flags = wintypes.DWORD()
+                self.assertTrue(get_handle_information(handle, ctypes.byref(flags)))
+                captured["inherit_flag"] = bool(flags.value & 0x00000001)
+                return handle
+
+            # Preserve the ctypes function attributes assigned by production code.
+            create_and_inspect.argtypes = create_mutex.argtypes
+            create_and_inspect.restype = create_mutex.restype
+            kernel.CreateMutexW = create_and_inspect
+            return kernel
+
+        with patch.object(ctypes, "WinDLL", side_effect=capture_mutex_handle):
+            with mission._mission_lock(self.root, 'sample', 'upgrade-test') as state:
+                self.assertEqual(state, mission.LOCK_ACQUIRED)
+                self.assertIn("inherit_flag", captured)
+                self.assertFalse(
+                    captured["inherit_flag"],
+                    "the actual production mutex handle must not have HANDLE_FLAG_INHERIT",
+                )

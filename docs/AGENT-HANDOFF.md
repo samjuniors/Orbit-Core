@@ -1,5 +1,14 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-12-05 — Phase 3 Windows launcher policy & mutex-handle verification (PR #209; v0.34.0 HOLD)
+
+- **Repository:** `samjuniors/Orbit-Core`; branch `fix/v034-183-security-review-containment`; baseline fetched from PR #209 at `de5459f25c753d0a11138d8985466b210a764027`. The Windows checkout was fast-forwarded to that commit using a per-command `git -c safe.directory=...` exception only; no global Git trust configuration was changed.
+- **Changes currently local and uncommitted:** `Orbit.ps1` now requires both `DriveType.Fixed` and `DriveFormat -eq NTFS` before accepting a local launcher path, matching the existing fixed-NTFS/reparse-free policy documented in Phase 2. `tests/test_windows_mission_interop.py` replaces the prior child-process reacquisition test (which did not prove handle non-inheritance) with direct inspection of the actual production mutex handle via `GetHandleInformation`; the test asserts `HANDLE_FLAG_INHERIT` is clear.
+- **Native Windows Python 3.13 verification:** focused mutex tests **7/7 PASS**; Windows Python discovery tests **3/3 PASS**; full suite **1,022 tests, 74 skipped, 0 failures** (218.782 s). Skips include platform-specific POSIX/Linux tests, optional Playwright/Chromium tests, and Windows symlink tests unavailable to this non-elevated account. This run is against the local uncommitted working tree, not yet a GitHub commit.
+- **Diff validation:** `git diff --check` PASS; exactly two source/test files changed so far. Strict bundle parity, release-readiness, release build verification and disposable ZIP install/MCP stdio smoke all **PASS** (59 tools). Exact-head CI, commit and push have **NOT RUN** for these local changes. No commit or push has been made.
+- **Next:** review the complete diff; add this evidence to release acceptance and next-version records; run strict bundle and release-readiness checks plus disposable package smoke; commit and push only the focused changes to PR #209; verify GitHub CI on the exact pushed SHA; reconcile PR #209 description and Notion. PRs #191/#209 remain draft/open, issues #184/#188/#189 remain open, all outstanding security/host acceptance gates remain, and **v0.34.0 stays HOLD**. No merge, release, install, deployment or worktree deletion.
+
+
 ## 2026-12-04 — Phase 2 security verification, Windows Python discovery & host acceptance (v0.34.0 HOLD)
 
 - **Repository & branch:** `samjuniors/Orbit-Core`, `main` `fae73b3027c7ac88d1386754093014c960e1b321` (`VERSION=0.33.1`, `NEXT_VERSION=0.34.0`), PR `#191` (`claude/funny-bell-sxccz9` @ `1e00fecd`), [draft PR #209](https://github.com/samjuniors/Orbit-Core/pull/209) (`fix/v034-183-security-review-containment`, continued from Phase 1 commit `a27454222c0511391938b4a1f06ba1d5a0618fc2`).

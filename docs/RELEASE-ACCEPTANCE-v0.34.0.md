@@ -1,5 +1,14 @@
 # v0.34.0 — Release candidate acceptance record
 
+## 2026-12-05 — Phase 3 Windows verification (local working tree; release HOLD)
+
+- `Orbit.ps1` launcher path validation now checks a fixed drive **and** NTFS format before walking/rejecting reparse components. This matches the documented fixed-NTFS local launcher policy; it does not change the separate volume-pinning policy used by runtime source scanners.
+- Replaced the ineffective child-process reacquisition test for #189 with a direct check of the actual production mutex handle's `HANDLE_FLAG_INHERIT` via `GetHandleInformation`. This proves the created handle is not marked inheritable; it does not establish cross-user DACL safety, cross-session behavior, UAC split-token behavior, or prevent a same-account process from opening the named mutex.
+- Native Windows Python 3.13: focused mutex **7/7 PASS**; Python discovery **3/3 PASS**; full suite **1,022 tests, 74 skipped, 0 failures** (218.782 s). Skips are platform/environment-specific; Windows symlink cases requiring privileges and optional Playwright/Chromium tests were not exercised.
+- `git diff --check` PASS. These results apply to the local uncommitted working tree based on PR #209 baseline `de5459f25c753d0a11138d8985466b210a764027`; strict bundle, release readiness, release build verification and disposable ZIP install/MCP stdio smoke **PASS**; commit, push and exact-head CI are **NOT RUN**.
+- **Disposition:** this is not release acceptance. PR #209 and #191 remain draft/open; #184/#188/#189 and independent review/host acceptance gates remain open. **v0.34.0 HOLD**; no merge or publication authorized.
+
+
 ## 2026-12-04 — Phase 2 security verification, Windows Python discovery & host acceptance (release HOLD)
 
 Continued from Phase 1 (`a27454222c0511391938b4a1f06ba1d5a0618fc2`) on draft branch `fix/v034-183-security-review-containment` ([PR #209](https://github.com/samjuniors/Orbit-Core/pull/209), targeting PR #191 `claude/funny-bell-sxccz9`). No `source/runtime/` files required modification in Phase 2; hardening targeted `Orbit.ps1`, `installer.py`, regression/adversarial coverage in `tests/`, independent CLI/host acceptance, and verification evidence. **PR #209 / PR #191 remain DRAFT and unmerged; v0.34.0 remains HOLD.**
