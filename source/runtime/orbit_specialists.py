@@ -286,7 +286,7 @@ def _visual_win_check_handle(handle, *, directory):
 
 def _visual_win_open_relative(
     parent, name, *, directory, strict=False, create=False,
-    deny_write_sharing=False, read_control=False,
+    deny_write_sharing=False, read_control=False, add_subdirectory=False,
 ):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
@@ -310,7 +310,8 @@ def _visual_win_open_relative(
     handle = wintypes.HANDLE()
     if create and (not strict or directory is None):
         raise ValueError("Relative creation requires a verified explicit object type")
-    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL) if directory
+    access = ((_WIN_FILE_LIST_DIRECTORY | _WIN_FILE_TRAVERSE | _WIN_READ_CONTROL
+               | (0x0004 if add_subdirectory else 0)) if directory
               else (0 if directory is None else _WIN_FILE_READ_DATA))
     if create and directory is False:
         access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)

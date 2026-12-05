@@ -110,18 +110,21 @@ class WindowsFilesystemTests(unittest.TestCase):
                 orbit_windows_fs.write_new_file(target, "body")
         self.assertFalse(target.exists())
 
-    def test_created_directory_outside_pinned_parent_fails_closed(self):
-        real = orbit_windows_fs._final_path
-
-        def elsewhere_for_new(handle):
-            value = real(handle)
-            if value.endswith("agent-candidates"):
-                return os.path.join(os.path.dirname(value), "..", "outside", "agent-candidates")
-            return value
-
-        with mock.patch.object(orbit_windows_fs, "_final_path", elsewhere_for_new):
-            with self.assertRaises(orbit_windows_fs.UnsafePathError):
-                orbit_windows_fs.ensure_directories(self.root, (".orbit", "agent-candidates"))
+    def test_ensure_directories_creates_children_relative_to_pinned_handles(self):
+        with mock.patch.object(
+            orbit_windows_fs, "create_directory",
+            side_effect=AssertionError("Path-based CreateDirectoryW fallback is forbidden"),
+        ):
+            pins, created = orbit_windows_fs.ensure_directories(
+                self.root, (".orbit", "agent-candidates")
+            )
+        try:
+            self.assertTrue(created.is_dir())
+            self.assertEqual(created, self.root / ".orbit" / "agent-candidates")
+            self.assertEqual(pins.handles[-2].path, self.root / ".orbit")
+            self.assertEqual(pins.handles[-1].path, created)
+        finally:
+            pins.close()
 
     def test_read_through_swapped_parent_fails_closed_before_reading(self):
         target = self.root / "main.py"
