@@ -284,7 +284,10 @@ def _visual_win_check_handle(handle, *, directory):
         raise UnsafeVisualSourceError("Opened handle is a reparse point or wrong kind")
 
 
-def _visual_win_open_relative(parent, name, *, directory, strict=False, create=False, deny_write_sharing=False):
+def _visual_win_open_relative(
+    parent, name, *, directory, strict=False, create=False,
+    deny_write_sharing=False, read_control=False,
+):
     """NtCreateFile relative to a held directory handle, never following reparse points."""
     if (not name or name in (".", "..")
             or any(c in name for c in "\\/:\0")):
@@ -311,6 +314,8 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
               else (0 if directory is None else _WIN_FILE_READ_DATA))
     if create and directory is False:
         access = 0x0002 | 0x00010000  # FILE_WRITE_DATA | DELETE (for rollback)
+    if read_control:
+        access |= _WIN_READ_CONTROL
     # FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE, FILE_SYNCHRONOUS_IO_NONALERT,
     # FILE_OPEN_REPARSE_POINT; FILE_OPEN disposition. Strict traversal denies delete sharing;
     # source-key parent pins also deny write sharing to exclude concurrent writers.
@@ -324,6 +329,8 @@ def _visual_win_open_relative(parent, name, *, directory, strict=False, create=F
         raise FileExistsError("Relative object already exists")
     if strict and status & 0xFFFFFFFF == 0xC0000034:  # STATUS_OBJECT_NAME_NOT_FOUND
         raise FileNotFoundError("Relative object does not exist")
+    if status & 0xFFFFFFFF == 0xC0000043:  # STATUS_SHARING_VIOLATION
+        raise OSError(32, "Relative open blocked by an incompatible sharing mode", name)
     if status < 0 or not handle.value:
         raise UnsafeVisualSourceError(f"Relative open failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})")
     try:

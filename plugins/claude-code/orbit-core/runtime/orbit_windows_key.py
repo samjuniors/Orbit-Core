@@ -290,8 +290,11 @@ def _validate_security(*, handle):
         kernel32.LocalFree(descriptor)
 
 
-def _read_file(path: Path) -> bytes:
-    fd = winfs.open_regular_file_fd(path, share_write=False, share_delete=False)
+def _read_file(parent_handle, name: str) -> bytes:
+    """Read a key file relative to the already-pinned database directory."""
+    fd, _identity = winfs.open_source_file_fd(
+        parent_handle, name, deny_write_sharing=True, read_control=True
+    )
     try:
         handle = msvcrt.get_osfhandle(fd)
         info = os.fstat(fd)
@@ -311,9 +314,9 @@ def _is_sharing_violation(exc: OSError) -> bool:
     return getattr(exc, "winerror", None) == 32 or getattr(exc, "errno", None) == 32
 
 
-def _load_current(path: Path) -> tuple[bytes, bool]:
+def _load_current(parent_handle, name: str) -> tuple[bytes, bool]:
     try:
-        payload = _read_file(path)
+        payload = _read_file(parent_handle, name)
     except FileNotFoundError:
         raise
     if len(payload) == 32:
@@ -321,18 +324,20 @@ def _load_current(path: Path) -> tuple[bytes, bool]:
     return _unprotect(payload), False
 
 
-def _read_protected_key(path: Path) -> bytes:
-    key, legacy = _load_current(path)
+def _read_protected_key(parent_handle, name: str) -> bytes:
+    key, legacy = _load_current(parent_handle, name)
     if legacy:
         raise ValueError("DPAPI sidecar contains an unprotected legacy key")
     return key
 
 
-def _read_protected_key_retry(path: Path, *, attempts: int = 100) -> bytes:
+def _read_protected_key_retry(
+    parent_handle, name: str, *, attempts: int = 100
+) -> bytes:
     """Wait briefly for a concurrent exclusive creator to finish its file."""
     for attempt in range(attempts):
         try:
-            return _read_protected_key(path)
+            return _read_protected_key(parent_handle, name)
         except OSError as exc:
             if not _is_sharing_violation(exc) or attempt + 1 == attempts:
                 raise
@@ -378,8 +383,6 @@ def load_windows_key(db) -> bytes | None:
     if not db.is_absolute() or not db.name or db.name in (KEY_NAME, PROTECTED_KEY_NAME):
         return None
     parent = db.parent
-    legacy_path = parent / KEY_NAME
-    protected_path = parent / PROTECTED_KEY_NAME
     try:
         # Pin every component and require local NTFS before any key-file access.
         # The leaf directory denies write/delete sharing so an existing writer
@@ -391,17 +394,19 @@ def load_windows_key(db) -> bytes | None:
         )
         with pins:
             _validate_security(handle=parent_handle.handle)
-            db_fd = winfs.open_regular_file_fd(db)
+            db_fd, _db_identity = winfs.open_source_file_fd(
+                parent_handle, db.name, read_control=True
+            )
             try:
                 _validate_security(handle=msvcrt.get_osfhandle(db_fd))
             finally:
                 os.close(db_fd)
 
             try:
-                key = _read_protected_key_retry(protected_path)
+                key = _read_protected_key_retry(parent_handle, PROTECTED_KEY_NAME)
             except FileNotFoundError:
                 try:
-                    legacy_key, _legacy = _load_current(legacy_path)
+                    legacy_key, _legacy = _load_current(parent_handle, KEY_NAME)
                 except FileNotFoundError:
                     legacy_key = None
                 key_to_publish = legacy_key if legacy_key is not None else secrets.token_bytes(32)
@@ -411,11 +416,11 @@ def load_windows_key(db) -> bytes | None:
                 except FileExistsError:
                     # A concurrent creator won. Wait until its exclusive write handle
                     # closes, then validate the complete DPAPI blob before using it.
-                    winner = _read_protected_key_retry(protected_path)
+                    winner = _read_protected_key_retry(parent_handle, PROTECTED_KEY_NAME)
                     if legacy_key is not None and winner != legacy_key:
                         raise OSError("Concurrent DPAPI key differs from the preserved legacy key")
                     return winner
-                published = _read_protected_key_retry(protected_path)
+                published = _read_protected_key_retry(parent_handle, PROTECTED_KEY_NAME)
                 if published != key_to_publish:
                     raise OSError("Published DPAPI key did not match the selected source key")
                 return published
@@ -423,7 +428,7 @@ def load_windows_key(db) -> bytes | None:
             # If a legacy key is still present, it must represent the same source
             # identity. Keep it intact as a rollback-compatible copy.
             try:
-                legacy_key, _legacy = _load_current(legacy_path)
+                legacy_key, _legacy = _load_current(parent_handle, KEY_NAME)
             except FileNotFoundError:
                 return key
             if legacy_key != key:

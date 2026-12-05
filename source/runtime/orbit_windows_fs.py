@@ -308,13 +308,19 @@ def pin_directory_chain(path: Path | str) -> PinSet:
         raise
 
 
-def _source_relative_handle(parent, name, *, directory, create=False, deny_write_sharing=False):
+def _source_relative_handle(
+    parent, name, *, directory, create=False, deny_write_sharing=False,
+    read_control=False,
+):
     from orbit_specialists import _visual_win_check_handle, _visual_win_open_relative
 
     if parent.closed:
         raise UnsafePathError("Source directory handle is closed")
     _visual_win_check_handle(parent.handle, directory=True)
-    return _visual_win_open_relative(parent.handle, name, directory=directory, strict=True, create=create, deny_write_sharing=deny_write_sharing)
+    return _visual_win_open_relative(
+        parent.handle, name, directory=directory, strict=True, create=create,
+        deny_write_sharing=deny_write_sharing, read_control=read_control,
+    )
 
 
 def pin_source_child(pins, parent, name, *, create=False, deny_write_sharing=False):
@@ -381,9 +387,14 @@ def source_directory_entries(parent):
     yield from _visual_win_list(parent.handle)
 
 
-def open_source_file_fd(parent, name):
+def open_source_file_fd(
+    parent, name, *, deny_write_sharing=False, read_control=False,
+):
     """Open a single-link regular source file relative to its pinned parent."""
-    handle = _source_relative_handle(parent, name, directory=False)
+    handle = _source_relative_handle(
+        parent, name, directory=False, deny_write_sharing=deny_write_sharing,
+        read_control=read_control,
+    )
     try:
         info = _BY_HANDLE_FILE_INFORMATION()
         if (not _GetFileInformationByHandle(handle, ctypes.byref(info))

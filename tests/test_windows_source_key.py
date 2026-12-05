@@ -290,6 +290,18 @@ class WindowsSourceKeyTests(unittest.TestCase):
             self.assertIsNone(handle)
             self.assertEqual(error, 32, "directory writer must fail with ERROR_SHARING_VIOLATION")
 
+    def test_key_and_database_admission_use_only_pinned_relative_opens(self):
+        # Reopening absolute paths after pinning the database directory would
+        # re-traverse ancestors that intentionally allow compatible write opens.
+        with mock.patch.object(
+            winfs, "open_regular_file_fd",
+            side_effect=AssertionError("pathname-based key/database open is forbidden"),
+        ):
+            key = store.load_windows_key(self.db)
+        self.assertIsInstance(key, bytes)
+        self.assertEqual(len(key), 32)
+        self.assertEqual(store.load_windows_key(self.db), key)
+
     def test_key_parent_pin_does_not_exclude_ancestor_directory_writers(self):
         pins, _parent = winfs.pin_source_root(
             self.db_dir, expected_path=str(self.db_dir.resolve(strict=True)),
