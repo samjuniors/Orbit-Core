@@ -766,3 +766,26 @@ No merge, release, installation, deployment, paid spend, existing-profile migrat
 - Existing primary Microsoft/Windows API research for file sharing, DPAPI and handle-relative rename remains in the Notion research page. No new external research or benchmark claim was added in this run.
 
 No merge, release, installation, deployment, paid spend, host permission change, or existing-profile migration occurred. Orbit Commander remains paused and out of scope.
+
+## 2026-12-06 — live reconciliation: PR #209 containment and mutex hardening
+
+- Canonical repository revalidated: https://github.com/samjuniors/Orbit-Core, default branch main at fae73b3027c7ac88d1386754093014c960e1b321. Live search returned 60 open PRs and 11 open issues. Latest published prerelease remains v0.33.1; latest stable remains v0.30.0. No v0.34.0 release exists.
+- PR #209 is OPEN / DRAFT, branch fix/v034-183-security-review-containment, head f55bf7dfee6d08d6488f420addb1ce175f118b57, based on PR #191 branch at 1e00fecd048804f6fd05255c80e34710f9b2665a. Exact-head workflow #47514521994 completed 7/7 PASS on 2026-12-05. This is a stacked PR: #209 is NOT merged into #191.
+- #209 contains Windows project-root containment for #183; pinned-handle-relative DB/key admission and DPAPI CurrentUser behavior for #184; least-privilege CreateMutexExW(MUTEX_SYNCHRONIZE) for #189; and Windows Setup/runtime/package synchronization. Connected Windows evidence in its PR body: full suite 1,023 tests / 74 skipped / 0 failures; mutex 7/7; source-key 29/29; MCP shared-DB stress 40/40. These are PR-recorded owner/device results plus exact-head CI, not independent security certification.
+- PR #191 remains OPEN / DRAFT at 1e00fecd048804f6fd05255c80e34710f9b2665a, base main fae73b3. Its own exact-head workflow #47079582630 passed 7/7. It does not contain descendant #209 changes. Its review-thread reconciliation is not independent human security sign-off.
+- Open issue search returned 11 issues; #183, #184, #188 and #189 remain OPEN. #188 original native crash root cause is not established despite clean stress sampling. #184 second-user DPAPI/recovery is blocked/not run; #189 cross-user/session/UAC acceptance is blocked/not run. Owner policy: fresh DPAPI-only profiles cannot downgrade to pre-DPAPI releases; no plaintext fallback; provide backup/restore guidance.
+- Separate #196–#200 filesystem stack remains distinct and must not be assumed integrated. Review ancestry and exact-head CI before reconciliation.
+- Host acceptance remains incomplete: Antigravity CLI package validation reported PASS but IDE GUI is unverified; authenticated Codex acceptance is blocked/not verified; Claude Code CLI was previously reported PASS but was unavailable in the later connected shell. No fresh host acceptance occurred in this run.
+- PR #193 is OPEN / DRAFT, branch docs/live-handoff-20261128, prior head 35da7330ccead45289d1ff08451a0cdb7fac9bdd; previous exact-head CI #47154203286 passed 5/5. This update creates a new docs head and requires new exact-head CI.
+- Main protection could not be verified; prior checks report unprotected main/no rulesets, while branch-protection API access was restricted. Require owner/admin verification and configure required CI/review before release.
+- No connected local Windows execution or .orbit/SQLite inspection in this run. Orbit ChatGPT plugin connector is not exposed; GitHub and Notion integrations were used instead.
+- Decision: keep #209, #191 and #193 draft. Keep v0.34.0 HOLD. No merge, tag, release, install, deployment, paid spend, profile migration or host permission change. Orbit Commander remains paused.
+
+### Next actions
+1. Obtain independent security review of #209, especially Windows root/ancestor handle identity, DPAPI/key/database admission, and named-mutex DACL/namespace behavior.
+2. Run second-user DPAPI/recovery and cross-user/session/UAC acceptance on disposable Windows accounts/VMs.
+3. Capture a native crash backtrace for #188 or document a defensible monitoring/disposition plan.
+4. Reconcile #209 onto #191 deliberately; run fresh exact-head CI on the resulting integrated SHA.
+5. Review #196–#200 ancestry and CI independently; do not bulk-merge.
+6. Complete authenticated Codex and interactive Antigravity IDE acceptance; verify Claude Code again on the current package.
+7. Verify main protection/rulesets and release provenance before v0.34.0 promotion.
