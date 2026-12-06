@@ -702,3 +702,12 @@ Microsoft's Win32 [FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/w
 - Existing primary Microsoft/Windows API research for file sharing, DPAPI and handle-relative rename remains in the Notion research page. No new external research or benchmark claim was added in this run.
 
 No merge, release, installation, deployment, paid spend, host permission change, or existing-profile migration occurred. Orbit Commander remains paused and out of scope.
+
+## 2026-12-06 — v0.34 security stack checkpoint
+
+- PR #209 head f55bf7d passed exact-head CI 7/7 (workflow #47514521994); it remains draft and is stacked on PR #191, not integrated into it.
+- PR #191 head 1e00fecd independently passed 7/7 (workflow #47079582630); it does not include #209.
+- #209 records Windows containment, DPAPI/key admission and least-privilege mission mutex work. PR-recorded Windows results are 1,023 tests / 74 skips / 0 failures; focused mutex 7/7; source-key 29/29; MCP stress 40/40. Independent review, second-user/recovery and cross-user/session/UAC acceptance remain incomplete.
+- #183/#184/#188/#189 remain open. Separate #196–#200 stack is not integrated.
+- Next: independent security review, disposable second-user/session acceptance, native #188 backtrace/disposition, deliberate #209-to-#191 integration with fresh exact-head CI, authenticated Codex and Antigravity IDE acceptance, and branch protection.
+- v0.34.0 remains HOLD; no merge or release.
