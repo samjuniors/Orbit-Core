@@ -38,7 +38,7 @@ def _cleanup_temporary_preview(temp):
 class BuildBrowserTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(lambda: _cleanup_temporary_preview(self.temp))
-        self.root=Path(self.temp.name)/'todo';self.root.mkdir()
+        self.root=Path(self.temp.name).resolve()/'todo';self.root.mkdir()  # MCP passes resolved roots; Windows TEMP may be an 8.3 alias
         (self.root/'index.html').write_text(TODO_PAGE)
         self.db=sqlite3.connect(str(Path(self.temp.name)/'state.sqlite'))
         self.db.row_factory=sqlite3.Row
