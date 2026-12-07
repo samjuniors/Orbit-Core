@@ -37,6 +37,10 @@ class ClaudeLifecycleTests(unittest.TestCase):
             set(config["hooks"]),
             {"SessionStart", "PreCompact", "PostCompact", "SessionEnd"},
         )
+        commands = [hook["command"] for groups in config["hooks"].values()
+                    for group in groups for hook in group["hooks"]]
+        # Same interpreter override as the plugin MCP manifest.
+        self.assertTrue(all(c.startswith('"${ORBIT_PYTHON:-python}" ') for c in commands))
 
     def test_only_allowlisted_events_are_recorded(self):
         result = orbit_claude_hook.process_payload({

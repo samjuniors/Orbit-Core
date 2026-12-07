@@ -617,6 +617,16 @@ class MissionSupervisorTests(unittest.TestCase):
         self.assertTrue(requeued[0]["payload"]["write_scope_unchanged"])
         self.assertTrue(requeued[0]["payload"]["task_spec_unchanged"])
 
+    @unittest.skipIf(os.name == "nt", "POSIX allows non-UTF-8 path bytes")
+    def test_mission_lock_accepts_non_utf8_project_path(self):
+        raw = os.fsencode(self.root) + b"/bad\xff"
+        try:
+            os.mkdir(raw)
+        except OSError:
+            self.skipTest("Filesystem rejects non-UTF-8 names")
+        with mission._mission_lock(os.fsdecode(raw), "p", "m") as lock:
+            self.assertEqual(lock, mission.LOCK_ACQUIRED)
+
     def test_second_supervisor_is_held_by_exclusive_process_lock(self):
         with mission._mission_lock(self.root, self.project, self.mission) as lock:
             self.assertEqual(lock, mission.LOCK_ACQUIRED)

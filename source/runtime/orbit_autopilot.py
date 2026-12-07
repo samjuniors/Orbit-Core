@@ -112,7 +112,7 @@ def _resume_review(row, root, project, mission, reference):
     body = json.loads(row["charter_json"])
     return _digest({
         "format": "orbit-resume-review-v1", "project": project,
-        "root_sha256": hashlib.sha256(str(root).encode("utf-8")).hexdigest(),
+        "root_sha256": hashlib.sha256(str(root).encode("utf-8", "surrogatepass")).hexdigest(),
         "mission_id": mission, "expected_revision": row["revision"],
         "state": row["state"], "charter_sha256": _digest(body),
         "task_spec_fingerprint": body["task_spec_fingerprint"],

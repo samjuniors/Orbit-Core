@@ -724,7 +724,7 @@ def _mission_lock(root, project, mission):
     (the lock location could not be pinned and validated; fail closed).
     """
     identity = "\0".join((str(Path(root).resolve()), project, mission))
-    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(identity.encode("utf-8", "surrogatepass")).hexdigest()
     if os.name == "nt":
         with _windows_mutex_lock(digest) as state:
             yield state

@@ -570,7 +570,7 @@ def compact_resume(conn, root, project, a, *, windows_requested_root=None):
     base={
         'status':'COMPACT_PROJECT_CONTEXT',
         'project':project,
-        'root_id':hashlib.sha256(str(root).encode('utf-8')).hexdigest()[:16],
+        'root_id':hashlib.sha256(str(root).encode('utf-8','surrogatepass')).hexdigest()[:16],
         'objective':objective[:100],
         'objective_truncated':len(objective)>100,
         'source_scope':'resolved local folder + project key',
