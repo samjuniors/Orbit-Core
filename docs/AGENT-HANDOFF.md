@@ -1,3 +1,19 @@
+## 2026-12-07 — Current handoff: v0.34.0 authorized for stable publication
+
+- **Objective:** Complete the guarded stable publication of Orbit Core v0.34.0; do not start unrelated project work.
+- **Canonical repository:** `samjuniors/Orbit-Core`, branch `main`, HEAD `1fa137bc47431daa7d5d2caceb8c3fd600dd5982`.
+- **Merged change:** PR [#191](https://github.com/samjuniors/Orbit-Core/pull/191) CLOSED / MERGED. `VERSION=0.34.0`.
+- **CI evidence:** Post-merge [run #47775929885](https://github.com/samjuniors/Orbit-Core/actions/runs/47775929885) completed SUCCESS, 7/7 jobs PASS: Ubuntu Python 3.10–3.13, Windows Python 3.12, MCP subprocess stress Python 3.10/3.13.
+- **Owner decision:** Explicitly accepts documented unresolved host/security limitations and authorizes stable-channel publication. No release tag or GitHub Release has yet been created.
+- **Known limitations (remain unresolved):** Antigravity IDE GUI and interactive Claude Desktop UI NOT VERIFIED; second-user DPAPI/recovery and cross-user/multi-session/UAC mutex checks BLOCKED / NOT RUN; #188 original native crash root cause NOT ESTABLISHED. Issues #183, #184, #188 and #189 remain OPEN. The recorded Codex, Antigravity CLI and Claude Code CLI disposable E2E results do not substitute for those outstanding checks.
+- **Next authorized action:** Run GitHub Actions **Publish versioned release** from `main` with `version=0.34.0` and `release_type=stable`, initiated by the repository owner as required by the workflow. Do not manually create a tag, publish assets outside the workflow, or bypass its actor/ref/version guards.
+- **After workflow completion:** Verify successful run; immutable annotated tag `v0.34.0` peels to the tested main commit; GitHub Release is published, not draft and not prerelease; all four packages and four SHA-256 sidecars are present and valid; provenance attestations cover all four archives. Then update this handoff, the acceptance record and existing Notion tracker with the evidence.
+- **Release publication is not production certification.** Keep the known risks visible and continue their issue-level remediation after publication.
+
+The older dated handoff entries below are retained as history. This current section supersedes their pre-merge / awaiting-approval release status.
+
+---
+
 # Orbit Core — cross-agent continuity and handoff
 
 ## 2026-12-07 (Pre-Publish Ready / Awaiting Owner Approval) — PR #191 (`ac7f98c`, `21/21` threads resolved, `v0.34.0` `stable` notes ready)

@@ -1,3 +1,19 @@
+## 2026-12-07 — Post-merge publication decision: READY TO PUBLISH (known risks accepted)
+
+**Publication disposition: READY TO PUBLISH as the stable distribution channel, subject to the guarded GitHub Actions release workflow completing successfully. This is not a production/security certification.**
+
+- **Owner decision:** The owner explicitly accepted the documented unresolved host/security limitations and authorized stable publication of v0.34.0 with those limitations retained as known risks. This acceptance is recorded in the Orbit Core Notion decisions page.
+- **Merged source:** PR [#191](https://github.com/samjuniors/Orbit-Core/pull/191) is CLOSED / MERGED. The tested `main` merge commit is `1fa137bc47431daa7d5d2caceb8c3fd600dd5982`; `VERSION=0.34.0`.
+- **Post-merge verification:** [GitHub Actions run #47775929885](https://github.com/samjuniors/Orbit-Core/actions/runs/47775929885) completed SUCCESS, **7/7 jobs PASS**: Ubuntu Python 3.10–3.13, Windows Python 3.12, and MCP subprocess stress Python 3.10/3.13.
+- **Candidate evidence:** The pre-merge acceptance evidence immediately below records the full CLI E2E matrix, 1,029 passed / 75 skipped / 0 failed local suite, package/readiness checks, 59-tool disposable install/stdio smoke, and disposable upgrade rehearsal. These are the recorded results for the reviewed candidate; publication workflow will rebuild and rerun its release gates against `main`.
+- **Accepted limitations — unresolved, not passed:** Antigravity IDE GUI and interactive Claude Desktop UI remain NOT VERIFIED; second-user DPAPI/recovery and cross-user, multi-session and UAC mutex checks remain BLOCKED / NOT RUN; issue #188's original native crash root cause remains NOT ESTABLISHED. Issues [#183](https://github.com/samjuniors/Orbit-Core/issues/183), [#184](https://github.com/samjuniors/Orbit-Core/issues/184), [#188](https://github.com/samjuniors/Orbit-Core/issues/188), and [#189](https://github.com/samjuniors/Orbit-Core/issues/189) remain OPEN as tracked follow-up work. Do not describe these findings as fixed or these host checks as passed.
+- **Channel semantics:** `stable` means the approved GitHub distribution channel for this 0.x release; it does not claim API stability, complete host acceptance, independent publisher signing, or production certification.
+- **Publication state at this record:** No v0.34.0 tag or GitHub Release exists yet. Only the owner-authorized manual **Publish versioned release** workflow on `main`, with version `0.34.0` and release type `stable`, may publish it. Afterward, verify the tag points to the tested main commit, the release is non-draft/non-prerelease, all eight package/checksum assets match, and provenance attestations exist.
+
+The dated HOLD / awaiting-approval notes below are retained as historical decision records. They are superseded for the publication decision by this post-merge owner acceptance; their underlying unresolved limitations remain in force.
+
+---
+
 # v0.34.0 — Release candidate acceptance record
 
 ## 2026-12-07 (Pre-Publish Ready / Awaiting Owner Approval) — Full CLI E2E matrix, `0e01a89` + `ac7f98c` (`21/21` threads resolved)

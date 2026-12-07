@@ -1,3 +1,19 @@
+# Orbit Core — current release status and next-version planning (2026-12-07)
+
+## 2026-12-07 — v0.34.0 publication authorized; known risks accepted
+
+- **Current release disposition:** READY TO PUBLISH to the stable GitHub release channel after the guarded release workflow succeeds. This is not production/security certification.
+- **Owner decision:** Explicitly accepted the documented unverified/blocked host and security limitations as known risks and authorized v0.34.0 stable publication. See the existing Orbit Core Notion decisions page and [v0.34.0 acceptance record](RELEASE-ACCEPTANCE-v0.34.0.md).
+- **Source of truth:** PR [#191](https://github.com/samjuniors/Orbit-Core/pull/191) merged to `main` at `1fa137bc47431daa7d5d2caceb8c3fd600dd5982`; `VERSION=0.34.0`.
+- **Post-merge CI:** [Run #47775929885](https://github.com/samjuniors/Orbit-Core/actions/runs/47775929885) completed successfully, 7/7 jobs PASS (Ubuntu Python 3.10–3.13, Windows Python 3.12, MCP subprocess stress Python 3.10/3.13).
+- **Known risks remain open:** Antigravity IDE GUI and interactive Claude Desktop UI acceptance NOT VERIFIED; second-user DPAPI/recovery and cross-user/session/UAC mutex acceptance BLOCKED / NOT RUN; #188 native crash root cause NOT ESTABLISHED. Issues #183, #184, #188 and #189 remain OPEN. Track and remediate them independently; do not relabel as fixed because publication is authorized.
+- **Next action:** Owner-authorized manual GitHub Actions workflow **Publish versioned release**, ref `main`, version `0.34.0`, release type `stable`; then verify tag, release channel, eight assets, SHA-256 sidecars and provenance attestations. Do not create a manual tag or bypass workflow guards.
+- **After publication:** Record actual workflow/run URL, publication timestamp, tag target, asset/checksum verification and provenance evidence in this file, the acceptance record and the existing Notion version tracker. Select the next version only through the normal planning/review process; do not infer a new version number here.
+
+All earlier HOLD entries below are historical checkpoints and are not the current publication decision. Their test limitations and unresolved issue states remain relevant unless separately superseded by new evidence.
+
+---
+
 # Orbit Core v0.34.0 — Claude Code adoption gate (2026-11-30; HOLD)
 
 ## 2026-12-04 — Phase 2 security verification, Windows Python discovery & host acceptance (v0.34.0 HOLD)
