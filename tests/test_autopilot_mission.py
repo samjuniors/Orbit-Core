@@ -697,7 +697,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-@unittest.skipIf(os.name == "nt", "POSIX lock-directory adversarial checks")
 class MissionAdapterSelectionTests(unittest.TestCase):
     def test_claude_adapter_passes_its_provider_to_the_runner(self):
         adapter = mission.ADAPTERS["claude"](codex_path="/bin/claude")
@@ -715,6 +714,7 @@ class MissionAdapterSelectionTests(unittest.TestCase):
             mission.run_mission(None, Path("/p"), "p", "m", 1, provider="gemini")
 
 
+@unittest.skipIf(os.name == "nt", "POSIX lock-directory adversarial checks")
 class MissionLockDirectoryTests(unittest.TestCase):
     """Issue #189: the lock directory is pinned by descriptor and validated."""
 

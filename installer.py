@@ -20,6 +20,37 @@ HOSTS = ("antigravity", "codex", "claude-code", "vscode")
 SCOPES = ("machine", "project")
 # Hashes of exact vendor-packed v0.22.0 stock files ONLY: safe upgrade after backup.
 OLD_STOCK_SHA256 = {
+    # Unmodified v0.32.0-v0.34.0 agent files emitted by those immutable installers
+    # (all hosts), replaced in v0.34.1 when implementer agents gained write tools.
+    # Exact SHA256 only; owner edits still block.
+    '0ff56233040a1f9d8bca4271d9698e45958faefa0bdfd2ca31b9b7d7ad57d6cb',  # v0.32.0-v0.34.0 backend, CRLF
+    '21b910ddf2535e92b221103c13799680459b862617b09d5d24ef0f8fe4929413',  # v0.32.0-v0.34.0 backend, CRLF
+    '2615ed5e1671369e1a3d02566b6a36215274b5c2c37638aed09202ae03fd996f',  # v0.32.0-v0.34.0 backend, LF
+    'f205d9c0a80917dba777c70944e7d46f48eab68923cfaf5d7546a26e1b0c852b',  # v0.32.0-v0.34.0 data, CRLF
+    'b9ab293b170306a9565335c0fb8f437b096234ba85dafbb7f810bc0be4391a20',  # v0.32.0-v0.34.0 data, CRLF
+    '0f2009067b0d3f895584fefb7386864c57fa520d2640f1a94e7d3b70c1964411',  # v0.32.0-v0.34.0 data, LF
+    '56a9463e7a59dc19844f7753c5fb3bfca2f75b3dc23546529e4cda3407dbb7f9',  # v0.32.0-v0.34.0 devops, CRLF
+    '27fb3e8aeb9da3a3ab229b69357745b2b07ff7a7f7b1e7ffd7b4fc5c48e90860',  # v0.32.0-v0.34.0 devops, CRLF
+    'f86f9903f78daf9ec52c3b395e57cbca6dd7b5eb42c5c80472f1ca408bc261f4',  # v0.32.0-v0.34.0 devops, LF
+    '328c8a793fe1b2ca028897acaff411c0e5b6ad67688df762d7e6e718816b67de',  # v0.32.0-v0.34.0 frontend, CRLF
+    'cafe93509776eb8b408c12e1a2a169f3cb5ccb4d09b2669b3725ec608ac536cf',  # v0.32.0-v0.34.0 frontend, CRLF
+    'a6b8fcf101e0dae3ed2e09bfe525fc2d71f179fe5f12aa7fb1348ceeb4797bff',  # v0.32.0-v0.34.0 frontend, CRLF
+    '79fe1272c63635761535a71e76c68727ee99b0d3032057ffe5b65b40ed878119',  # v0.32.0-v0.34.0 frontend, LF
+    '3829a46740850778b3eaf2612fd9042bd93ec7876f9acccae5a3ede2d107ffeb',  # v0.32.0-v0.34.0 frontend, LF
+    'd8a66a2b70fdad3cc487087445e8e9be8d05f49584099657ef52b725e80a802e',  # v0.32.0-v0.34.0 frontend, LF
+    'ee772bed74aa6cbad8ecd4e63552cd78037e4bef58f3d6a534b91847b9db93eb',  # v0.32.0-v0.34.0 integrator, CRLF
+    '7c467d10e1061c6eded0312d074ae21f67ae7deb26f08eddd7305eaab07a48be',  # v0.32.0-v0.34.0 integrator, CRLF
+    '743f56d0b509de4f54fd7429be7e1b97b344605281338446fb9deb77436e6f6d',  # v0.32.0-v0.34.0 integrator, LF
+    'f6b8a64bbf77b82bb94d1d57e0977a29a51a2f81daedc05f64df2078aa591ed5',  # v0.32.0-v0.34.0 qa, CRLF
+    'c2bb982aae0f7100f43ba582b9ec480fe16261425d5876fcafa639273be29243',  # v0.32.0-v0.34.0 qa, CRLF
+    '95d897674736cdc4c7ccf11a45e170655cf6c2d895ed7b90202332f3d0a311a1',  # v0.32.0-v0.34.0 qa, CRLF
+    '7e290ffd7e1931d86be68b079d524e577d133882194520131a0dadabaa3dd060',  # v0.32.0-v0.34.0 qa, LF
+    '4aa0faa5ef8c698e06617fa1bd6345db36e95728cca809f6ed74146a4c433b05',  # v0.32.0-v0.34.0 qa, LF
+    '6c6a9555d78206717575f3bbd25d6fd1864e6f4b19de539ea86fc95547447bd0',  # v0.32.0-v0.34.0 qa, LF
+    '182eae11fd3ecba679a75efe0c272cf16f0d4b6b5927c24640cba0969eabc3fd',  # v0.32.0-v0.34.0 software-engineer, CRLF
+    '41c22c8c055c7ff48671afd0f93864818dcc78353c9b4c02e67880c54b45feb1',  # v0.32.0-v0.34.0 software-engineer, CRLF
+    '290d1bdc80791308f27c590ea0c06725467664144d7d83c372be22242d94d7bc',  # v0.32.0-v0.34.0 software-engineer, LF
+    'ef4de54cbf0a2718f88eba20b0e3e50c029fe8018b07104236b3493ef55fde13',  # v0.32.0-v0.34.0 software-engineer, LF
     # Exact preceding stock agents from v0.31.0 and candidate a3a3fa7.
     '898bb2227baa37e6b8b0c4dbde7cd54ac34cb2957afbe9e9b7bac3e65f9df184',  # v0.31.0 architect, native, CRLF
     '28018a8ae9df42abe76e9cfc073795090b85bc7a5cb4fcec8ed658582fdc55d6',  # v0.31.0 architect, Claude, LF
