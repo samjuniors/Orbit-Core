@@ -481,6 +481,62 @@ def _codex_process(work, prompt, log_dir, codex_path):
         stderr.close()
 
 
+# Claude Code headless worker: edit-only inside the isolated clone. Shell, web,
+# subagents and MCP servers are not offered, and anything that would prompt is
+# denied. The cloned project's own .claude settings (hooks) are not loaded.
+CLAUDE_WORKER_TOOLS = "Read,Edit,Write,Glob,Grep"
+CLAUDE_WORKER_DENIED = "Bash,WebFetch,WebSearch,Task,Agent,NotebookEdit"
+
+
+def _claude_process(work, prompt, log_dir, claude_path):
+    stdout = open(log_dir / "claude-events.jsonl", "xb")
+    stderr = open(log_dir / "claude-stderr.log", "xb")
+    try:
+        # The prompt goes right after -p: the tool-list options are variadic.
+        command = [
+            claude_path, "-p", prompt, "--output-format", "stream-json", "--verbose",
+            "--permission-mode", "acceptEdits", "--permission-prompts", "none",
+            "--allowedTools", CLAUDE_WORKER_TOOLS,
+            "--disallowedTools", CLAUDE_WORKER_DENIED,
+            "--strict-mcp-config", "--setting-sources", "user",
+            "--no-session-persistence",
+        ]
+        kwargs = {"cwd": str(work), "stdin": subprocess.DEVNULL,
+                  "stdout": stdout, "stderr": stderr}
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            kwargs["start_new_session"] = True
+        return subprocess.Popen(command, **kwargs)
+    finally:
+        stdout.close()
+        stderr.close()
+
+
+def _claude_completed(log):
+    """Claude stream-json: exactly one successful final result and no denials."""
+    if not log.is_file() or log.stat().st_size > MAX_OUTPUT_BYTES:
+        return False
+    results = []
+    with log.open("rb") as fh:
+        for line in fh:
+            if len(line) > 200000:
+                return False
+            try:
+                event = json.loads(line)
+            except (ValueError, UnicodeDecodeError):
+                return False
+            if not isinstance(event, dict):
+                return False
+            if event.get("type") == "result":
+                results.append(event)
+    if len(results) != 1:
+        return False
+    final = results[0]
+    return (final.get("subtype") == "success" and final.get("is_error") is False
+            and not final.get("permission_denials"))
+
+
 def _terminate_child(process):
     """Kill ONLY the process we just spawned, never a persisted arbitrary PID."""
     if process.poll() is not None:
@@ -536,10 +592,22 @@ def _completed(log):
     return success
 
 
+PROVIDERS = {
+    "codex": {"binary": "codex", "launch": _codex_process, "completed": _completed,
+              "unavailable": "HOLD_CODEX_CLI_NOT_AVAILABLE"},
+    "claude": {"binary": "claude", "launch": _claude_process,
+               "completed": _claude_completed,
+               "unavailable": "HOLD_CLAUDE_CLI_NOT_AVAILABLE"},
+}
+
+
 def run_once(conn, root, project, mission, revision, *, operator_confirmed=False,
-             codex_path=None, max_seconds=MAX_SECONDS, launch=_codex_process,
-             rework_feedback="", expected_task_key=None, expected_task_revision=None):
-    """Run ONE bounded Codex turn only after local operator consent.
+             codex_path=None, max_seconds=MAX_SECONDS, launch=None,
+             rework_feedback="", expected_task_key=None, expected_task_revision=None,
+             provider="codex"):
+    """Run ONE bounded worker turn (Codex or Claude Code CLI) after local consent.
+
+    codex_path is the worker executable for the selected provider.
 
     Isolated temporary clone; no auto-approval, Git push/merge or task ACCEPT.
     Dependencies and task acceptance always require separate reviewer evidence.
@@ -556,15 +624,19 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
                 or (expected_task_revision is not None
                     and candidate.get("task_revision") != expected_task_revision))
 
+    if provider not in PROVIDERS:
+        raise ValueError("Unknown worker provider")
+    spec = PROVIDERS[provider]
+    launch = launch or spec["launch"]
     plan = preview(conn, root, project, mission, revision)
     if plan["status"] != "READY_FOR_LOCAL_OPERATOR_REVIEW":
         return plan
     if selection_changed(plan):
         return {"status": "HOLD_TASK_SELECTION_CHANGED", "task_key": plan.get("task_key")}
     if codex_path is None:
-        codex_path = shutil.which("codex")
+        codex_path = shutil.which(spec["binary"])
     if not codex_path or not Path(codex_path).is_file():
-        return {"status": "HOLD_CODEX_CLI_NOT_AVAILABLE"}
+        return {"status": spec["unavailable"]}
     token = _claim(conn, root, project, mission, plan)
     if not token:
         return {"status": "HOLD_CONCURRENT_OR_STALE_RUN"}
@@ -589,6 +661,8 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
             conn, root, project, plan["task_key"], body,
             rework_feedback=rework_feedback)
         log_dir = work.parent
+        events_log = log_dir / (provider + "-events.jsonl")
+        stderr_log = log_dir / (provider + "-stderr.log")
         if _needs_stop(conn, root, project, mission, token):
             raise RuntimeError("Charter revoked or local stop requested before host launch")
         process = launch(work, prompt, log_dir, codex_path)
@@ -603,7 +677,7 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
                 stop_reason = "duration_limit"
                 break
             if any(p.exists() and p.stat().st_size > MAX_OUTPUT_BYTES for p in (
-                    log_dir / "codex-events.jsonl", log_dir / "codex-stderr.log")):
+                    events_log, stderr_log)):
                 stop_reason = "output_limit"
                 break
             if not _heartbeat(conn, root, project, mission, token):
@@ -620,8 +694,7 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
             return {"status": status, "workspace": str(work),
                     "stop_reason": stop_reason, "worker_killed_verified": terminated}
         code = process.returncode
-        if (log_dir / "codex-stderr.log").exists() and (
-                log_dir / "codex-stderr.log").stat().st_size > MAX_OUTPUT_BYTES:
+        if stderr_log.exists() and stderr_log.stat().st_size > MAX_OUTPUT_BYTES:
             _update(conn, root, project, mission, token, "BLOCKED",
                     result="Host diagnostic output exceeded bounded local log cap")
             return {"status": "BLOCKED", "workspace": str(work)}
@@ -629,11 +702,11 @@ def run_once(conn, root, project, mission, revision, *, operator_confirmed=False
             _update(conn, root, project, mission, token, "STOPPED",
                     result="charter expired/revoked during worker completion")
             return {"status": "STOPPED", "workspace": str(work)}
-        if code != 0 or not _completed(log_dir / "codex-events.jsonl"):
+        if code != 0 or not spec["completed"](events_log):
             _update(conn, root, project, mission, token, "BLOCKED",
                     result="host exit/structured output failed or permission denied")
-            return {"status": "BLOCKED", "workspace": str(work),
-                    "reason": "Codex failed, was denied, or lacked an unambiguous completed turn"}
+            return {"status": "BLOCKED", "workspace": str(work), "provider": provider,
+                    "reason": "Worker failed, was denied, or lacked an unambiguous completed turn"}
         in_scope, paths, result = _review_changes(
             work, plan["write_paths"], expected_head=plan["source_head_verified"])
         # A stop accepted while changes were being reviewed must win.

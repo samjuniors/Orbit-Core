@@ -10,6 +10,33 @@ Proposed future changes require separate owner review.
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
 
+## [0.34.1] — Prerelease (2026-12-07)
+
+### Highlights
+
+- **Claude Code can now be the mission worker.** The local mission supervisor (`scripts/orbit_autopilot_local.py mission --provider claude`) can run each charter task through headless `claude -p` instead of the Codex CLI. The worker is edit-only: it gets Read, Edit, Write, Glob and Grep. It gets no shell, web, subagents or MCP servers, anything that would prompt is denied, and the cloned project's own `.claude` settings are not loaded. Each task still runs in an isolated clone, uses the same scope check and stops for independent review. Codex stays the default.
+- **Orbit specialist agents can build.** The software engineer agent now has edit, write and command tools. The backend, frontend, data, devops, integrator and QA agents can also create new files. Before this, the software engineer agent could only read code, and no agent except the writer could create files.
+- **Ready for Anthropic's plugin directory.** The Claude Code plugin now has an icon, documentation, support and privacy links, and declares that it contacts no network hosts. `claude plugin validate --strict` reports no warnings.
+- **Fewer permission prompts.** The plugin README documents the one allow rule that stops Claude Code from asking before each Orbit tool call.
+
+### Install and upgrade
+
+- Claude Code marketplace users: run `/plugin marketplace update orbit-core`, update Orbit Core in `/plugin`, then restart Claude Code. To stop per-tool prompts, add `mcp__plugin_orbit-core_orbit-core-mcp__*` to `permissions.allow` in your settings.
+- Mission supervisor users: create and activate a charter as in v0.34.0, then add `--provider claude` to use Claude Code. This needs the `claude` CLI on PATH and signed in.
+
+### Compatibility
+
+- Still **59 MCP tools**. No database or tool-contract change. A patch to v0.34.0.
+- The runner's worker log is now named after its provider (`codex-events.jsonl` or `claude-events.jsonl`). Codex runs are unchanged.
+
+### Known limitations
+
+- **Still not unattended start-to-ship.** Every task still needs a human or independent reviewer to accept it and hand it off to the source branch. The planned remaining steps are in [Autopilot Phase 4](docs/AUTOPILOT-PHASE4.md): Orbit runs the tests itself, a model from a different provider reviews each diff, accepted work is committed to the feature branch, and a draft PR opens at the end.
+- **The Claude worker cannot run commands.** It has no shell, so it cannot run tests itself. Tests must run at review time.
+- **Partial verification.** One live headless Claude Code worker run passed (CLI `2.1.337`, Linux, a trivial task). A full mission on a real project, and the Claude worker on Windows, have not been run. Antigravity is not a mission worker.
+- The Claude Code plugin still launches `${ORBIT_PYTHON:-python}`. Where `python` is missing (stock macOS) or is the Windows Store alias, set `ORBIT_PYTHON`.
+- All v0.34.0 known limitations still apply.
+
 ## [0.34.0] — Stable release (2026-12-07)
 
 ### Highlights

@@ -73,6 +73,20 @@ class SuiteTests(unittest.TestCase):
         for role in ('orbit-research-agent', 'orbit-reviewer-agent', 'orbit-security-agent'):
             self.assertIn('\ntools: Read, Grep, Glob\n', agents[f'agents/{role}.md'])
         self.assertIn('`orbit_capability_select`', agents['agents/orbit-architect-agent.md'])
+        # Implementer roles must be able to create files and run checks.
+        for role in ('software-engineer', 'backend', 'frontend', 'data', 'devops',
+                     'integrator', 'qa'):
+            line = next(l for l in agents[f'agents/orbit-{role}-agent.md'].splitlines()
+                        if l.startswith('tools: '))
+            self.assertTrue({'Edit', 'Write', 'Bash'} <= set(line[7:].split(', ')), role)
+
+    def test_claude_code_plugin_has_directory_listing_metadata(self):
+        files = claude_code_files(ROOT)
+        meta = json.loads(files['.claude-plugin/plugin.json'])
+        self.assertTrue(files[meta['icon'].removeprefix('./')].startswith(b'\x89PNG'))
+        for key in ('documentationUrl', 'supportUrl', 'privacyPolicyUrl'):
+            self.assertTrue(meta[key].startswith('https://'), key)
+        self.assertEqual(meta['network'], {'hosts': []})
 
 if __name__ == '__main__':
     unittest.main()

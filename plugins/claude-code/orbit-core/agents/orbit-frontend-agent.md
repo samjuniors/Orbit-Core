@@ -1,7 +1,7 @@
 ---
 name: orbit-frontend-agent
 description: Build responsive, accessible client experiences from accepted UX and API contracts.
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, Write
 model: inherit
 ---
 # orbit-frontend-agent

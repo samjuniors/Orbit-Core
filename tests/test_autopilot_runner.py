@@ -551,6 +551,63 @@ class AutopilotRunnerTests(unittest.TestCase):
             self.assertFalse((logdir / "codex-events.jsonl").read_bytes())
             self.assertTrue((logdir / "codex-stderr.log").is_file())
 
+    def test_claude_worker_flags_are_edit_only_and_never_bypass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder, "work")
+            work.mkdir()
+            logdir = Path(folder)
+            with patch.object(runner.subprocess, "Popen") as spawn:
+                spawn.return_value = FakeExited()
+                runner._claude_process(work, "Fixture task", logdir, "claude")
+                argv = spawn.call_args.args[0]
+            self.assertEqual(argv[:3], ["claude", "-p", "Fixture task"])
+            self.assertEqual(argv[argv.index("--permission-mode")+1], "acceptEdits")
+            self.assertEqual(argv[argv.index("--permission-prompts")+1], "none")
+            self.assertNotIn("Bash", argv[argv.index("--allowedTools")+1].split(","))
+            self.assertIn("Bash", argv[argv.index("--disallowedTools")+1].split(","))
+            self.assertIn("--strict-mcp-config", argv)
+            self.assertEqual(argv[argv.index("--setting-sources")+1], "user")
+            self.assertNotIn("bypassPermissions", argv)
+            self.assertNotIn("--dangerously-skip-permissions", argv)
+            self.assertTrue((logdir / "claude-events.jsonl").is_file())
+
+    def test_claude_result_must_be_single_clean_success(self):
+        ok = {"type": "result", "subtype": "success", "is_error": False,
+              "permission_denials": []}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "events.jsonl")
+            for body in (
+                "not JSON",
+                json.dumps({"type": "assistant"}),
+                json.dumps({**ok, "is_error": True}),
+                json.dumps({**ok, "subtype": "error_max_turns"}),
+                json.dumps({**ok, "permission_denials": [{"tool_name": "Bash"}]}),
+                json.dumps(ok) + "\n" + json.dumps(ok),
+            ):
+                path.write_text(body + "\n")
+                self.assertFalse(runner._claude_completed(path), body)
+            path.write_text(json.dumps({"type": "system"}) + "\n" + json.dumps(ok) + "\n")
+            self.assertTrue(runner._claude_completed(path))
+
+    def test_claude_provider_runs_through_same_scope_review(self):
+        def launch(work, prompt, logs, executable):
+            target = work / "src" / "api"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "api.py").write_text("def health(): return True\n")
+            (logs / "claude-events.jsonl").write_text(json.dumps(
+                {"type": "result", "subtype": "success", "is_error": False,
+                 "permission_denials": []}) + "\n")
+            return FakeExited()
+        result = self.invoke(launch, provider="claude")
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["changed_paths"], ["src/api/api.py"])
+        self.assertFalse(result["task_accepted"])
+
+    def test_unknown_provider_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.invoke(self.launch_success, provider="gemini")
+        self.assertIsNone(self.job())
+
     def test_runner_status_never_attests_os_liveness(self):
         self.assertEqual(runner._public(None)["status"], "NO_RUN")
         self.invoke(self.launch_success)

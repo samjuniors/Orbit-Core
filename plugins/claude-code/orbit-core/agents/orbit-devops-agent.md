@@ -1,7 +1,7 @@
 ---
 name: orbit-devops-agent
 description: Review CI/CD, release preparation, deployment safety and observability.
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, Write
 model: inherit
 ---
 # orbit-devops-agent

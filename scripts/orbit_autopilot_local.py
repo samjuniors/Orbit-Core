@@ -38,6 +38,8 @@ def main(argv=None):
                         help="Wait for independent task review, maximum 3600 seconds")
     parser.add_argument("--apply", action="store_true",
                         help="For review-handoff: explicitly record a verified, reviewed source handoff")
+    parser.add_argument("--provider", choices=("codex", "claude"), default="codex",
+                        help="Worker CLI for mission tasks: codex (default) or claude (edit-only headless Claude Code)")
     parser.add_argument("--local-db",
                         help="Optional project-scoped SQLite path; defaults to Orbit's configured DB")
     args = parser.parse_args(argv)
@@ -118,7 +120,8 @@ def main(argv=None):
                 "allowed_paths": body["allowed_paths"], "branch": body["branch"],
                 "expires_at": body["expires_at"],
                 "max_attempts_per_task": body["max_attempts_per_task"],
-                "execution_adapter": "local Codex CLI in isolated temporary clones",
+                "execution_adapter": ("local Claude Code CLI (edit-only)" if args.provider == "claude"
+                                      else "local Codex CLI") + " in isolated temporary clones",
                 "existing_run_state": prior_run["status"],
                 "approval_scope": "One local approval authorizes this bounded charter; every task still stops for independent review and exact source handoff.",
                 "merge_release_deploy_authorized": False,
@@ -138,7 +141,8 @@ def main(argv=None):
             result = orbit_autopilot_mission.run_mission(
                 conn, root, project, mission, args.revision,
                 operator_confirmed=True, max_seconds=args.max_seconds,
-                review_wait_seconds=args.review_wait_seconds)
+                review_wait_seconds=args.review_wait_seconds,
+                provider=args.provider)
         else:
             plan = orbit_autopilot_runner.preview(
                 conn, root, project, mission, args.revision)
@@ -165,7 +169,7 @@ def main(argv=None):
                 return 2
             result = orbit_autopilot_runner.run_once(
                 conn, root, project, mission, args.revision,
-                operator_confirmed=True)
+                operator_confirmed=True, provider=args.provider)
         print(json.dumps(result, indent=2), flush=True)
         return 0 if result["status"] in {
             "READY_FOR_LOCAL_OPERATOR_REVIEW", "REVIEW_REQUIRED",

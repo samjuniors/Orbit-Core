@@ -1,6 +1,6 @@
 # Autopilot Phase 4: multi-provider software factory (PLAN)
 
-**Status:** Plan only. Nothing here is built. Needs owner approval before work starts. It targets the version after v0.34.0 and does not change the v0.34.0 HOLD or its gates.
+**Status:** Phase A and Phase B are in v0.34.1 (see §7). Phases C–E are still a plan and need owner approval.
 **Builds on:** [Phase 1 charter](AUTOPILOT-PHASE1.md), [Phase 2 runner](AUTOPILOT-PHASE2.md), [Phase 3 mission supervisor](AUTOPILOT-PHASE3.md).
 
 ## 1. Is start-to-ship autonomy worth building?
@@ -90,9 +90,9 @@ Goal --> [Planner] --> draft charter --> ONE human approval --> Phase 3 supervis
    - The MCP server still does **not** start background processes. Letting it do so is a separate security decision.
 3. At mission end: push the feature branch and open a **draft** PR. These need permission recorded in the charter; merging, releasing and deploying stay human.
 
-### Phase E: Antigravity adapter (blocked)
-- Status is **unknown**: whether Antigravity's `agy` CLI has a documented non-interactive run mode with a sandbox and a structured event output.
-- If it has one, build the adapter the same way as in Phase B. If not, Antigravity stays an interactive host using the existing plugin, and is not a factory worker.
+### Phase E: Antigravity adapter
+- `agy -p` headless runs were used in v0.34.0 host acceptance (`docs/NEXT-VERSION.md`), so a headless mode exists.
+- Still unknown: whether `agy` has a sandbox or permission flag a worker can rely on, and a structured event output a parser can check. Settle both before building, then add the adapter the same way as Phase B.
 
 ## 5. Acceptance gates
 - Phases A–D each pass the full unit suite, `check_version.py --strict-bundle` and exact-head Linux/Windows CI.
@@ -107,3 +107,17 @@ Goal --> [Planner] --> draft charter --> ONE human approval --> Phase 3 supervis
 - Merging to `main`, releases or deploys without a person.
 - Running while the PC is off. That would need a cloud runner, which is a separate decision.
 - Running Claude via the Agent SDK in-process instead of the CLI. Reconsider only if the CLI event stream turns out to be insufficient.
+
+## 7. Recommended approach: one supervisor, hosts as team members
+
+Evidence from v0.34.0 acceptance (`docs/NEXT-VERSION.md`): with Orbit installed, 0 of 6 headless Claude Code runs registered a multi-step feature in Orbit on their own. In Antigravity, multi-step runs were blocked by command denials. So hoping each chat host will drive Orbit's MCP by itself does not work. Prompts and model habits get in the way. Better:
+
+1. **Orbit's supervisor is the orchestrator; hosts are workers.** Each host joins through its headless CLI: `claude -p` (done), `codex exec` (done), `agy -p` (Phase E). No host needs to understand Orbit's workflow. It gets one scoped task and writes code in a clean clone.
+2. **The team is a mapping from role to provider, set in the charter.** For example: implementer = Claude, reviewer = Codex, docs = the cheapest model. Because the reviewer comes from a different vendor, it doesn't share the implementer's blind spots.
+3. **Orbit owns verification, not the models.** The charter names the test command and Orbit runs it. That's why the v0.34.1 Claude worker is edit-only: the worker can't fake a test result, and Orbit doesn't have to trust one.
+4. **Workers share Git and the ledger, not a chat.** Workers exchange work through the task ledger (`orbit_agent_tasks`, review records) and reviewed diffs on one feature branch. There is no agent-to-agent messaging to break or to inject prompts through.
+5. **Interactive hosts are the control tower.** In Claude Code, Codex or Antigravity, you use the MCP and `/orbit-core:orbit` to see status, read a diff, approve the charter, or step in when something HOLDs. Approval happens once per mission, not once per tool call.
+
+### Shipped in v0.34.1
+- Phase A: implementer agents can edit, write and run commands; the plugin has an icon, listing links and `network.hosts`; the README documents the allow rule. The `python3` launch fix was skipped: one launch command can't suit every OS (Windows has no `python3`; stock macOS has no `python`), so `ORBIT_PYTHON` stays.
+- Phase B: `--provider claude` for `scripts/orbit_autopilot_local.py`. It uses `ClaudeCodeCLIAdapter` and the runner's `PROVIDERS` table. One live run was verified.

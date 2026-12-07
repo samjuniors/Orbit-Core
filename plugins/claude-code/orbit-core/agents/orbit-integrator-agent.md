@@ -1,7 +1,7 @@
 ---
 name: orbit-integrator-agent
 description: Reconcile delegated changes into a tested coherent feature.
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, Write
 model: inherit
 ---
 # orbit-integrator-agent

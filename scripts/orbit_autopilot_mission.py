@@ -60,7 +60,7 @@ class CodexCLIAdapter:
     provider_id = "codex"
     host_native = False
 
-    def __init__(self, *, codex_path=None, launch=runner._codex_process):
+    def __init__(self, *, codex_path=None, launch=None):
         self.codex_path = codex_path
         self.launch = launch
 
@@ -71,7 +71,18 @@ class CodexCLIAdapter:
             codex_path=self.codex_path, max_seconds=context.max_seconds,
             launch=self.launch, rework_feedback=context.rework_feedback,
             expected_task_key=context.task_key,
-            expected_task_revision=context.task_revision)
+            expected_task_revision=context.task_revision,
+            provider=self.provider_id)
+
+
+class ClaudeCodeCLIAdapter(CodexCLIAdapter):
+    """Headless `claude -p` worker: edit-only, same isolated clone and review gates."""
+
+    adapter_id = "claude-cli-isolated-clone"
+    provider_id = "claude"
+
+
+ADAPTERS = {"codex": CodexCLIAdapter, "claude": ClaudeCodeCLIAdapter}
 
 
 def _now():
@@ -335,8 +346,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                          operator_confirmed=False, codex_path=None,
                          max_seconds=MAX_PROCESS_SECONDS,
                          review_wait_seconds=DEFAULT_REVIEW_WAIT_SECONDS,
-                         poll_seconds=0.5, launch=runner._codex_process,
-                         sleep=time.sleep):
+                         poll_seconds=0.5, launch=None,
+                         sleep=time.sleep, provider="codex"):
     """Run charter tasks serially, pausing at each independent review gate.
 
     The local operator confirms once for the bounded charter. A task's output
@@ -633,7 +644,7 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
             return {"status": run["state"], "scheduler": plan,
                     "tasks": task_states, "completed_tasks": completed}
 
-        adapter: MissionExecutionAdapter = CodexCLIAdapter(
+        adapter: MissionExecutionAdapter = ADAPTERS[provider](
             codex_path=codex_path, launch=launch)
         task_record = _task(conn, root, project, plan["task_key"])
         if task_record is None:
@@ -861,9 +872,11 @@ def run_mission(conn, root, project, mission, revision, *,
                 operator_confirmed=False, codex_path=None,
                 max_seconds=MAX_PROCESS_SECONDS,
                 review_wait_seconds=DEFAULT_REVIEW_WAIT_SECONDS,
-                poll_seconds=0.5, launch=runner._codex_process,
-                sleep=time.sleep):
+                poll_seconds=0.5, launch=None,
+                sleep=time.sleep, provider="codex"):
     """Serialize mission supervisors across processes on this machine."""
+    if provider not in ADAPTERS:
+        raise ValueError("Unknown mission worker provider")
     with _mission_lock(root, project, mission) as lock:
         if lock == LOCK_UNSAFE:
             return {"status": "HOLD_MISSION_LOCK_UNSAFE",
@@ -876,7 +889,8 @@ def run_mission(conn, root, project, mission, revision, *,
             operator_confirmed=operator_confirmed, codex_path=codex_path,
             max_seconds=max_seconds,
             review_wait_seconds=review_wait_seconds,
-            poll_seconds=poll_seconds, launch=launch, sleep=sleep)
+            poll_seconds=poll_seconds, launch=launch, sleep=sleep,
+            provider=provider)
 
 
 def _observed_pause_resume(conn, root, project, mission, old_revision, new_revision):

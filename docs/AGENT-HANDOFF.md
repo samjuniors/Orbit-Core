@@ -1,5 +1,22 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-12-07 — v0.34.1 candidate: Claude Code mission worker + plugin directory readiness (branch `claude/eager-shannon-1z3cd3`; NOT merged, NOT released)
+
+- **Base:** `main` @ `1fa137b` (v0.34.0 published 2026-12-07T11:02Z as stable).
+- **Changes:**
+  - `--provider claude` mission worker: `ClaudeCodeCLIAdapter`, `PROVIDERS` table in `orbit_autopilot_runner.py`, edit-only `claude -p`.
+  - Implementer agents get edit, write and command tools.
+  - Plugin icon, listing URLs and `network.hosts`.
+  - README allow rule.
+  - v0.34.0 added to the upgrade rehearsal.
+  - VERSION 0.34.1, CHANGELOG and [Phase 4 plan](AUTOPILOT-PHASE4.md).
+- **Verified locally (Linux, Python 3.13):**
+  - Full suite: 945 passed, 91 skipped.
+  - PASS: `check_version.py --strict-bundle`, `check_release_readiness.py`, `claude plugin validate --strict` (0 warnings), and `git diff --check`.
+  - One live `claude -p` worker run (CLI 2.1.337): file created, `_claude_completed` True.
+- **NOT RUN:** exact-head CI, Windows, the v0.34.0→0.34.1 upgrade rehearsal, a full mission on a real project, and `build_release.py --verify` / `smoke_release_zip.py`.
+- **Next safe action:** the owner reviews the branch and opens a PR if wanted. Then Phase C (Orbit-run tests + a cross-provider reviewer) after owner approval. No merge, tag or publish.
+
 ## 2026-12-07 (Pre-Publish Ready / Awaiting Owner Approval) — PR #191 (`ac7f98c`, `21/21` threads resolved, `v0.34.0` `stable` notes ready)
 
 - **Git & PR #191 state (`isDraft: false`, `REVIEW_REQUIRED`):** Merged PR #209 (`5c0afe3`, CI `#47747553223` 7/7) -> `orbit_build.advance` + `read_project_relative_text` (`aa49448`, CI `#47750074347` 7/7) -> `orbit_learning.draft` (`82dd9f8`) -> PowerShell probe timeouts (`6f19966`, CI `#47752207952` 7/7) -> acceptance/handoff sync (`8945a3f` / `dae8f18`, CI `#47756790542` 7/7) -> `0e01a89` (`ORBIT_PYTHON` in optional lifecycle hooks + `surrogatepass` path hashing) -> `ac7f98c` (`CHANGELOG.md` `## [0.34.0] — Stable release (2026-12-07)`, `README.md`, `docs/RELEASE-QUICKSTART.md`, CI `#47761667141` **7/7 PASS** across Ubuntu 3.10–3.13, Windows 3.12, MCP subprocess stress 3.10/3.13; local full suite **1,029 passed, 75 skipped, 0 failed** in `249.658s`). Replied to and resolved both Codex review threads (`PRRT_kwDOVXdS3c7AeyhT`, `PRRT_kwDOVXdS3c7AeyhV`) -> **`21/21` threads resolved (`0` unresolved)**. Fixed `docs/RELEASE-PROCESS.md` channel-default description (`stable` CLI default vs `candidate` opt-in).

@@ -32,6 +32,14 @@ Validate the plugin directory from the repository root:
 
 The marketplace manifest is at .claude-plugin/marketplace.json.
 
+## Reduce permission prompts
+
+Claude Code asks before each Orbit MCP tool call until you allow it. A plugin cannot grant itself permissions. To allow every Orbit tool, add this rule to `permissions.allow` in your own `~/.claude/settings.json` or the project's `.claude/settings.json`:
+
+    "mcp__plugin_orbit-core_orbit-core-mcp__*"
+
+Orbit's write tools still need `confirm_write=true`, so this rule does not skip Orbit's own preview-then-confirm step. File edits and shell commands by Orbit specialist agents follow your session's permission mode.
+
 ## Safe-use notes
 
 - A local MCP server does not mean the language model is offline. Model requests follow the provider and account configuration of the Claude Code host.

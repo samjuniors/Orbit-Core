@@ -102,7 +102,14 @@ def claude_code_files(root=ROOT, source=None):
         "description": "Orbit Core local workflow, MCP and specialist agents",
         "author": {"name": "Samjuniors", "url": "https://github.com/samjuniors"},
         "homepage": "https://github.com/samjuniors/Orbit-Core",
-        "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT"})
+        "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT",
+        "icon": "./.claude-plugin/icon.png",
+        "documentationUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md",
+        "supportUrl": "https://github.com/samjuniors/Orbit-Core/issues",
+        "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md#data-and-privacy",
+        # The MCP server is local stdio; it contacts no network host itself.
+        "network": {"hosts": []}})
+    claude[".claude-plugin/icon.png"] = (root / "source" / "claude-code" / "icon.png").read_bytes()
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
         "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
     claude_skills = root / "source" / "claude-code" / "skills"
