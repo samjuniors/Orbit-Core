@@ -1110,7 +1110,10 @@ def execute(conn, name, a):
         project = project_key(a)
         if name == 'orbit_practice_suggest':
             return orbit_evidence.practice_suggest(conn, root, project, a)
-        return orbit_evidence.practice_review(conn, root, project, a)
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
+        return orbit_evidence.practice_review(conn, root, project, a,
+                                            windows_requested_root=requested_root)
     if name=='orbit_update_status':
         if a.get('refresh'):
             orbit_updates.check_now()

@@ -735,6 +735,63 @@ class WindowsFilesystemTests(unittest.TestCase):
         text = orbit_windows_fs.read_project_relative_text(short_project, (".orbit", "STATE.md"))
         self.assertIn("Project: sample", text)
 
+    def test_practice_skill_draft_rejects_windows_orbit_and_root_junctions(self):
+        import orbit_evidence
+        import orbit_tasks
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        orbit_tasks.setup(conn)
+        orbit_evidence.setup(conn)
+
+        for idx, root in enumerate((self.root, self.outside)):
+            for tkey in (f"t1-{idx}", f"t2-{idx}"):
+                conn.execute(
+                    """INSERT INTO orbit_agent_tasks(
+                       project,project_root,task_key,step,role,goal,reason,write_paths,
+                       depends_on,status,revision,created_at,updated_at,review_evidence)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ("sample", str(root), tkey, "verification", "qa",
+                     "Verify behavior", "Fixture", "[]", "[]", "REVIEW_ACCEPTED",
+                     1, "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00", "ok"),
+                )
+        conn.commit()
+
+        s1 = orbit_evidence.practice_suggest(conn, self.root, "sample", {})
+        key1 = s1["candidates"][0]["practice_key"]
+        orbit_evidence.practice_review(conn, self.root, "sample", {
+            "practice_key": key1, "action": "approve",
+            "practice_text": "Verify test evidence before accepting a candidate change.",
+            "rationale": "Repeated across two accepted tasks.",
+            "confirm_write": True,
+        })
+        self._junction(self.root / ".orbit", self.outside)
+        with self.assertRaisesRegex(ValueError, "Unsafe skill"):
+            orbit_evidence.practice_review(conn, self.root, "sample", {
+                "practice_key": key1, "action": "draft_skill",
+                "expected_revision": 1, "confirm_write": True,
+            })
+        self.assertEqual(list(self.outside.iterdir()), [])
+
+        s2 = orbit_evidence.practice_suggest(conn, self.outside, "sample", {})
+        key2 = s2["candidates"][0]["practice_key"]
+        orbit_evidence.practice_review(conn, self.outside, "sample", {
+            "practice_key": key2, "action": "approve",
+            "practice_text": "Verify test evidence before accepting a candidate change.",
+            "rationale": "Repeated across two accepted tasks.",
+            "confirm_write": True,
+        })
+        junc = self.root / "junc"
+        self._junction(junc, self.outside)
+        with self.assertRaisesRegex(ValueError, "Unsafe skill"):
+            orbit_mcp.execute(conn, "orbit_practice_review", {
+                "project_root": str(junc), "project": "sample",
+                "practice_key": key2, "action": "draft_skill",
+                "expected_revision": 1, "confirm_write": True,
+            })
+        self.assertEqual(list(self.outside.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()
