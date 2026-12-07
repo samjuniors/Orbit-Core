@@ -714,6 +714,27 @@ class WindowsFilesystemTests(unittest.TestCase):
                 "evidence": "checkpointed", "confirm_write": True,
             })
 
+    def test_read_project_relative_text_accepts_ntfs_short_spelling_when_unpinned(self):
+        import ctypes
+        from ctypes import wintypes
+
+        project = self.root / "Long Checkpoint Fixture"
+        (project / ".orbit").mkdir(parents=True)
+        (project / ".orbit" / "STATE.md").write_text(
+            "<!-- ORBIT_NATIVE_CHECKPOINT_START -->\nProject: sample\n<!-- ORBIT_NATIVE_CHECKPOINT_END -->\n",
+            encoding="utf-8",
+        )
+        get_short_path = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+        get_short_path.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        get_short_path.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(32768)
+        count = get_short_path(str(project), buf, len(buf))
+        if not count:
+            self.skipTest("GetShortPathNameW unavailable")
+        short_project = Path(buf.value)
+        text = orbit_windows_fs.read_project_relative_text(short_project, (".orbit", "STATE.md"))
+        self.assertIn("Project: sample", text)
+
 
 if __name__ == "__main__":
     unittest.main()

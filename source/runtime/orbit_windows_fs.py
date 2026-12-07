@@ -447,9 +447,12 @@ def source_relative_exists(root, requested, parts):
 
 def read_project_relative_text(root, relative_parts, *, windows_requested_root=None, max_bytes=24000):
     """Read a bounded UTF-8 file relative to pinned Windows handles; return None if absent."""
-    requested = root if windows_requested_root is None else windows_requested_root
+    requested = Path(root if windows_requested_root is None else windows_requested_root)
+    if ".." in requested.parts or ".." in Path(root).parts:
+        raise ValueError("Symlink or reparse checkpoint path forbidden")
     try:
-        pins, parent = pin_source_root(requested, expected_path=root)
+        expected = Path(root).resolve(strict=True) if windows_requested_root is None else root
+        pins, parent = pin_source_root(requested, expected_path=expected)
     except FileNotFoundError:
         return None
     except OSError as exc:
