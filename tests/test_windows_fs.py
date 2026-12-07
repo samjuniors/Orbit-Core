@@ -618,6 +618,28 @@ class WindowsFilesystemTests(unittest.TestCase):
             orbit_mcp.execute(conn, "orbit_project_checkpoint", args)
         self.assertEqual(list(self.outside.iterdir()), [])
 
+    def test_mcp_compact_resume_rejects_windows_junction_root(self):
+        (self.outside / ".orbit").mkdir()
+        (self.outside / ".orbit" / "STATE.md").write_text(
+            "<!-- ORBIT_NATIVE_CHECKPOINT_START -->\n"
+            "Project: sample\n"
+            "Milestone: leaked\n"
+            "<!-- ORBIT_NATIVE_CHECKPOINT_END -->\n",
+            encoding="utf-8",
+        )
+        junc = self.root / "junc"
+        self._junction(junc, self.outside)
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        with self.assertRaisesRegex(ValueError, "reparse"):
+            orbit_mcp.execute(
+                conn,
+                "orbit_project_resume",
+                {"project_root": str(junc), "project": "sample", "compact": True},
+            )
+        self.assertIn("<!-- ORBIT_NATIVE_CHECKPOINT_START -->", (self.outside / ".orbit" / "STATE.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

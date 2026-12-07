@@ -116,6 +116,21 @@ class ReleaseAssetManifestTests(unittest.TestCase):
         self.assertIn("run: python scripts/smoke_release_zip.py", workflow)
         self.assertIn('sha256sum "ORBIT-Claude-Desktop-v${ORBIT_RELEASE_VERSION}.mcpb"', workflow)
 
+    def test_release_workflow_generates_build_provenance_attestations(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("id-token: write", workflow)
+        self.assertIn("attestations: write", workflow)
+        self.assertIn("uses: actions/attest-build-provenance@v2", workflow)
+        attest = workflow.split("uses: actions/attest-build-provenance@v2", 1)[1].split("- name: Confirm tag", 1)[0]
+        for path in (
+            "dist/ORBIT-Universal-Setup-v${{ env.ORBIT_RELEASE_VERSION }}.zip",
+            "dist/Orbit-Antigravity-Plugin-v${{ env.ORBIT_RELEASE_VERSION }}.zip",
+            "dist/Orbit-Core-Plugin-Suite-v${{ env.ORBIT_RELEASE_VERSION }}.zip",
+            "ORBIT-Claude-Desktop-v${{ env.ORBIT_RELEASE_VERSION }}.mcpb",
+        ):
+            with self.subTest(attested_asset=path):
+                self.assertIn(path, attest)
+
 
 
 if __name__ == "__main__":

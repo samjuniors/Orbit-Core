@@ -577,7 +577,7 @@ def resume_audit_context(conn, project, root, current_audit):
     }
 
 
-def compact_resume(conn, root, project, a):
+def compact_resume(conn, root, project, a, *, windows_requested_root=None):
     """M4 opt-in: small provenance-aware resume, without bulk memory/docs.
 
     The requested root+project both scope all reads. This deliberately does not
@@ -616,7 +616,7 @@ def compact_resume(conn, root, project, a):
         else:
             base['omitted_for_budget'].append(name)
 
-    state=snapshot(root)
+    state=snapshot(root, windows_requested_root=windows_requested_root)
     checkpoint={'exists':state['exists'],'revision':state['revision'],
                 'source':'.orbit/STATE.md','trust':'UNVERIFIED_LOCAL_CHECKPOINT'}
     if state['exists']:
@@ -1362,7 +1362,9 @@ def execute(conn, name, a):
     if name=='orbit_project_resume':
         if a.get('compact') is True:
             root=project_root(a)
-            return compact_resume(conn,root,project_key(a),a)
+            requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                              if os.name == 'nt' else None)
+            return compact_resume(conn,root,project_key(a),a,windows_requested_root=requested_root)
         status=scan(a, conn, persist_readiness=False)
         root=project_root(a)
         status.update(resume_audit_context(
