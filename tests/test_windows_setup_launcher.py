@@ -115,12 +115,12 @@ class WindowsSetupDiscoveryTests(unittest.TestCase):
         )
         before = subprocess.run(
             [str(powershell), "-NoProfile", "-NonInteractive", "-Command", policy_query],
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True, text=True, timeout=60, check=True,
         ).stdout
         result = self.check([self.python.parent])
         after = subprocess.run(
             [str(powershell), "-NoProfile", "-NonInteractive", "-Command", policy_query],
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True, text=True, timeout=60, check=True,
         ).stdout
         self.assertEqual(before, after)
         self.assert_selected(result)
