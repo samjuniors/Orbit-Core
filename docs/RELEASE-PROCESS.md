@@ -82,7 +82,7 @@ Treat source implementation, CI, native-host acceptance and GitHub publication a
 - `ORBIT-Claude-Desktop-vX.Y.Z.mcpb.sha256` — checksum.
 - GitHub's automatically generated source archives for the immutable tag.
 
-The release body is generated from the matching section `## [X.Y.Z]` in `CHANGELOG.md` (not from a pasted GitHub form). Releases for version `0.x` are marked **pre-release candidates** until live host acceptance has been separately verified. The installed Orbit updater defaults to the explicit `candidate` channel for these 0.x assets. A stable channel is opt-in with `--channel stable`, and no production suitability is implied.
+The release body is generated from the matching section `## [X.Y.Z]` in `CHANGELOG.md` (not from a pasted GitHub form). `0.x` releases use the manual `Publish versioned release` `release_type` choice (`prerelease` by default, or `stable` with explicit owner approval); the installed Orbit CLI/updater defaults to `--channel stable` and opts into prereleases via `--channel candidate`, without implying production certification.
 
 ## Safety and consistency rules
 

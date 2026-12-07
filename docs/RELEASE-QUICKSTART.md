@@ -1,11 +1,11 @@
 # Install, update and uninstall published Orbit Core releases
 
-**Choose your release from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases).** Verified on 2026-11-18: **v0.30.0** is the newest stable-channel release, while **v0.32.0** is the latest published prerelease. GitHub `main`, an open PR or CI artifact is **not** an official published release. Neither channel certifies security or production readiness.
+**Choose your release from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases).** Check the Releases page for the current stable-channel release and any prereleases. GitHub `main`, an open PR or a CI artifact is **not** an official published release. Neither channel certifies security or production readiness.
 
 ## 1. Windows — easiest setup
 
 1. Download **`ORBIT-Universal-Setup-vX.Y.Z.zip`** and its matching **`.sha256`** sidecar from the **same [official release](https://github.com/samjuniors/Orbit-Core/releases)**. Compare the sidecar with `Get-FileHash .\ORBIT-Universal-Setup-vX.Y.Z.zip -Algorithm SHA256`. This proves integrity against the published sidecar, not independent publisher signing.
-2. Extract the ZIP and double-click **`Orbit Setup.cmd`**. Windows needs Python 3.10–3.13 with Tkinter (3.12 recommended). Orbit's core MCP does not need administrator rights or its own model/API key.
+2. Extract the ZIP and double-click **`Orbit Setup.cmd`**. Windows needs Python 3.10–3.13 with Tkinter (3.12 recommended). Setup checks for a working interpreter on your trusted PATH first, skips Microsoft Store aliases, then checks registered Python installations. `ORBIT_PYTHON` is optional; if set, use an absolute path to a trusted interpreter outside the workspace. The `.cmd` launcher first refuses to run when MachinePolicy or UserPolicy is configured. Otherwise it invokes its packaged PowerShell helper with `-ExecutionPolicy Bypass` for that child process only; it does not change saved CurrentUser or LocalMachine policy. This temporary override supersedes those local scopes for the bootstrap, so run it only from a checksum-verified official ZIP. Orbit's core MCP does not need administrator rights or its own model/API key.
 3. Choose **This computer** (current OS user) or **One project**, select one or more of Antigravity, Codex, Claude Code and VS Code, and review the planned CREATE / UPGRADE / SKIP / MERGE / PRESERVE changes before applying.
 4. Save work and restart each selected IDE. Ask the host to **actually call `orbit_project_scan`** and report the tool response and version. Config files or installer success alone do not prove live connection.
 

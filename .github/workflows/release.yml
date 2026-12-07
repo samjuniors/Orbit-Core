@@ -53,6 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Check out full history and tags
         uses: actions/checkout@v4
@@ -92,7 +94,7 @@ jobs:
           echo "ORBIT_RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           echo "ORBIT_RELEASE_TYPE=$RELEASE_TYPE" >> "$GITHUB_ENV"
       - name: Prepare versioned candidate bundle from canonical runtime
-        run: python scripts/prepare_release_candidate.py
+        run: python scripts/prepare_release_candidate.py --rebuild-content-drift
       - name: Enforce reusable public release readiness checks
         run: python scripts/check_release_readiness.py
       - name: Compile code
@@ -130,6 +132,14 @@ jobs:
         shell: bash
         run: |
           sha256sum "ORBIT-Claude-Desktop-v${ORBIT_RELEASE_VERSION}.mcpb" > "dist/ORBIT-Claude-Desktop-v${ORBIT_RELEASE_VERSION}.mcpb.sha256"
+      - name: Generate build provenance attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/ORBIT-Universal-Setup-v${{ env.ORBIT_RELEASE_VERSION }}.zip
+            dist/Orbit-Antigravity-Plugin-v${{ env.ORBIT_RELEASE_VERSION }}.zip
+            dist/Orbit-Core-Plugin-Suite-v${{ env.ORBIT_RELEASE_VERSION }}.zip
+            ORBIT-Claude-Desktop-v${{ env.ORBIT_RELEASE_VERSION }}.mcpb
       - name: Confirm tag is immutable or create it
         shell: bash
         run: |

@@ -10,6 +10,36 @@ Proposed future changes require separate owner review.
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
 
+## [0.34.0] — Stable release (2026-12-07)
+
+### Highlights
+
+- **Bounded autonomous mission supervisor (development CLI).** One explicit approval of an Orbit mission charter lets a local supervisor run its tasks in dependency order through the Codex CLI, one at a time, each in an isolated clone. Every task still stops for independent review before dependent tasks run. Reviewer-directed rework is bounded, pause/resume/stop are recorded, and an append-only, hash-chained event timeline makes tampering detectable. A second supervisor for the same mission is refused, and the supervisor holds (`HOLD_MISSION_LOCK_UNSAFE`) if its lock location cannot be pinned and validated. ([#185](https://github.com/samjuniors/Orbit-Core/issues/185), [#189](https://github.com/samjuniors/Orbit-Core/issues/189))
+- **Context-aware project intelligence.** A bounded, read-only structural audit and a consented source-evidence audit feed project scan and resume. Findings are kept in a revision-aware ledger (`orbit_project_findings`), can be previewed as prioritized remediation tasks and linked to tasks explicitly.
+- **Product-aware security review planning & Windows DPAPI snapshot key protection.** New read-only `orbit_security_review_plan`. Credential-like findings carry a locator-only reference (rule, path, line), never a hash of the matched source line. On Windows, the local snapshot key is protected via CurrentUser DPAPI sidecar storage with handle-relative DB admission. ([#184](https://github.com/samjuniors/Orbit-Core/issues/184))
+- **Safer project filesystem access.** On Windows, scans, checkpoints, build advances, practice skill-draft writes and agent-candidate writes pin every directory by handle on fixed local NTFS, refuse reparse points/junctions and multiply-linked files, reject `..` traversal, and compare project-root identity with 128-bit `FileIdInfo`. On POSIX, scans use descriptor-relative, no-follow traversal, and confirmed agent candidates are created via a single Linux `openat2(..., RESOLVE_BENEATH)` call under verified owner-only mode `0700` `.orbit` folders. ([#183](https://github.com/samjuniors/Orbit-Core/issues/183))
+- **Windows Setup Python discovery & release provenance.** Hardened `Orbit.ps1` and `installer.py` (`orbit.cmd` / `Orbit Update Manager.cmd`) to reject Microsoft Store `WindowsApps` aliases, prefer registered/PATH Python `3.10–3.13`, and support `ORBIT_PYTHON`. Added GitHub artifact build-provenance attestation (`actions/attest-build-provenance@v2`) in `.github/workflows/release.yml`.
+- **Team Builder model recommendations and capacity observations,** resource-first specialist and role-factory safety coverage, project-scoped skill candidate lifecycle certification and an opt-in Claude Code lifecycle adapter.
+
+### Install and upgrade
+
+- Download the verified Universal Setup ZIP, Antigravity plugin ZIP, Plugin Suite ZIP or Claude Desktop `.mcpb` along with its matching `.sha256` sidecar from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases). Requires Python `3.10–3.13` (`3.12` recommended on Windows; Tkinter required for the GUI setup).
+- Existing installs upgrade in place cleanly: customized files, `AGENTS.md`, `.orbit/STATE.md`, the previous versioned runtime and the local SQLite database are preserved (CI rehearses upgrades across all 12 prior versions from `v0.24.1` through `v0.33.1`).
+- Claude Code marketplace users: run `/plugin marketplace update orbit-core`, update Orbit Core in `/plugin`, then restart Claude Code. On Windows, set `ORBIT_PYTHON` to your Python `3.10–3.13` executable if `python` resolves to the Microsoft Store alias.
+
+### Compatibility
+
+- **59 MCP tools** (adds `orbit_project_findings` and `orbit_security_review_plan`). Existing tools and databases remain backward compatible; legacy databases without the new audit ledgers continue working read-only for resume.
+- **Windows DPAPI key migration:** Existing raw `source-snapshot.key` files migrate while retaining rollback compatibility. Downgrading a **fresh DPAPI-only** `v0.34.0` profile to an older release creates a raw key mismatch and fails closed (`HOLD_SOURCE_SNAPSHOT_KEY_UNAVAILABLE`) on re-upgrade without falling back to plaintext.
+- The mission supervisor (`scripts/orbit_autopilot_mission.py`) is a local development command, not an MCP action, installed command or background service.
+
+### Known limitations
+
+- **Not unattended autonomy.** The mission supervisor runs only while its foreground process runs, only through the Codex CLI, sequentially, and never accepts its own work: a human or independent reviewer must accept each task.
+- **Windows mission mutex boundary:** Non-inheritable `CreateMutexExW(MUTEX_SYNCHRONIZE)` handling, wrong-type/restrictive-DACL fail-closed refusal and crash recovery are verified for the same user account; cross-user, Terminal Services multi-session, UAC split-token elevation and cross-user object-squatting DoS remain unverified/open limitations.
+- **POSIX relative-write support:** Confirmed agent candidate writes need Linux 5.6+ (`openat2`) on supported 64-bit ABIs; macOS, non-Linux POSIX, unsupported Linux ABIs and sandboxes without `openat2` fail closed with `HOLD_SAFE_RELATIVE_WRITE_UNAVAILABLE` (previews still work). Filesystem containment is certified only for local fixed NTFS on Windows and local Linux filesystems.
+- **Verification boundaries:** Headless CLI acceptance passed for authenticated Codex CLI `0.166.0`, Antigravity CLI `1.5.25` and Claude Code CLI `2.1.336`, alongside independent PR #209 security review; interactive Antigravity IDE GUI & Claude Desktop UI walkthroughs, second-user Windows DPAPI (`#184`) and `#188` native crash root cause ([#188](https://github.com/samjuniors/Orbit-Core/issues/188); stress samples pass cleanly) remain open/unverified. Static Antigravity/Codex plugin JSON files default to `python` unless configured via Universal Setup or `ORBIT_PYTHON`. Timed native grant expiry, active revocation and native OS isolation ([#138](https://github.com/samjuniors/Orbit-Core/issues/138)) remain outside this release.
+
 ## [0.33.1] - Prerelease (2026-11-23)
 
 ### Highlights

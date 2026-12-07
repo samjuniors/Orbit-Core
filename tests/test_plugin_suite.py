@@ -10,6 +10,7 @@ class SuiteTests(unittest.TestCase):
     def test_host_layout(self):
         files = entries(ROOT)
         self.assertIn('orbit-core-suite/Orbit Setup.cmd', files)
+        self.assertIn('orbit-core-suite/source/windows/orbit_setup_launcher.ps1', files)
         for host, manifest in [('antigravity','mcp_config.json'), ('codex','mcp.json'), ('claude-code','.mcp.json')]:
             prefix = f'orbit-core-suite/{host}/orbit-core/'
             self.assertIn(prefix + manifest, files)
@@ -26,6 +27,15 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(sorted(committed), sorted(desired))
         for name, blob in desired.items():
             self.assertEqual(committed[name], blob, name)
+
+    def test_claude_code_readme_has_exact_marketplace_install_and_safety_notes(self):
+        readme = claude_code_files(ROOT)["README.md"].decode("utf-8")
+        self.assertIn(
+            "/plugin install orbit-core --marketplace samjuniors/Orbit-Core",
+            readme)
+        self.assertIn("local MCP server", readme)
+        self.assertIn("optional lifecycle-hook", readme)
+        self.assertIn("Model requests follow the provider", readme)
 
     def test_marketplace_points_at_committed_plugin(self):
         market = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text(encoding='utf-8'))

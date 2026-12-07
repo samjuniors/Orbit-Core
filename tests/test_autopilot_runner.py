@@ -261,6 +261,30 @@ class AutopilotRunnerTests(unittest.TestCase):
         self.assertTrue((Path(result["workspace"]) / "src/api/api.py").is_file())
         self.assertEqual(self.preview()["status"], "HOLD_REVIEW_PREVIOUS_RUN")
 
+    def test_stop_during_change_review_is_not_overwritten(self):
+        real_review = runner._review_changes
+
+        def review_then_stop(*args, **kwargs):
+            outcome = real_review(*args, **kwargs)
+            # Stop lands after the last _needs_stop() check, during review.
+            self.assertEqual(runner.stop(self.db, self.root, self.project,
+                                         self.mission)["status"], "STOP_REQUESTED")
+            return outcome
+
+        with patch.object(runner, "_review_changes", review_then_stop):
+            result = self.invoke(self.launch_success)
+        self.assertEqual(result["status"], "STOPPED")
+        self.assertEqual(self.job()["state"], "STOPPED")
+
+    def test_rework_feedback_is_not_given_to_a_different_task(self):
+        never = lambda *a: self.fail("feedback for another task must not launch")
+        other = self.invoke(never, rework_feedback="fix docs", expected_task_key="docs")
+        self.assertEqual(other["status"], "HOLD_TASK_SELECTION_CHANGED")
+        stale = self.invoke(never, rework_feedback="fix api", expected_task_key="api",
+                            expected_task_revision=999)
+        self.assertEqual(stale["status"], "HOLD_TASK_SELECTION_CHANGED")
+        self.assertIsNone(self.job())
+
     def test_caller_claimed_host_denial_cannot_pass_completed_event(self):
         self.assertEqual(self.invoke(self.launch_denied)["status"], "BLOCKED")
         self.assertEqual(self.job()["state"], "BLOCKED")
@@ -567,6 +591,25 @@ class AutopilotRunnerTests(unittest.TestCase):
                              outcome.stderr.decode(errors="replace")[-2000:])
             self.assertIn(b"interactive local terminal", outcome.stderr)
             self.assertEqual(git(self.root, "status", "--porcelain"), b"")
+
+    def test_public_cli_status_reports_and_exits_zero(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dbpath = Path(folder, "qa.sqlite3")
+            external = sqlite3.connect(str(dbpath))
+            try:
+                self.db.backup(external)
+            finally:
+                external.close()
+            cli = ROOT / "scripts" / "orbit_autopilot_local.py"
+            outcome = subprocess.run(
+                [sys.executable, str(cli), "status", "--project-root", str(self.root),
+                 "--project", self.project, "--mission-id", self.mission,
+                 "--local-db", str(dbpath)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=20, check=False)
+            self.assertEqual(outcome.returncode, 0,
+                             outcome.stderr.decode(errors="replace")[-2000:])
+            self.assertEqual(json.loads(outcome.stdout)["status"], "STATUS_REPORTED")
 
     def test_clone_separate_clean_git_and_existing_files_unchanged(self):
         isolated = runner._clone_local(self.root)

@@ -9,6 +9,10 @@ import os
 import hashlib
 from pathlib import Path
 import orbit_decisions
+try:
+    import orbit_windows_fs
+except ImportError:  # pragma: no cover - packaged import guard
+    orbit_windows_fs = None
 from datetime import datetime,timezone
 
 STAGES=('RESEARCH','PLAN','IMPLEMENT','VERIFY','PREVIEW','BROWSER_QA','REVIEW','CHECKPOINT','DONE')
@@ -809,7 +813,20 @@ def validate_host_browser_qa(root, a):
     }
 
 
-def advance(conn,root,a):
+def _read_checkpoint_text(root, *, windows_requested_root=None):
+    """Read .orbit/STATE.md using handle pinning on Windows and symlink checks elsewhere."""
+    if os.name == 'nt' and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+        return orbit_windows_fs.read_project_relative_text(
+            root, ('.orbit', 'STATE.md'),
+            windows_requested_root=windows_requested_root, max_bytes=24000,
+        )
+    checkpoint = Path(root) / '.orbit' / 'STATE.md'
+    if checkpoint.parent.is_symlink() or checkpoint.is_symlink() or not checkpoint.is_file():
+        return None
+    return checkpoint.read_text(encoding='utf-8')
+
+
+def advance(conn,root,a,*,windows_requested_root=None):
     row=get(conn,root,a)
     if not row: raise ValueError('Build not found')
     if row['revision']!=a['expected_revision']:
@@ -843,10 +860,9 @@ def advance(conn,root,a):
         if not preview_id or orbit_preview.status(root,{'preview_id':preview_id}).get('status')!='READY':
             return {'status':'HOLD','reason':'A managed local preview must actually be READY in this MCP session'}
     if row['stage']=='CHECKPOINT' and outcome=='PASS':
-        checkpoint=root/'.orbit'/'STATE.md'
-        if checkpoint.is_symlink() or not checkpoint.is_file() or '<!-- ORBIT_NATIVE_CHECKPOINT_START -->' not in checkpoint.read_text(encoding='utf-8'):
+        text=_read_checkpoint_text(root,windows_requested_root=windows_requested_root)
+        if text is None or '<!-- ORBIT_NATIVE_CHECKPOINT_START -->' not in text:
             return {'status':'HOLD','reason':'Write an Orbit-managed .orbit/STATE.md checkpoint with actual evidence first'}
-        text=checkpoint.read_text(encoding='utf-8')
         project_line=re.search(r'^Project: (.+)$',text,re.M)
         updated_line=re.search(r'^Updated UTC: (\S+)$',text,re.M)
         # Fields written by orbit_project_checkpoint are validated when present; a hand-written

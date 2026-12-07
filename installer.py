@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
-VERSION = '0.33.1'
+VERSION = '0.34.0'
 SERVER = "orbit-core-native"
 HOSTS = ("antigravity", "codex", "claude-code", "vscode")
 SCOPES = ("machine", "project")
@@ -251,6 +251,9 @@ OLD_STOCK_SHA256 = {
     'eb98bde2a77696dbcdd9541f890ae5993017de4bab42acb979e1948c46ccbfc0',
     'f151a221c0a282a2a79cc3dcbfffe75aa9dbb635e3c7195c03bfdb025c41ca47',
     'f19689b6d352ef5a34f165a99c8b4ac624a279e7c39ef5b3cb33f92122888b03',
+    # Legacy Windows batch launchers that invoked `py -3` directly.
+    '835aeebbd58110b9476ac77a83f7de907a3fa840a24386f45837a82f6c9779b2',
+    '58b821a9ba9bb32f66c4cf09a800b5f87fe1392b26e7973c90f04b9ccf302df1',
 }
 
 
@@ -262,6 +265,8 @@ def python_binary() -> str:
     p = Path(sys.executable).resolve()
     if os.name == 'nt' and p.name.lower() == 'pythonw.exe':
         p = p.with_name('python.exe')
+    if os.name == 'nt' and any(part.lower() == 'windowsapps' for part in p.parts):
+        raise SetupError('Microsoft Store WindowsApps Python alias is unsupported; use Python 3.10-3.13 from python.org or set ORBIT_PYTHON.')
     if not p.is_file(): raise SetupError('Python interpreter not found')
     return str(p)
 
@@ -498,7 +503,7 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
     runtime=runtime_folder()
     if any(p.is_symlink() for p in [runtime,runtime.parent]):raise SetupError('Runtime directory is a symlink')
     changes=[]
-    for name in ['orbit_mcp.py','orbit_tasks.py','orbit_capabilities.py','orbit_skill_plan.py','orbit_preview.py','orbit_browser.py','orbit_build.py','orbit_intake.py','orbit_decisions.py','orbit_updates.py','orbit_evidence.py','orbit_delegation.py','orbit_portable.py','orbit_swarm.py','orbit_swarm_draft.py','orbit_delivery.py','orbit_swarm_host.py','orbit_native_coordination.py','orbit_swarm_integrity.py','orbit_pulse.py','orbit_learning.py','orbit_specialists.py','orbit_improvement.py','orbit_agent_factory.py','orbit_team_builder.py','orbit_team_events.py','orbit_autopilot.py','orbit_autopilot_runner.py']:
+    for name in ['orbit_mcp.py','orbit_tasks.py','orbit_project_audit.py','orbit_source_audit.py','orbit_source_key.py','orbit_windows_key.py','orbit_findings.py','orbit_readiness.py','orbit_capabilities.py','orbit_skill_plan.py','orbit_preview.py','orbit_browser.py','orbit_build.py','orbit_intake.py','orbit_decisions.py','orbit_updates.py','orbit_evidence.py','orbit_delegation.py','orbit_portable.py','orbit_swarm.py','orbit_swarm_draft.py','orbit_delivery.py','orbit_swarm_host.py','orbit_native_coordination.py','orbit_swarm_integrity.py','orbit_pulse.py','orbit_learning.py','orbit_specialists.py','orbit_improvement.py','orbit_agent_factory.py','orbit_team_builder.py','orbit_team_events.py','orbit_security_review.py','orbit_autopilot.py','orbit_autopilot_runner.py','orbit_claude_lifecycle.py','orbit_claude_hook.py','orbit_windows_fs.py','orbit_posix_fs.py']:
         p=src/'runtime'/name
         same_or_create(changes,runtime/name,p.read_bytes(),None,'Shared Orbit stdio MCP runtime')
     def add_references(dest: Path, boundary: Path) -> None:
@@ -509,9 +514,18 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
     same_or_create(changes,home/'.orbit-universal/orbit_cli.py',(PACKAGE/'orbit_cli.py').read_bytes(),None,'Orbit command-line updater and host detection')
     same_or_create(changes,home/'.orbit-universal/orbit_priority.py',(PACKAGE/'orbit_priority.py').read_bytes(),None,'Read-only Orbit host coordination conflict report')
     same_or_create(changes,home/'.orbit-universal/orbit_update_gui.py',(PACKAGE/'orbit_update_gui.py').read_bytes(),None,'Optional local update manager (no auto-install)')
+    cmd=python_binary()
     if os.name=='nt':
+        cmd_bat=cmd.replace('%','%%')
         launcher=home/'.orbit-universal/bin/orbit.cmd'
-        body=b'@echo off\r\npy -3 "%~dp0..\\orbit_cli.py" %*\r\n'
+        body=(
+            '@echo off\r\n'
+            'if not defined ORBIT_PYTHON goto :orbit_default\r\n'
+            '"%ORBIT_PYTHON:"=%" "%~dp0..\\orbit_cli.py" %*\r\n'
+            'exit /b %ERRORLEVEL%\r\n'
+            ':orbit_default\r\n'
+            f'"{cmd_bat}" "%~dp0..\\orbit_cli.py" %*\r\n'
+        ).encode('utf-8')
     else:
         launcher=home/'.orbit-universal/bin/orbit'
         body=b'#!/bin/sh\nexec python3 "$(dirname "$0")/../orbit_cli.py" "$@"\n'
@@ -520,13 +534,19 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
     # hunting for the original extracted setup ZIP.
     if os.name=='nt':
         manager_launcher=home/'.orbit-universal/bin/Orbit Update Manager.cmd'
-        manager_body=b'@echo off\r\npy -3 "%~dp0..\\orbit_cli.py" manager\r\n'
+        manager_body=(
+            '@echo off\r\n'
+            'if not defined ORBIT_PYTHON goto :orbit_default\r\n'
+            '"%ORBIT_PYTHON:"=%" "%~dp0..\\orbit_cli.py" manager\r\n'
+            'exit /b %ERRORLEVEL%\r\n'
+            ':orbit_default\r\n'
+            f'"{cmd_bat}" "%~dp0..\\orbit_cli.py" manager\r\n'
+        ).encode('utf-8')
     else:
         manager_launcher=home/'.orbit-universal/bin/orbit-manager'
         manager_body=b'#!/bin/sh\nexec python3 "$(dirname "$0")/../orbit_cli.py" manager\n'
     same_or_create(changes,manager_launcher,manager_body,None,
                    'Stable local Orbit Update Manager launcher; no PATH mutation')
-    cmd=python_binary()
     script=runtime/'orbit_mcp.py'
     common={'command':cmd,'args':[str(script)]}
     if 'antigravity' in hosts:

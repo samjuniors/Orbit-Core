@@ -14,6 +14,46 @@ import orbit_mcp
 
 
 class ProtocolValidationTests(unittest.TestCase):
+    def test_initialize_tells_hosts_when_to_use_orbit(self):
+        # Claude Code only surfaces deferred tool names; server instructions are
+        # the supported channel that makes a connected agent actually use Orbit.
+        response = orbit_mcp.handle(None, {
+            'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
+            'params': {'protocolVersion': '2025-11-25'}})
+        text = response['result']['instructions']
+        tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
+        for name in ('orbit_project_resume', 'orbit_project_scan', 'orbit_task_plan',
+                     'orbit_task_list', 'orbit_project_checkpoint'):
+            self.assertIn(name, text)
+            self.assertIn(name, tool_names)
+        self.assertIn('optional', text)
+        self.assertLess(len(text), 2048)
+
+    def test_claude_skill_workflows_name_real_tools(self):
+        skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit-workflow-skill/SKILL.md'
+                 ).read_text(encoding='utf-8')
+        self.assertIn('description: Use when', skill)
+        tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
+        import re
+        named = set(re.findall(r'`(orbit_[a-z_]+)`', skill))
+        self.assertTrue(named)
+        self.assertEqual(named - tool_names, set())
+
+    def test_orbit_command_is_user_invoked_and_names_real_tools(self):
+        import re
+        skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit/SKILL.md'
+                 ).read_text(encoding='utf-8')
+        header = skill.split('\n---\n', 1)[0]
+        self.assertIn('name: orbit', header)
+        # Only the user starts /orbit; automatic use stays with orbit-workflow-skill.
+        self.assertIn('disable-model-invocation: true', header)
+        self.assertIn('$ARGUMENTS', skill)
+        named = set(re.findall(r'`(orbit_[a-z_]+)`', skill))
+        self.assertEqual(named - {tool['name'] for tool in orbit_mcp.TOOLS}, set())
+        for step in ('orbit_project_resume', 'orbit_task_plan',
+                     'orbit_task_scope_check', 'orbit_project_checkpoint'):
+            self.assertIn(step, named)
+
     def test_host_tool_inventory_declares_array_items(self):
         # Antigravity's model rejects an entire tool inventory if an array has
         # no item definition. Inspect the actual tools/list response.
@@ -51,10 +91,19 @@ class ProtocolValidationTests(unittest.TestCase):
         with zipfile.ZipFile(bundle_path) as bundle:
             manifest = json.loads(bundle.read('manifest.json'))
             self.assertEqual(manifest['version'], version)
+            # A published bundle is immutable while this development
+            # branch advances. Validate its own packaged runtime inventory,
+            # then compile current source separately; do not require unreleased
+            # modules to appear in an already-published artifact.
+            packaged = sorted(name for name in bundle.namelist()
+                              if name.startswith('server/') and name.endswith('.py'))
+            self.assertIn('server/orbit_mcp.py', packaged)
+            self.assertIn('server/orbit_tasks.py', packaged)
+            for name in packaged:
+                with self.subTest(packaged_runtime=name):
+                    compile(bundle.read(name), name, 'exec')
             for source in sorted((ROOT / 'source/runtime').glob('*.py')):
-                with self.subTest(source=source.name):
-                    compile(bundle.read('server/' + source.name),
-                            'server/' + source.name, 'exec')
+                with self.subTest(current_source=source.name):
                     compile(source.read_bytes(), str(source), 'exec')
 
     def test_initialize_rejects_invalid_params(self):
