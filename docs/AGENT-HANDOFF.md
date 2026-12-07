@@ -1,5 +1,20 @@
 # Orbit Core — cross-agent continuity and handoff
 
+## 2026-12-07 (Follow-up) — PR #191 CI 7/7 PASS (`6f19966`), host revalidation & PR triage (`v0.34.0` HOLD)
+
+- **Git & PR #191 state:** PR #209 was merged into PR #191 (`claude/funny-bell-sxccz9`) at `5c0afe332a3793bbee2ae2f3912ceaba5b742861` (CI `#47747553223` 7/7 PASS), followed by `orbit_build.advance` + `orbit_windows_fs.read_project_relative_text` (`aa49448e313d6f3d6abc0b6870ad50fb6a663518`, CI `#47750074347` 7/7 PASS), `orbit_learning.draft` (`82dd9f82cb35dd602b8d939d3e3153f65f5a67d8`, full Windows Python 3.12 suite `1,028` passed / `74` skipped / `0` failed), and PR #191 HEAD `6f1996660840601f3f65f5a67d8d6fe82772134c` (PowerShell startup probe timeout bump in `tests/test_windows_setup_launcher.py`, CI `#47752207952` **7/7 PASS** across Ubuntu 3.10–3.13, Windows 3.12, and MCP subprocess stress 3.10/3.13).
+- **Local final-tree checks (`89eab8893c321103bb189f70fc78c6cce963a9ac`, zero file diff vs `6f19966`):**
+  - `check_version.py --strict-bundle`, `check_release_readiness.py`, `build_release.py --verify`, `smoke_release_zip.py` (`59` tools, `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`), `check_repo.py` (`0` errors, `1` expected `V-TAG` warning for `v0.34.0`), and `git diff --check`: **PASS**.
+  - Disposable `v0.33.1 → v0.34.0` upgrade rehearsal (`smoke_upgrade_previous.py --hosts codex antigravity`): **PASS** (`DISPOSABLE_STOCK_UPGRADE_PASS`).
+  - **Host acceptance revalidation:** Antigravity CLI `1.5.25` (`agy plugin validate` + disposable `agy --print` default denial & `--dangerously-skip-permissions` scan/resume `2b0c7d782981c9f2`) **PASS**; Claude Code CLI `2.1.336` (disposable `--permission-mode default` denial + `--allowedTools` scan/resume `ff8e51ab73d1966f`) **PASS**; direct `orbit_mcp.py` stdio smoke (`SCANNED` `451235fdfff59e8b`, `COMPACT_PROJECT_CONTEXT`, `NO_BUILD`, exit `0`) **PASS**; owner config SHA-256 hashes unchanged.
+- **Draft PR cleanup & remaining open PRs:** Closed the 16 superseded/contained v0.34 draft PRs (`#179`, `#180`, `#181`, `#182`, `#186`, `#187`, `#196`, `#197`, `#198`, `#199`, `#200`, `#201`, `#204`, `#206`, `#207`, `#208`). Unintegrated v0.34 draft PRs `#195` (Claude Code Node launcher `orbit-launcher.js` + auto-route hook) and `#205` (`Orbit Setup.cmd` explicit `[Y/N]` policy-override consent), older docs PRs (`#178`, `#193`), and prototype/older PRs (`#111–#147`) remain open for owner disposition.
+- **Remaining blockers before any `v0.34.0` release sign-off (`v0.34.0` HOLD):**
+  1. Codex CLI `0.166.0` end-to-end (`codex exec --ignore-user-config` launched `orbit_mcp.py` `DB_CREATED=True` then exited `1` with `401 Unauthorized` — **BLOCKED**).
+  2. Interactive Antigravity IDE GUI & Claude Desktop UI (**NOT VERIFIED**).
+  3. Second-user Windows DPAPI (`#184`) and cross-user / multi-session / UAC split-token mutex (`#189`) (**BLOCKED** on single-session non-admin Windows host).
+  4. `#188` native crash telemetry (stress clean; root cause **NOT ESTABLISHED**).
+  5. Owner decision on `#195` / `#205` and explicit approving review on protected `main` (PR #191 stays **OPEN / DRAFT**).
+
 ## 2026-12-07 — Independent security review, compact-resume fix, governance & #191 integration (v0.34.0 HOLD)
 
 - **Repository & PR #209 security review (`fix/v034-183-security-review-containment`):** Reviewed the full PR #209 diff (`1e00fec..f55bf7d`) across `orbit_windows_fs.py`, `orbit_windows_key.py`, `orbit_mcp.py`, `orbit_security_review.py`, `orbit_specialists.py`, `scripts/orbit_autopilot_mission.py`, `Orbit.ps1`, `installer.py`, and tests:
