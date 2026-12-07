@@ -1,6 +1,6 @@
 # Install, update and uninstall published Orbit Core releases
 
-**Choose your release from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases).** Verified on 2026-11-18: **v0.30.0** is the newest stable-channel release, while **v0.32.0** is the latest published prerelease. GitHub `main`, an open PR or CI artifact is **not** an official published release. Neither channel certifies security or production readiness.
+**Choose your release from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases).** Check the Releases page for the current stable-channel release and any prereleases. GitHub `main`, an open PR or a CI artifact is **not** an official published release. Neither channel certifies security or production readiness.
 
 ## 1. Windows — easiest setup
 
