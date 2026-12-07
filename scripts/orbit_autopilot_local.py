@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(ROOT / "source" / "runtime"))
 
 import orbit_autopilot
 import orbit_autopilot_mission
+import orbit_autopilot_review
 import orbit_autopilot_runner
 import orbit_mcp
 
@@ -40,6 +42,13 @@ def main(argv=None):
                         help="For review-handoff: explicitly record a verified, reviewed source handoff")
     parser.add_argument("--provider", choices=("codex", "claude"), default="codex",
                         help="Worker CLI for mission tasks: codex (default) or claude (edit-only headless Claude Code)")
+    parser.add_argument("--test-command",
+                        help="Mission: Orbit runs this test command itself after each task "
+                             "and lets a reviewer model accept or rework it (no per-task human review)")
+    parser.add_argument("--reviewer", choices=orbit_autopilot_review.REVIEWERS,
+                        help="Reviewer CLI for --test-command; defaults to the other provider")
+    parser.add_argument("--test-timeout", type=int, default=900,
+                        help="Seconds allowed for --test-command, maximum 1800")
     parser.add_argument("--local-db",
                         help="Optional project-scoped SQLite path; defaults to Orbit's configured DB")
     args = parser.parse_args(argv)
@@ -54,6 +63,16 @@ def main(argv=None):
         if target.is_dir():
             parser.error("--local-db must point to a SQLite file, not directory")
         os.environ["ORBIT_LOCAL_DB"] = str(target)
+    auto_review = None
+    if args.test_command:
+        # shlex POSIX rules on Windows would eat backslashes in paths.
+        argv_test = shlex.split(args.test_command, posix=os.name != "nt")
+        reviewer = args.reviewer or ("codex" if args.provider == "claude" else "claude")
+        try:
+            auto_review = orbit_autopilot_review.AutoReviewConfig(
+                tuple(argv_test), reviewer, test_timeout=args.test_timeout)
+        except ValueError as exc:
+            parser.error(str(exc))
     conn = orbit_mcp.db_connect()
     orbit_autopilot_runner.setup(conn)
     orbit_autopilot_mission.setup(conn)
@@ -123,7 +142,14 @@ def main(argv=None):
                 "execution_adapter": ("local Claude Code CLI (edit-only)" if args.provider == "claude"
                                       else "local Codex CLI") + " in isolated temporary clones",
                 "existing_run_state": prior_run["status"],
-                "approval_scope": "One local approval authorizes this bounded charter; every task still stops for independent review and exact source handoff.",
+                "auto_review": (dict(auto_review.public(),
+                                     same_vendor_review=auto_review.reviewer == args.provider,
+                                     commits_to=body["branch"], pushes=False)
+                                if auto_review else None),
+                "approval_scope": ("One local approval authorizes this bounded charter. Orbit runs the test command, "
+                                   "the reviewer model accepts or reworks each task, and accepted work is committed "
+                                   "to the charter branch (never pushed or merged)." if auto_review else
+                                   "One local approval authorizes this bounded charter; every task still stops for independent review and exact source handoff."),
                 "merge_release_deploy_authorized": False,
             }, indent=2), flush=True)
             if resuming:
@@ -142,7 +168,7 @@ def main(argv=None):
                 conn, root, project, mission, args.revision,
                 operator_confirmed=True, max_seconds=args.max_seconds,
                 review_wait_seconds=args.review_wait_seconds,
-                provider=args.provider)
+                provider=args.provider, auto_review=auto_review)
         else:
             plan = orbit_autopilot_runner.preview(
                 conn, root, project, mission, args.revision)

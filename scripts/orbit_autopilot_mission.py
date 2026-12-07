@@ -20,6 +20,7 @@ from typing import Protocol
 
 import orbit_autopilot
 import orbit_autopilot_runner as runner
+import orbit_autopilot_review as auto_review_mod
 import orbit_tasks
 
 MAX_PROCESS_SECONDS = 3600
@@ -347,8 +348,13 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                          max_seconds=MAX_PROCESS_SECONDS,
                          review_wait_seconds=DEFAULT_REVIEW_WAIT_SECONDS,
                          poll_seconds=0.5, launch=None,
-                         sleep=time.sleep, provider="codex"):
+                         sleep=time.sleep, provider="codex", auto_review=None,
+                         review_call=None):
     """Run charter tasks serially, pausing at each independent review gate.
+
+    With ``auto_review`` (an AutoReviewConfig confirmed with the mission),
+    Orbit runs the tests, asks the reviewer model and commits accepted work
+    to the charter's feature branch instead of waiting for a person.
 
     The local operator confirms once for the bounded charter. A task's output
     is never accepted automatically: the existing task-review API must mark
@@ -401,8 +407,20 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
         _event(conn, run, "MISSION_STARTED", "RUNNING",
                payload={"charter_digest": charter_digest,
                         "task_count": len(charter["task_keys"]),
-                        "approval_authenticated": False})
+                        "approval_authenticated": False,
+                        "auto_review": auto_review.public() if auto_review else None})
     else:
+        # Auto-review settings were part of the operator's approval; a resume
+        # may not switch them on, off or to another test command or reviewer.
+        started_row = conn.execute(
+            """SELECT payload_json FROM orbit_autopilot_mission_events
+               WHERE run_id=? AND event_type='MISSION_STARTED'
+               ORDER BY event_id LIMIT 1""", (run["run_id"],)).fetchone()
+        approved = json.loads(started_row[0]).get("auto_review") if started_row else None
+        requested = auto_review.public() if auto_review else None
+        if (approved or {}).get("digest") != (requested or {}).get("digest"):
+            return {"status": "HOLD_AUTO_REVIEW_CONFIG_CHANGED",
+                    "approved_auto_review": approved}
         if run["charter_digest"] != charter_digest:
             return {"status": "HOLD_CHARTER_REVISION_CHANGED"}
         if run["state"] in {"COMPLETED", "STOPPED", "EXPIRED", "BLOCKED", "RECOVERY_REQUIRED"}:
@@ -554,6 +572,24 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                                 "changed_paths": report["changed_paths"],
                                 "independent_review_required": True})
             task = _task(conn, root, project, job["task_key"])
+            if auto_review and task and task["status"] == "REPORTED_DONE":
+                reviewed = auto_review_mod.review_task(
+                    conn, root, project, job, task, auto_review, call=review_call)
+                _event(conn, run, "TASK_AUTO_REVIEWED", run["state"],
+                       task_key=job["task_key"], payload=reviewed)
+                if reviewed["status"] != "AUTO_REVIEW_RECORDED":
+                    run = _set_state(conn, run, "BLOCKED", result=reviewed["status"])
+                    return {"status": run["state"], "auto_review": reviewed}
+                continue
+            if auto_review and task and task["status"] == "REVIEW_ACCEPTED":
+                committed = auto_review_mod.commit_reviewed(root, job, charter["branch"])
+                _event(conn, run, "TASK_AUTO_COMMITTED", run["state"],
+                       task_key=job["task_key"], payload=committed)
+                # SOURCE_MOVED: someone already committed; advance_reviewed verifies it.
+                if committed["status"] not in {"AUTO_COMMITTED",
+                                               "HOLD_AUTO_COMMIT_SOURCE_MOVED"}:
+                    run = _set_state(conn, run, "BLOCKED", result=committed["status"])
+                    return {"status": run["state"], "auto_commit": committed}
             if task and task["status"] == "REVIEW_ACCEPTED":
                 handoff = runner.advance_reviewed(
                     conn, root, project, mission, mission_row["revision"],
@@ -873,7 +909,8 @@ def run_mission(conn, root, project, mission, revision, *,
                 max_seconds=MAX_PROCESS_SECONDS,
                 review_wait_seconds=DEFAULT_REVIEW_WAIT_SECONDS,
                 poll_seconds=0.5, launch=None,
-                sleep=time.sleep, provider="codex"):
+                sleep=time.sleep, provider="codex", auto_review=None,
+                review_call=None):
     """Serialize mission supervisors across processes on this machine."""
     if provider not in ADAPTERS:
         raise ValueError("Unknown mission worker provider")
@@ -890,7 +927,7 @@ def run_mission(conn, root, project, mission, revision, *,
             max_seconds=max_seconds,
             review_wait_seconds=review_wait_seconds,
             poll_seconds=poll_seconds, launch=launch, sleep=sleep,
-            provider=provider)
+            provider=provider, auto_review=auto_review, review_call=review_call)
 
 
 def _observed_pause_resume(conn, root, project, mission, old_revision, new_revision):

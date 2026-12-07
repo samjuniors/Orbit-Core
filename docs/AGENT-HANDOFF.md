@@ -15,7 +15,9 @@
   - PASS: `check_version.py --strict-bundle`, `check_release_readiness.py`, `claude plugin validate --strict` (0 warnings), and `git diff --check`.
   - One live `claude -p` worker run (CLI 2.1.337): file created, `_claude_completed` True.
 - **NOT RUN:** exact-head CI, Windows, the v0.34.0→0.34.1 upgrade rehearsal, a full mission on a real project, and `build_release.py --verify` / `smoke_release_zip.py`.
-- **Next safe action:** the owner reviews the branch and opens a PR if wanted. Then Phase C (Orbit-run tests + a cross-provider reviewer) after owner approval. No merge, tag or publish.
+- **Phase C added (owner said go):** `scripts/orbit_autopilot_review.py` plus `--test-command/--reviewer`. Full suite: 957 passed, 91 skipped. One live end-to-end mission COMPLETED: Claude worker → Orbit pytest PASS → Claude reviewer ACCEPT → auto-commit on the feature branch → handoff verified.
+- **PR:** draft [samjuniors/Orbit-Core#211](https://github.com/samjuniors/Orbit-Core/pull/211).
+- **Next safe action:** the owner reviews PR #211. Then Phase D (model-drafted charter + draft PR at mission end). No merge, tag or publish.
 
 ## 2026-12-07 (Pre-Publish Ready / Awaiting Owner Approval) — PR #191 (`ac7f98c`, `21/21` threads resolved, `v0.34.0` `stable` notes ready)
 

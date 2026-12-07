@@ -1,6 +1,6 @@
 # Autopilot Phase 4: multi-provider software factory (PLAN)
 
-**Status:** Phase A and Phase B are in v0.34.1 (see §7). Phases C–E are still a plan and need owner approval.
+**Status:** Phases A, B and C are in v0.34.1 (see §7). Phases D and E are still a plan.
 **Builds on:** [Phase 1 charter](AUTOPILOT-PHASE1.md), [Phase 2 runner](AUTOPILOT-PHASE2.md), [Phase 3 mission supervisor](AUTOPILOT-PHASE3.md).
 
 ## 1. Is start-to-ship autonomy worth building?
@@ -121,3 +121,7 @@ Evidence from v0.34.0 acceptance (`docs/NEXT-VERSION.md`): with Orbit installed,
 ### Shipped in v0.34.1
 - Phase A: implementer agents can edit, write and run commands; the plugin has an icon, listing links and `network.hosts`; the README documents the allow rule. The `python3` launch fix was skipped: one launch command can't suit every OS (Windows has no `python3`; stock macOS has no `python`), so `ORBIT_PYTHON` stays.
 - Phase B: `--provider claude` for `scripts/orbit_autopilot_local.py`. It uses `ClaudeCodeCLIAdapter` and the runner's `PROVIDERS` table. One live run was verified.
+- Phase C: `--test-command` (plus optional `--reviewer`, `--test-timeout`) in `scripts/orbit_autopilot_local.py`, implemented in `scripts/orbit_autopilot_review.py` and wired into the supervisor loop.
+  - The configuration digest is part of the `MISSION_STARTED` approval, and resume enforces it.
+  - Verified live end to end on a disposable project (Claude worker and reviewer). The Codex reviewer is unit-tested only.
+  - Deviation from §4 Phase C.2: there is no separate `trusted` autonomy-level gate. Choosing `--test-command` at the interactive mission approval is the consent.
