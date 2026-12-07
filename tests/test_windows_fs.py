@@ -640,6 +640,80 @@ class WindowsFilesystemTests(unittest.TestCase):
             )
         self.assertIn("<!-- ORBIT_NATIVE_CHECKPOINT_START -->", (self.outside / ".orbit" / "STATE.md").read_text(encoding="utf-8"))
 
+    def test_build_advance_checkpoint_rejects_windows_orbit_and_root_junctions(self):
+        import json
+        import orbit_build
+
+        (self.root / "main.py").write_text("x = 1\n", encoding="utf-8")
+        (self.outside / "main.py").write_text("x = 2\n", encoding="utf-8")
+        (self.outside / ".orbit").mkdir()
+        (self.outside / ".orbit" / "STATE.md").write_text(
+            "<!-- ORBIT_NATIVE_CHECKPOINT_START -->\n"
+            "Project: sample\n"
+            "<!-- ORBIT_NATIVE_CHECKPOINT_END -->\n",
+            encoding="utf-8",
+        )
+        self._junction(self.root / ".orbit", self.outside / ".orbit")
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        orbit_build.setup(conn)
+
+        verify_evidence = json.dumps({
+            "commands": [{"command": "unittest", "exit_code": 0}],
+            "edge_cases": ["junction"],
+            "security": ["checked"],
+        })
+        begun = orbit_build.begin(conn, self.root, {
+            "project": "sample", "build_id": "b1", "objective": "Test checkpoint containment",
+            "change_kind": "fix", "baseline_reference": "observed-in-test", "confirm_write": True,
+        })
+        rev = begun["run"]["revision"]
+        for evidence in (
+            "Implemented fix in test",
+            verify_evidence,
+            "Independent review complete",
+        ):
+            res = orbit_build.advance(conn, self.root, {
+                "project": "sample", "build_id": "b1", "expected_revision": rev,
+                "outcome": "PASS", "evidence": evidence, "confirm_write": True,
+            })
+            rev = res["run"]["revision"]
+        self.assertEqual(res["run"]["stage"], "CHECKPOINT")
+
+        # 1. Direct .orbit junction inside project root must fail closed
+        with self.assertRaisesRegex(ValueError, "reparse"):
+            orbit_build.advance(conn, self.root, {
+                "project": "sample", "build_id": "b1", "expected_revision": rev,
+                "outcome": "PASS", "evidence": "checkpointed", "confirm_write": True,
+            })
+
+        # 2. Junction project_root passed through orbit_mcp orbit_build_advance must fail closed
+        junc = self.root / "junc"
+        self._junction(junc, self.outside)
+        begun_out = orbit_build.begin(conn, self.outside, {
+            "project": "sample", "build_id": "b2", "objective": "Test junction root containment",
+            "change_kind": "fix", "baseline_reference": "observed-in-test", "confirm_write": True,
+        })
+        rev_out = begun_out["run"]["revision"]
+        for evidence in (
+            "Implemented fix in test",
+            verify_evidence,
+            "Independent review complete",
+        ):
+            res = orbit_build.advance(conn, self.outside, {
+                "project": "sample", "build_id": "b2", "expected_revision": rev_out,
+                "outcome": "PASS", "evidence": evidence, "confirm_write": True,
+            })
+            rev_out = res["run"]["revision"]
+        self.assertEqual(res["run"]["stage"], "CHECKPOINT")
+        with self.assertRaisesRegex(ValueError, "reparse"):
+            orbit_mcp.execute(conn, "orbit_build_advance", {
+                "project_root": str(junc), "project": "sample", "build_id": "b2",
+                "expected_revision": rev_out, "outcome": "PASS",
+                "evidence": "checkpointed", "confirm_write": True,
+            })
+
 
 if __name__ == "__main__":
     unittest.main()

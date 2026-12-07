@@ -143,33 +143,10 @@ def safe_checkpoint_path(root):
 
 
 def _win_read_checkpoint(root, windows_requested_root=None):
-    requested = root if windows_requested_root is None else windows_requested_root
-    try:
-        pins, dir_handle = orbit_windows_fs.pin_source_root(requested, expected_path=root)
-    except FileNotFoundError:
-        return None
-    except OSError as exc:
-        raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
-    with pins:
-        try:
-            orbit_handle = orbit_windows_fs.pin_source_child(pins, dir_handle, '.orbit')
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
-        try:
-            fd, _ = orbit_windows_fs.open_source_file_fd(orbit_handle, 'STATE.md')
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise ValueError('Symlink or reparse checkpoint path forbidden') from exc
-        with os.fdopen(fd, 'rb') as stream:
-            if os.fstat(stream.fileno()).st_size > MAX_STATE_BYTES:
-                raise ValueError('Existing checkpoint is not a bounded regular file')
-            raw = stream.read(MAX_STATE_BYTES + 1)
-        if len(raw) > MAX_STATE_BYTES:
-            raise ValueError('Existing checkpoint is not a bounded regular file')
-        return raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+    return orbit_windows_fs.read_project_relative_text(
+        root, ('.orbit', 'STATE.md'),
+        windows_requested_root=windows_requested_root, max_bytes=MAX_STATE_BYTES,
+    )
 
 
 def snapshot(root, windows_requested_root=None):
@@ -1267,7 +1244,9 @@ def execute(conn, name, a):
         return orbit_build.feedback(conn,project_root(a),a)
     if name=='orbit_build_advance':
         a={**a,'project':project_key(a)}
-        return orbit_build.advance(conn,project_root(a),a)
+        requested_root = (Path(require_string(a, 'project_root', 2000)).expanduser()
+                          if os.name == 'nt' else None)
+        return orbit_build.advance(conn,project_root(a),a,windows_requested_root=requested_root)
     if name=='orbit_browser_qa':
         a={**a,'project':project_key(a)}
         root=project_root(a)

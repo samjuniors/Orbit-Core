@@ -445,6 +445,33 @@ def source_relative_exists(root, requested, parts):
         return True
 
 
+def read_project_relative_text(root, relative_parts, *, windows_requested_root=None, max_bytes=24000):
+    """Read a bounded UTF-8 file relative to pinned Windows handles; return None if absent."""
+    requested = root if windows_requested_root is None else windows_requested_root
+    try:
+        pins, parent = pin_source_root(requested, expected_path=root)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise ValueError("Symlink or reparse checkpoint path forbidden") from exc
+    with pins:
+        try:
+            for part in relative_parts[:-1]:
+                parent = pin_source_child(pins, parent, part)
+            fd, _ = open_source_file_fd(parent, relative_parts[-1])
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            raise ValueError("Symlink or reparse checkpoint path forbidden") from exc
+        with os.fdopen(fd, "rb") as stream:
+            if os.fstat(stream.fileno()).st_size > max_bytes:
+                raise ValueError("Existing checkpoint is not a bounded regular file")
+            raw = stream.read(max_bytes + 1)
+        if len(raw) > max_bytes:
+            raise ValueError("Existing checkpoint is not a bounded regular file")
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def pin_or_create_child(pins, parent, name):
     try:
         return pin_source_child(pins, parent, name), False
