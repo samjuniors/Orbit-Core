@@ -65,7 +65,7 @@ Goal --> [Planner] --> draft charter --> ONE human approval --> Phase 3 supervis
 ### Phase A: Fix what ships today (small, no new capability)
 1. Agent tool lists: give `orbit-software-engineer-agent` `Edit, Write, Bash`, and add `Write` to the backend, frontend, data, devops, QA and integrator agents. Files: `plugins/claude-code/orbit-core/agents/*.md` and their `source/` mirrors. Test: a parity test that checks every implementer role has `Edit` and `Write`.
 2. Python launch: make `.mcp.json` work where only `python3` exists (try `python3`, then `python`, or add a small launcher script). Test: a smoke test with `python` missing from PATH.
-3. Directory metadata: add `.claude-plugin/icon.png`, plus `privacyPolicyUrl`, `supportUrl`, `documentationUrl` and `network.hosts: []` in `plugin.json`. Done when `claude plugin validate --strict` shows 0 warnings.
+3. Directory metadata: add `.claude-plugin/icon.png`, plus `privacyPolicyUrl`, `supportUrl`, `documentationUrl` and `network.hosts` (`api.github.com`, for the optional update check) in `plugin.json`. Done when `claude plugin validate --strict` shows 0 warnings.
 4. README section "Reduce prompts" that documents the allow rule from section 2.
 5. Measure how much context the 59 tools cost in tokens, and publish a plan to merge or remove tools. Removals are a separate, reviewed change.
 

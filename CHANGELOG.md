@@ -23,7 +23,7 @@ Proposed future changes require separate owner review.
 
   The test command and reviewer are part of the one approval and cannot change when you resume. The supervisor holds instead of committing if your checkout is dirty, on another branch, or has moved.
 - **Orbit specialist agents can build.** The software engineer agent now has edit, write and command tools. The backend, frontend, data, devops, integrator and QA agents can also create new files. Before this, the software engineer agent could only read code, and no agent except the writer could create files.
-- **Ready for Anthropic's plugin directory.** The Claude Code plugin now has an icon, documentation, support and privacy links, and declares that it contacts no network hosts. `claude plugin validate --strict` reports no warnings.
+- **Ready for Anthropic's plugin directory.** The Claude Code plugin now has an icon, documentation, support and privacy links, and declares its one network host (`api.github.com`, used only by the optional update check). `claude plugin validate --strict` reports no warnings.
 - **Fewer permission prompts.** The plugin README documents the one allow rule that stops Claude Code from asking before each Orbit tool call.
 
 ### Install and upgrade

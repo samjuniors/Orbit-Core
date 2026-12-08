@@ -97,7 +97,7 @@ class SuiteTests(unittest.TestCase):
         self.assertTrue(files[meta['icon'].removeprefix('./')].startswith(b'\x89PNG'))
         for key in ('documentationUrl', 'supportUrl', 'privacyPolicyUrl'):
             self.assertTrue(meta[key].startswith('https://'), key)
-        self.assertEqual(meta['network'], {'hosts': []})
+        self.assertEqual(meta['network'], {'hosts': ['api.github.com']})
         self.assertTrue(meta['privacyPolicyUrl'].endswith('/PRIVACY.md'))
         self.assertTrue((ROOT / 'PRIVACY.md').is_file())
 
