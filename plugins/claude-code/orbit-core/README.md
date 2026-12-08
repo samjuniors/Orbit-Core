@@ -13,10 +13,10 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 ## Requirements
 
 - Claude Code with plugin support.
-- Python 3.10 or later available on PATH.
-- If the default Python executable is not the intended interpreter, configure the ORBIT_PYTHON environment variable to point to it.
+- Node.js 18 or later available on PATH for the plugin launcher.
+- Python 3.10-3.13 installed. The Node launcher discovers supported Python installations on Windows, macOS and Linux and rejects the Microsoft Store execution alias. ORBIT_PYTHON remains an optional explicit executable-path override.
 
-The plugin MCP manifest starts runtime/orbit_mcp.py using the configured Python executable. The server runs locally as a standard input/output MCP process.
+The MCP manifest starts runtime/orbit-launcher.js, which selects the Python interpreter and starts runtime/orbit_mcp.py. The server runs locally as a standard input/output MCP process.
 
 ## Installation and validation
 
