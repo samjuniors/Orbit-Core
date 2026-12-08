@@ -6,6 +6,13 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 Proposed future changes require separate owner review.
 
+### Autopilot Phases D and E (development supervisor, 2026-12-08)
+
+- `scripts/orbit_autopilot_local.py autopilot`: give a goal and a test command; a read-only planner model proposes the tasks, Orbit validates them, and one typed approval registers them, activates the charter and runs the mission. `--draft-pr` pushes the feature branch and opens a draft PR at the end; the new `publish` action does that for a resumed mission. Nothing is merged, released or deployed.
+- New `/orbit-core:autopilot` skill prepares the command (branch, test command, workers); it never runs it.
+- `--provider antigravity` adds headless Antigravity CLI as an edit-only worker. Not verified with a live `agy` yet; it HOLDs unless the result is an explicit success with no denied actions.
+- No runtime or MCP change; the shipped server and its 59 tools are unchanged.
+
 ### Funding (2026-11-08)
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.

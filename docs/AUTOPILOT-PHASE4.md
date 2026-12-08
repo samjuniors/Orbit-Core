@@ -1,6 +1,6 @@
 # Autopilot Phase 4: multi-provider software factory (PLAN)
 
-**Status:** Phases A, B and C are in v0.34.1 (see §7). Phases D and E are still a plan.
+**Status:** Phases A, B and C are in v0.34.1 (see §7). Phases D and E are implemented on `main` after v0.34.1 and are not released yet (see "Phases D and E" at the end).
 **Builds on:** [Phase 1 charter](AUTOPILOT-PHASE1.md), [Phase 2 runner](AUTOPILOT-PHASE2.md), [Phase 3 mission supervisor](AUTOPILOT-PHASE3.md).
 
 ## 1. Is start-to-ship autonomy worth building?
@@ -125,3 +125,15 @@ Evidence from v0.34.0 acceptance (`docs/NEXT-VERSION.md`): with Orbit installed,
   - The configuration digest is part of the `MISSION_STARTED` approval, and resume enforces it.
   - Verified live end to end on a disposable project (Claude worker and reviewer). The Codex reviewer is unit-tested only.
   - Deviation from §4 Phase C.2: there is no separate `trusted` autonomy-level gate. Choosing `--test-command` at the interactive mission approval is the consent.
+
+### Phases D and E (after v0.34.1, unreleased)
+- Phase D: `scripts/orbit_autopilot_local.py autopilot --goal "<goal>" --test-command "<tests>" [--draft-pr]`, implemented in `scripts/orbit_autopilot_planner.py`.
+  - A read-only planner model (`--planner claude|codex`, default the worker provider) proposes only the task list: keys, roles, goals, writable paths and dependencies. The human supplies the goal (the charter objective), the branch (the current checkout) and the test command.
+  - Orbit validates the list with the task and charter rules (task keys are prefixed with the mission id; dependencies must form a DAG inside the plan), dry-runs every registration, and registers nothing until the operator types `RUN AUTOPILOT <mission>`.
+  - That one approval registers the tasks, activates the charter and runs the Phase C mission. With `--draft-pr`, a completed mission pushes the branch (never force) and opens a draft PR with `gh`; `publish` does the same later for a mission that was resumed. Merge, release and deploy stay human.
+  - `/orbit-core:autopilot` (user-invoked skill) checks the branch and test command and prints the exact command; it does not run it. The supervisor is still development code in a source checkout, not installed by the plugin.
+  - Deviation from §4 Phase D.1: the planner reads the repository directly; it does not use `orbit_intake_*` answers. Deviation from D.3: push and draft PR consent is the `--draft-pr` flag shown at the approval, not a charter field.
+  - Verified live once (Linux, Claude Code 2.1.339): Claude planned 2 dependent tasks, implemented and reviewed them, and Orbit's pytest run passed; both commits landed on the feature branch and were pushed to a local bare origin. The `gh pr create` step itself was not exercised against GitHub (the origin was not a GitHub remote, so it reported `PUSHED_DRAFT_PR_NOT_OPENED`).
+- Phase E: `--provider antigravity` (`scripts/orbit_autopilot_antigravity.py`) runs `agy -p <task> --output-format json --mode accept-edits` in the isolated clone. A task counts as done only if the JSON result has `status: "SUCCESS"` and an explicit empty `denied_actions` list; anything else HOLDs.
+  - NOT VERIFIED LIVE: `agy` was not available and Antigravity's documentation site was unreachable from the build session. The flags come from agy CLI references; the envelope fields come from Orbit's earlier host-acceptance notes. Run one signed-in mission on a disposable repo before relying on it.
+  - It lives in `scripts/` and registers itself with the runner, so the shipped runtime and the v0.34.1 bundles are unchanged.

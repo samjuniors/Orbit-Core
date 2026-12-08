@@ -20,6 +20,7 @@ from typing import Protocol
 
 import orbit_autopilot
 import orbit_autopilot_runner as runner
+import orbit_autopilot_antigravity  # noqa: F401  registers the "antigravity" worker
 import orbit_autopilot_review as auto_review_mod
 import orbit_tasks
 
@@ -83,7 +84,15 @@ class ClaudeCodeCLIAdapter(CodexCLIAdapter):
     provider_id = "claude"
 
 
-ADAPTERS = {"codex": CodexCLIAdapter, "claude": ClaudeCodeCLIAdapter}
+class AntigravityCLIAdapter(CodexCLIAdapter):
+    """Headless `agy -p` worker (not run live yet): edit-only, same clone and review gates."""
+
+    adapter_id = "antigravity-cli-isolated-clone"
+    provider_id = "antigravity"
+
+
+ADAPTERS = {"codex": CodexCLIAdapter, "claude": ClaudeCodeCLIAdapter,
+            "antigravity": AntigravityCLIAdapter}
 
 
 def _now():
