@@ -1,3 +1,18 @@
+## 2026-12-08 - Remaining-work reconciliation: security dispositions, #188 shutdown, host acceptance (branch `claude/v035-mcp-shutdown-188-179671120821098`, draft PR #216; NOT merged)
+
+- Baseline verified: `main` `792dcc4`; v0.34.1 prerelease, v0.34.0 stable. Branch protection requires 1 approval and 7 checks. Push CI on `main` [47996142512](https://github.com/samjuniors/Orbit-Core/actions/runs/47996142512) passed.
+- Issue numbers in the owner's brief don't match GitHub. The actual titles: #184 is source-derived finding hashes, #189 is the mission lock directory. The DPAPI work is PR #208, which was integrated through #191.
+- **#184 closed (PASS):** `main` uses a locator-only `evidence_ref_sha256`, there is a test that rule/path/line references are unchanged when a matched credential changes, the tracked v0.34.1 `.mcpb` contains no source hashing, and the runtime copies are identical.
+- **#183 and #189:** closed earlier, now with evidence comments. Linux and Windows automated tests PASS. Live Windows junction re-run, two-user and UAC split-token runs: NOT VERIFIED.
+- **#188 remains open.** Draft PR #216 skips interpreter teardown (`os._exit(0)` on clean EOF) if the update-check thread outlives its 8.5 s join. Local results: suite 973 passed; stress 30/30. Root cause is still unreproduced.
+- **#85 remains open.** Disposable Linux clean while SQLite is locked: refused with exit 1 and nothing deleted. Unlocked: cleaned 94 targets, and recover restored all 94. PASS. The Windows live run is BLOCKED (needs a disposable Windows profile).
+- **#72 remains open.** Code acceptance 1-4 PASS (`test_issue72_*`). Antigravity GUI recheck BLOCKED.
+- **#90, #91, #92** shipped in v0.34.0 through #191 (from closed PRs #180, #181, #182). Their remaining gate is real Antigravity/Codex host acceptance. #138 RAD stays on HOLD (CLAUDE.md).
+- **Hosts in this cloud container:** `claude` present; `codex` and `agy` absent, with no Codex auth. Codex and Antigravity live acceptance: BLOCKED (owner machine needed). Claude live mission: previously verified this session on the Phase D code; NOT re-run after #216.
+- **Windows:** #215 is current with `main` (1 ahead, 0 behind) and still needed. Store-alias and registry Python discovery are already on `main` with tests. Clean-profile live run: BLOCKED.
+- **Housekeeping:** closed 23 superseded PRs (90-100% of lines already on `main`) and issues #183, #185, #189, #184. Kept: the RAD stack, #48, #78, #105, #126, #127, #141, #195, #205 (until #215 merges).
+- **Next safe action:** the owner reviews and merges #214, #215 and #216, then runs the Windows gates (#85 clean with a host holding the DB, #189 two-user/UAC, #183 junction re-run, clean-profile setup) and Codex/Antigravity host acceptance on the owner machine. No release before that.
+
 ## 2026-12-08 - Autopilot Phases D and E (after v0.34.1 merge)
 
 - Baseline: main 156c491 (PR #211 merged, v0.34.1 in VERSION). Branch claude/eager-shannon-1z3cd3 restarted from main.
