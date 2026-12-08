@@ -106,7 +106,7 @@ def claude_code_files(root=ROOT, source=None):
         "icon": "./.claude-plugin/icon.png",
         "documentationUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md",
         "supportUrl": "https://github.com/samjuniors/Orbit-Core/issues",
-        "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md#data-and-privacy",
+        "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md",
         # The MCP server is local stdio; it contacts no network host itself.
         "network": {"hosts": []}})
     claude[".claude-plugin/icon.png"] = (root / "source" / "claude-code" / "icon.png").read_bytes()

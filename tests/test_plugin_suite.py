@@ -61,6 +61,17 @@ class SuiteTests(unittest.TestCase):
         mcp = json.loads((ROOT / CLAUDE_CODE_PLUGIN_DIR / '.mcp.json').read_text(encoding='utf-8'))
         self.assertEqual(mcp['mcpServers']['orbit-core-mcp']['command'], '${ORBIT_PYTHON:-python}')
 
+    def test_directory_privacy_policy_and_three_prompt_examples(self):
+        policy = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+        self.assertIn("does not query Claude memory", policy)
+        self.assertIn("ORBIT_LOCAL_DB", policy)
+        self.assertIn("GitHub Releases metadata", policy)
+        self.assertIn("not an operating-system security sandbox", policy)
+        readme = claude_code_files(ROOT)["README.md"].decode("utf-8")
+        self.assertIn("## Example prompts", readme)
+        self.assertGreaterEqual(readme.count('Use Orbit Core'), 2)
+        self.assertIn("Prepare an Orbit checkpoint", readme)
+
     def test_claude_code_agents_keep_tool_allowlists_and_canonical_mcp_names(self):
         agents = {n: b.decode('utf-8') for n, b in claude_code_files(ROOT).items()
                   if n.startswith('agents/')}
@@ -87,6 +98,8 @@ class SuiteTests(unittest.TestCase):
         for key in ('documentationUrl', 'supportUrl', 'privacyPolicyUrl'):
             self.assertTrue(meta[key].startswith('https://'), key)
         self.assertEqual(meta['network'], {'hosts': []})
+        self.assertTrue(meta['privacyPolicyUrl'].endswith('/PRIVACY.md'))
+        self.assertTrue((ROOT / 'PRIVACY.md').is_file())
 
 if __name__ == '__main__':
     unittest.main()

@@ -10,6 +10,12 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 - Read-only discovery and audit tools, plus explicitly guarded task and workflow actions.
 - Optional lifecycle-hook configuration kept separate from the default plugin hooks.
 
+## Example prompts
+
+- "Use Orbit Core to resume and scan this project. Summarize its structure and the highest-priority structural gaps. Do not read source contents or modify files."
+- "Use Orbit Core to preview a bounded task plan for [feature]. Include acceptance tests, dependencies, and exact write paths. Do not register tasks or edit files until I approve."
+- "Prepare an Orbit checkpoint for this milestone: [changes], [tests and evidence], [blockers], and [next step]. Show me the preview and wait for my confirmation before saving."
+
 ## Requirements
 
 - Claude Code with plugin support.
@@ -51,7 +57,7 @@ Orbit's write tools still need `confirm_write=true`, so this rule does not skip 
 
 ## Data and privacy
 
-The MCP server runs on the local machine and maintains its own bounded project/workflow records. Context that Claude Code sends to its configured model provider remains subject to that provider's data handling and the user's Claude Code configuration. Review project content and provider settings before using the plugin with sensitive repositories.
+Orbit Core stores its project/workflow records locally and does not send project data to a Samjuniors-hosted backend. Optional update refresh retrieves public GitHub release metadata only. Model prompts and project context sent through Claude Code remain subject to the configured model provider's data handling. Read the [Orbit Core Privacy Policy](https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md) before using the plugin with sensitive repositories.
 
 ## Support
 
