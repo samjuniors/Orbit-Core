@@ -41,6 +41,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIn("optional lifecycle-hook", readme)
         self.assertIn("Node.js 18 or later", readme)
         self.assertIn("rejects the Microsoft Store execution alias", readme)
+        self.assertIn("relative to the host's current working directory", readme)
         self.assertIn("Model requests follow the provider", readme)
 
     def test_marketplace_points_at_committed_plugin(self):

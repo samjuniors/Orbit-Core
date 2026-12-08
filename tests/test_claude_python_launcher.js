@@ -129,6 +129,24 @@ test("validates an explicit supported Windows override", () => {
   assert.equal(result.executable, target);
 });
 
+test("resolves a relative Windows ORBIT_PYTHON path from the working directory", () => {
+  const target = "C:\\repo\\.venv\\Scripts\\python.exe";
+  const calls = [];
+  const result = launcher.resolvePython({
+    platform: "win32",
+    cwd: "C:\\repo",
+    env: { ORBIT_PYTHON: ".\\.venv\\Scripts\\python.exe" },
+    spawnSync: (command) => {
+      calls.push(command);
+      return command === target
+        ? { status: 0, stdout: "3.12" }
+        : { status: 1, stdout: "" };
+    },
+  });
+  assert.equal(result.executable, target);
+  assert.deepEqual(calls, [target]);
+});
+
 test("selects the highest supported POSIX interpreter", () => {
   const run = (command) => {
     if (command === "python3.13") return { status: 0, stdout: "3.13" };

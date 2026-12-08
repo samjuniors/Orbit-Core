@@ -136,12 +136,17 @@ function resolvePython(options = {}) {
     const override = String(env.ORBIT_PYTHON).trim().replace(/^"|"$/g, "");
     let candidates = [override];
     if (platform === "win32" && !path.win32.isAbsolute(override)) {
-      const where = run("where.exe", [override], {
-        encoding: "utf8", timeout: 5000, windowsHide: true, env,
-      });
-      candidates = where && where.status === 0
-        ? String(where.stdout || "").split(/\r?\n/).filter(Boolean)
-        : [];
+      const hasPathSeparator = override.includes("/") || override.includes("\\") || /^[A-Za-z]:/.test(override);
+      if (hasPathSeparator) {
+        candidates = [path.win32.resolve(options.cwd || process.cwd(), override)];
+      } else {
+        const where = run("where.exe", [override], {
+          encoding: "utf8", timeout: 5000, windowsHide: true, env,
+        });
+        candidates = where && where.status === 0
+          ? String(where.stdout || "").split(/\r?\n/).filter(Boolean)
+          : [];
+      }
     }
     for (const candidate of candidates) {
       const valid = probePython(candidate, { platform, env, spawnSync: run });
