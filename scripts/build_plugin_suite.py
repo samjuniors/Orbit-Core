@@ -91,6 +91,9 @@ def claude_code_files(root=ROOT, source=None):
     source = build_files(root) if source is None else source
     claude = {name: blob for name, blob in source.items()
               if name.startswith(("runtime/", "skills/"))}
+    launcher = root / "source" / "runtime" / "orbit-launcher.js"
+    if launcher.is_file():
+        claude["runtime/orbit-launcher.js"] = launcher.read_bytes()
     optional_hooks = root / "source" / "claude-code" / "hooks" / "optional" / "orbit-lifecycle.hooks.json"
     if optional_hooks.is_file():
         # Kept under hooks/optional: Claude Code does not auto-load this path.
@@ -111,7 +114,8 @@ def claude_code_files(root=ROOT, source=None):
         "network": {"hosts": ["api.github.com"]}})
     claude[".claude-plugin/icon.png"] = (root / "source" / "claude-code" / "icon.png").read_bytes()
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
-        "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"], "env": {"ORBIT_UPDATE_AUTO_CHECK": "0"}}}})
+        "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js", "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"],
+        "env": {"ORBIT_UPDATE_AUTO_CHECK": "0"}}}})
     claude_skills = root / "source" / "claude-code" / "skills"
     for path in sorted(claude_skills.rglob("*")) if claude_skills.is_dir() else ():
         if path.is_file():
