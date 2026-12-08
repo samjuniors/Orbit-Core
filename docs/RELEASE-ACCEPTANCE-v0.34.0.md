@@ -330,3 +330,13 @@ All fixtures and the checkout were under the Windows user's temporary directory,
 - Current local change set is limited to `scripts/orbit_autopilot_mission.py`, `tests/test_windows_mission_interop.py`, and the three handoff/release docs. Commit/push and exact-head CI are the next steps; no merge/release/install/deployment.
 - Owner decision #184 is APPROVED as recorded in Notion: fresh DPAPI-only profiles cannot downgrade to pre-DPAPI builds; retain fail-closed behavior and do not add plaintext fallback. Second-user DPAPI/recovery acceptance and independent review remain OPEN.
 - Issues #183/#184/#188/#189 remain OPEN; PR #209/#191 remain DRAFT; v0.34.0 remains HOLD. Cross-user/session/UAC mutex acceptance, second-user DPAPI recovery, independent security review, Antigravity IDE GUI, authenticated Codex and original #188 crash root cause remain outstanding.
+## 2026-12-08 — v0.34.1 prerelease publication (patch on this record)
+
+- Published as a prerelease on 2026-12-08 05:40 UTC by the owner-dispatched release workflow ([run 47995908253](https://github.com/samjuniors/Orbit-Core/actions/runs/47995908253), success). The tag `v0.34.1` points at source commit `156c491`, which is before Autopilot Phases D and E. The release notes match the CHANGELOG `[0.34.1]` entry.
+- Post-publish gates (AGENTS.md step 6), checked on Linux against the published assets:
+  - All four packages and their four `.sha256` sidecars are present, and every checksum verifies.
+  - The Plugin Suite contains no Phase D/E files.
+  - `scripts/smoke_release_zip.py` on the downloaded Universal Setup ZIP returned `DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS` (59 tools; no IDE or desktop UI).
+  - Updater discovery against live GitHub: the candidate channel reports 0.34.1 and the stable channel still reports 0.34.0, which is expected for a prerelease.
+- Remaining limitations, NOT RUN: Windows install of 0.34.1, and native IDE/host acceptance in Claude Code, Codex and Antigravity.
+- Changes merged after the tag (#213 Autopilot D/E, #216 MCP shutdown hardening) are **not** in the v0.34.1 packages. They first ship in the next version.
