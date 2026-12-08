@@ -1477,6 +1477,7 @@ def write_frame(response):
 
 def main():
     conn=db_connect()
+    clean_eof = False
     try:
         orbit_updates.start_background_check()  # metadata-only; never blocks MCP startup
         while True:
@@ -1496,13 +1497,22 @@ def main():
                     response={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}}
             if response is not None:
                 write_frame(response)
+        clean_eof = True
     finally:
-        if not orbit_updates.shutdown_background_check():
+        updater_stopped = orbit_updates.shutdown_background_check()
+        if not updater_stopped:
             sys.stderr.write(
                 "Orbit update metadata check did not stop before shutdown; "
-                "its cache write has been cancelled.\\n")
+                "its cache write has been cancelled.\n")
         orbit_preview.shutdown_all()
         conn.close()
+        if clean_eof and not updater_stopped:
+            # A daemon thread still inside native DNS/TLS code during interpreter
+            # finalization is the leading hypothesis for the intermittent native
+            # crash in #188. All state is closed here, so skip finalization.
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)
 
 if __name__=='__main__':
     main()
