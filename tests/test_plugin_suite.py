@@ -59,7 +59,9 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(plugin['version'], (ROOT / 'VERSION').read_text().strip())
         # Windows Store `python` alias closes stdio before the server starts; ORBIT_PYTHON overrides it.
         mcp = json.loads((ROOT / CLAUDE_CODE_PLUGIN_DIR / '.mcp.json').read_text(encoding='utf-8'))
-        self.assertEqual(mcp['mcpServers']['orbit-core-mcp']['command'], '${ORBIT_PYTHON:-python}')
+        server = mcp['mcpServers']['orbit-core-mcp']
+        self.assertEqual(server['command'], '${ORBIT_PYTHON:-python}')
+        self.assertEqual(server['env']['ORBIT_UPDATE_AUTO_CHECK'], '0')
 
     def test_directory_privacy_policy_and_three_prompt_examples(self):
         policy = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")

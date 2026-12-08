@@ -107,11 +107,11 @@ def claude_code_files(root=ROOT, source=None):
         "documentationUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md",
         "supportUrl": "https://github.com/samjuniors/Orbit-Core/issues",
         "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md",
-        # Only orbit_update_status's optional refresh reads public GitHub release metadata.
+        # Only orbit_update_status's explicit refresh reads public GitHub release metadata.
         "network": {"hosts": ["api.github.com"]}})
     claude[".claude-plugin/icon.png"] = (root / "source" / "claude-code" / "icon.png").read_bytes()
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
-        "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
+        "command": "${ORBIT_PYTHON:-python}", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"], "env": {"ORBIT_UPDATE_AUTO_CHECK": "0"}}}})
     claude_skills = root / "source" / "claude-code" / "skills"
     for path in sorted(claude_skills.rglob("*")) if claude_skills.is_dir() else ():
         if path.is_file():

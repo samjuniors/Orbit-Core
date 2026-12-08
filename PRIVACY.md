@@ -38,7 +38,7 @@ These records remain on the user's machine until the user removes them or the re
 
 The local MCP server does not send project files, SQLite records, or conversation content to a Samjuniors server. It contains no advertising or analytics service.
 
-A user-requested update refresh may retrieve public GitHub Releases metadata over HTTPS. This request is limited to release metadata and does not upload project contents, download an installer, or execute an update.
+The update checker retrieves public GitHub Releases metadata from api.github.com over HTTPS. Other Orbit host installations may perform a metadata-only startup check at most once per 24 hours by default; set ORBIT_UPDATE_AUTO_CHECK=0 to disable startup checks while preserving explicit refresh, or ORBIT_UPDATE_CHECK=0 to disable all update checks. The Claude Code plugin sets ORBIT_UPDATE_AUTO_CHECK=0 by default and only checks when the user requests a refresh. GitHub receives ordinary request metadata such as the caller's IP address and user agent. No project files, paths, SQLite records, prompts, or credentials are included in the release-metadata request. The updater does not download an installer or execute an update.
 
 Local preview and browser-QA features use an Orbit-started loopback preview on 127.0.0.1. A previewed application or a user-directed browser session may itself access external services according to that application's behavior and the user's actions.
 
