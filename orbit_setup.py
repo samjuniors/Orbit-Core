@@ -377,15 +377,34 @@ def _preflight_sqlite_removal(changes):
         if not change.original.startswith(b"SQLite format 3\x00"):
             continue
         connection = None
+        failure = None
         try:
             connection = sqlite3.connect(change.path.as_uri() + "?mode=rw", uri=True, timeout=0)
             connection.execute("BEGIN EXCLUSIVE")
             connection.rollback()
-        except sqlite3.Error as exc:
-            raise installer.SetupError("Close Orbit/SQLite processes before clean reset: " + str(change.path)) from exc
+        except (sqlite3.Error, OSError) as exc:
+            failure = exc
         finally:
             if connection is not None:
-                connection.close()
+                try:
+                    connection.close()
+                except (sqlite3.Error, OSError) as exc:
+                    if failure is None:
+                        failure = exc
+        if failure is not None:
+            raise installer.SetupError(
+                "Close Orbit/SQLite processes before clean reset: " + str(change.path)
+            ) from failure
+
+
+def _sqlite_removal_root(path):
+    """Return the database path for a SQLite database or one of its sidecars."""
+    name = path.name
+    for suffix in ("-wal", "-shm", "-journal"):
+        if name.endswith(suffix):
+            name = name[:-len(suffix)]
+            break
+    return path.with_name(name) if name.endswith(".sqlite3") else None
 
 
 def _restore_uninstall_targets(changes):
@@ -528,8 +547,6 @@ def apply_uninstall(changes, *, operation="uninstall", project=None, erase_memor
             raise installer.SetupError("Uninstall plan stale: " + str(c.path))
         if c.replacement is not None and c.path.with_name(c.path.name + ".orbit-uninstall-tmp").exists():
             raise installer.SetupError("Existing uninstall temporary file: " + str(c.path))
-    if operation == "clean" and erase_memory:
-        _preflight_sqlite_removal(changes)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     backup_root = installer.user_home() / ".orbit-uninstall-backups"
     if backup_root.is_symlink() or any(p.is_symlink() for p in backup_root.parents):
@@ -615,9 +632,41 @@ def apply_uninstall(changes, *, operation="uninstall", project=None, erase_memor
 def apply_clean_reset(changes, project=None, *, erase_memory=False, confirmation=''):
     if confirmation != 'REMOVE ORBIT':
         raise installer.SetupError('Clean reset requires typing REMOVE ORBIT')
-    fresh, _ = plan_clean_reset(project, erase_memory=erase_memory)
-    if fresh != changes:
-        raise installer.SetupError('Clean reset preview changed; review again')
+    if erase_memory:
+        for change in changes:
+            try:
+                current = _read_file(change.path)
+            except OSError as exc:
+                if _sqlite_removal_root(change.path) is not None:
+                    raise installer.SetupError(
+                        "Close Orbit/SQLite processes before clean reset: " + str(change.path)
+                    ) from exc
+                raise
+            if current != change.original:
+                raise installer.SetupError('Clean reset preview changed; review again')
+        # SQLite may checkpoint/recover WAL and remove transient sidecars when
+        # this probe closes its connection. Refresh only the explicitly approved
+        # database/sidecar group after preflight; every other target must still
+        # match the user's preview exactly.
+        _preflight_sqlite_removal(changes)
+        fresh, _ = plan_clean_reset(project, erase_memory=erase_memory)
+        original_sqlite_roots = {
+            root for change in changes
+            if (root := _sqlite_removal_root(change.path)) is not None
+        }
+        fresh_sqlite_roots = {
+            root for change in fresh
+            if (root := _sqlite_removal_root(change.path)) is not None
+        }
+        original_other = [change for change in changes if _sqlite_removal_root(change.path) is None]
+        fresh_other = [change for change in fresh if _sqlite_removal_root(change.path) is None]
+        if original_sqlite_roots != fresh_sqlite_roots or original_other != fresh_other:
+            raise installer.SetupError('Clean reset preview changed; review again')
+        changes = fresh
+    else:
+        fresh, _ = plan_clean_reset(project, erase_memory=erase_memory)
+        if fresh != changes:
+            raise installer.SetupError('Clean reset preview changed; review again')
     backup = apply_uninstall(changes, operation='clean', project=project, erase_memory=erase_memory)
     home = installer.user_home()
     folders = [home / '.orbit-universal', home / '.gemini/config/skills/orbit',
