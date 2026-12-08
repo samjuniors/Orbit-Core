@@ -1,10 +1,12 @@
 ## 2026-12-08 - Autopilot Phases D and E (after v0.34.1 merge)
 
-- Baseline: main 156c491 (PR #211 merged, v0.34.1 in VERSION, not yet published as a GitHub release). Branch claude/eager-shannon-1z3cd3 restarted from main.
+- Baseline: main 156c491 (PR #211 merged, v0.34.1 in VERSION). Branch claude/eager-shannon-1z3cd3 restarted from main.
 - Changes: scripts/orbit_autopilot_planner.py (planner, validation, apply, draft PR), scripts/orbit_autopilot_antigravity.py (agy worker), autopilot and publish actions in scripts/orbit_autopilot_local.py, skill source/claude-code/skills/autopilot (packaged), tests/test_autopilot_planner.py and runner/mission test additions. Shipped runtime unchanged; bundle parity PASS without rebuilding the v0.34.1 MCPB.
 - Verified: full suite on Linux (see the PR for the exact count); claude plugin validate --strict PASS; one live autopilot mission on a disposable repo with Claude as planner, worker and reviewer (2 tasks, COMPLETED, commits pushed to a local bare origin).
 - NOT VERIFIED: gh draft PR creation against GitHub; Antigravity worker with a live agy (flags and result fields unconfirmed); Codex planner/reviewer live; Windows mission.
-- Next safe action: owner publishes v0.34.1 first, then reviews this PR; run one signed-in agy mission on a disposable repo before using --provider antigravity.
+- Release: v0.34.1 published as a prerelease on 2026-12-08 05:40 UTC by the release workflow (run 47995908253, success), tagged at 156c491, before Phases D and E. Eight assets: four packages, each with a .sha256 file. Plugin Suite zip checksum verified and contains no Phase D/E files; the other assets were not downloaded.
+- Merged: PR #213 (main 792dcc4). Phases D and E first ship in the next version (NEXT_VERSION 0.35.0).
+- Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a real GitHub repo.
 
 ## 2026-12-08 - v0.34.1 continuation: Windows install, directory policy and network audit
 
