@@ -4,9 +4,11 @@
 - Changes: scripts/orbit_autopilot_planner.py (planner, validation, apply, draft PR), scripts/orbit_autopilot_antigravity.py (agy worker), autopilot and publish actions in scripts/orbit_autopilot_local.py, skill source/claude-code/skills/autopilot (packaged), tests/test_autopilot_planner.py and runner/mission test additions. Shipped runtime unchanged; bundle parity PASS without rebuilding the v0.34.1 MCPB.
 - Verified: full suite on Linux (see the PR for the exact count); claude plugin validate --strict PASS; one live autopilot mission on a disposable repo with Claude as planner, worker and reviewer (2 tasks, COMPLETED, commits pushed to a local bare origin).
 - NOT VERIFIED: gh draft PR creation against GitHub; Antigravity worker with a live agy (flags and result fields unconfirmed); Codex planner/reviewer live; Windows mission.
-- Release: v0.34.1 published as a prerelease on 2026-12-08 05:40 UTC by the release workflow (run 47995908253, success), tagged at 156c491, before Phases D and E. Eight assets: four packages, each with a .sha256 file. Plugin Suite zip checksum verified and contains no Phase D/E files; the other assets were not downloaded.
+- Release: v0.34.1 published as a prerelease on 2026-12-08 05:40 UTC by the release workflow (run 47995908253, success), tag v0.34.1 at source commit 156c491, before Phases D and E. Release notes match the CHANGELOG [0.34.1] entry.
+- Post-publish gates (AGENTS.md release step 6), run on Linux against the published assets: all four packages and four .sha256 sidecars present, and every checksum OK (Universal Setup ZIP, Plugin Suite ZIP, Claude Desktop MCPB, Antigravity plugin ZIP). Plugin Suite contains no Phase D/E files. Disposable install: scripts/smoke_release_zip.py on the downloaded Universal Setup ZIP returned DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS (59 tools; no IDE or desktop UI). Updater discovery against live GitHub: candidate channel reports 0.34.1, stable channel still reports 0.34.0 (expected for a prerelease).
+- NOT RUN: Windows install of 0.34.1, native IDE/host acceptance. No v0.34.1 acceptance record exists in docs/; evidence is recorded here instead of a new file.
 - Merged: PR #213 (main 792dcc4). Phases D and E first ship in the next version (NEXT_VERSION 0.35.0).
-- Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a real GitHub repo.
+- Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a disposable GitHub repository (it pushes and opens a PR, so never a real project).
 
 ## 2026-12-08 - v0.34.1 continuation: Windows install, directory policy and network audit
 
