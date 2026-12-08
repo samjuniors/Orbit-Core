@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "source" / "runtime"))
 
 import orbit_autopilot
 import orbit_autopilot_mission
+import orbit_autopilot_planner
 import orbit_autopilot_review
 import orbit_autopilot_runner
 import orbit_mcp
@@ -28,7 +29,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Unreleased Orbit Autopilot bounded local mission supervisor")
     parser.add_argument("action", choices=(
-        "preview", "run", "mission", "stop", "status", "timeline", "review-handoff"))
+        "preview", "run", "mission", "autopilot", "publish", "stop", "status", "timeline",
+        "review-handoff"))
     parser.add_argument("--project-root", required=True,
                         help="Exact existing clean feature-branch Git project root")
     parser.add_argument("--project", required=True)
@@ -40,8 +42,9 @@ def main(argv=None):
                         help="Wait for independent task review, maximum 3600 seconds")
     parser.add_argument("--apply", action="store_true",
                         help="For review-handoff: explicitly record a verified, reviewed source handoff")
-    parser.add_argument("--provider", choices=("codex", "claude"), default="codex",
-                        help="Worker CLI for mission tasks: codex (default) or claude (edit-only headless Claude Code)")
+    parser.add_argument("--provider", choices=tuple(orbit_autopilot_runner.PROVIDERS), default="codex",
+                        help="Worker CLI for mission tasks: codex (default), claude (edit-only headless "
+                             "Claude Code) or antigravity (edit-only headless agy; not verified live)")
     parser.add_argument("--test-command",
                         help="Mission: Orbit runs this test command itself after each task "
                              "and lets a reviewer model accept or rework it (no per-task human review)")
@@ -49,6 +52,15 @@ def main(argv=None):
                         help="Reviewer CLI for --test-command; defaults to the other provider")
     parser.add_argument("--test-timeout", type=int, default=900,
                         help="Seconds allowed for --test-command, maximum 1800")
+    parser.add_argument("--goal",
+                        help="Autopilot: the goal a read-only planner model splits into tasks "
+                             "(24..750 characters); becomes the charter objective")
+    parser.add_argument("--planner", choices=orbit_autopilot_planner.PLANNERS,
+                        help="Autopilot planner CLI; defaults to --provider (claude for antigravity)")
+    parser.add_argument("--draft-pr", action="store_true",
+                        help="Autopilot: after a completed mission, push the branch and open a DRAFT PR")
+    parser.add_argument("--base",
+                        help="Base branch for the draft PR; defaults to origin's default branch")
     parser.add_argument("--local-db",
                         help="Optional project-scoped SQLite path; defaults to Orbit's configured DB")
     args = parser.parse_args(argv)
@@ -73,6 +85,8 @@ def main(argv=None):
                 tuple(argv_test), reviewer, test_timeout=args.test_timeout)
         except ValueError as exc:
             parser.error(str(exc))
+    if args.action == "autopilot" and not (args.goal and auto_review):
+        parser.error("autopilot requires --goal and --test-command")
     conn = orbit_mcp.db_connect()
     orbit_autopilot_runner.setup(conn)
     orbit_autopilot_mission.setup(conn)
@@ -118,6 +132,17 @@ def main(argv=None):
                     conn, root, project, mission, args.revision, confirm_write=True)
             else:
                 result = plan
+        elif args.action == "publish":
+            base = args.base or orbit_autopilot_planner.default_base(root)
+            if not _confirm("PUBLISH " + mission, {
+                    "mission_id": mission, "pushes_branch": True, "opens": "draft pull request",
+                    "base": base, "merge_release_deploy_authorized": False}):
+                return 2
+            result = orbit_autopilot_planner.publish_draft_pr(conn, root, project, mission, base)
+        elif args.action == "autopilot":
+            result = _autopilot(conn, root, project, mission, args, auto_review)
+            if result is None:
+                return 2
         elif args.action == "mission":
             charter = orbit_autopilot.charter(conn, root, project, {
                 "mission_id": mission, "action": "status"})
@@ -139,8 +164,9 @@ def main(argv=None):
                 "allowed_paths": body["allowed_paths"], "branch": body["branch"],
                 "expires_at": body["expires_at"],
                 "max_attempts_per_task": body["max_attempts_per_task"],
-                "execution_adapter": ("local Claude Code CLI (edit-only)" if args.provider == "claude"
-                                      else "local Codex CLI") + " in isolated temporary clones",
+                "execution_adapter": {"claude": "local Claude Code CLI (edit-only)",
+                                      "antigravity": "local Antigravity CLI (edit-only, not verified live)",
+                                      }.get(args.provider, "local Codex CLI") + " in isolated temporary clones",
                 "existing_run_state": prior_run["status"],
                 "auto_review": (dict(auto_review.public(),
                                      same_vendor_review=auto_review.reviewer == args.provider,
@@ -201,9 +227,88 @@ def main(argv=None):
             "READY_FOR_LOCAL_OPERATOR_REVIEW", "REVIEW_REQUIRED",
             "STOP_REQUESTED", "STOPPED", "NO_RUN",
             "REVIEW_HANDOFF_READY", "REVIEW_HANDOFF_RECORDED",
-            "COMPLETED", "WAITING_REVIEW", "PAUSED", "STATUS_REPORTED"} else 2
+            "COMPLETED", "WAITING_REVIEW", "PAUSED", "STATUS_REPORTED",
+            "DRAFT_PR_OPENED"} else 2
     finally:
         conn.close()
+
+
+def _confirm(phrase, shown):
+    """Show what is being approved and require the exact phrase at a real terminal."""
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("BLOCKED: this action requires an interactive local terminal", file=sys.stderr)
+        return False
+    print(json.dumps(shown, indent=2), flush=True)
+    try:
+        response = input("Type " + repr(phrase) + " to approve: ")
+    except (EOFError, KeyboardInterrupt):
+        response = None
+    if response != phrase:
+        print("BLOCKED: approval not supplied", file=sys.stderr)
+        return False
+    return True
+
+
+def _autopilot(conn, root, project, mission, args, auto_review):
+    """Goal -> planned tasks -> ONE approval -> charter -> mission -> optional draft PR."""
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("BLOCKED: autopilot requires an interactive local terminal", file=sys.stderr)
+        return None
+    goal = args.goal.strip()
+    try:
+        orbit_autopilot._bounded(goal, "goal", 24, 750)
+        branch = orbit_autopilot._branch(orbit_autopilot_runner._source_branch(root))
+    except ValueError as exc:
+        return {"status": "HOLD_AUTOPILOT_PRECONDITION", "reason": str(exc)}
+    if orbit_autopilot.charter(conn, root, project, {
+            "mission_id": mission, "action": "status"})["status"] != "NO_MISSION":
+        return {"status": "HOLD_MISSION_ID_ALREADY_USED",
+                "next": "Use the mission action to resume it, or pick a new --mission-id"}
+    base = (args.base or orbit_autopilot_planner.default_base(root)) if args.draft_pr else None
+    if args.draft_pr and not base:
+        return {"status": "HOLD_PUBLISH_BASE_REQUIRED", "next": "Pass --base"}
+    planner = args.planner or (args.provider if args.provider in orbit_autopilot_planner.PLANNERS
+                               else "claude")
+    print("Planning with " + planner + " (read-only)...", flush=True)
+    tasks, allowed, error = orbit_autopilot_planner.draft_plan(root, goal, mission, planner)
+    if error:
+        return {"status": "HOLD_PLAN_UNAVAILABLE", "reason": error}
+    problems = orbit_autopilot_planner.preview_plan(conn, root, project, mission, goal, tasks)
+    if problems:
+        return {"status": "HOLD_PLAN_INVALID", "problems": problems, "tasks": tasks}
+    shown = {
+        "mission_id": mission, "goal": goal, "branch": branch,
+        "planned_by": planner + " (model proposal; review the tasks and paths)",
+        "tasks": [{k: t[k] for k in ("task_key", "role", "goal", "write_paths", "depends_on")}
+                  for t in tasks],
+        "allowed_paths": allowed,
+        "worker": args.provider + " CLI in isolated temporary clones",
+        "auto_review": dict(auto_review.public(),
+                            same_vendor_review=auto_review.reviewer == args.provider),
+        "commits_to": branch,
+        "at_end": ("push " + branch + " and open a DRAFT pull request into " + base
+                   if args.draft_pr else "nothing is pushed"),
+        "merge_release_deploy_authorized": False,
+    }
+    if not _confirm("RUN AUTOPILOT " + mission, shown):
+        return None
+    try:
+        activated = orbit_autopilot_planner.apply_plan(
+            conn, root, project, mission, goal, branch, tasks, allowed,
+            "local-operator autopilot " + mission)
+    except ValueError as exc:
+        activated = {"status": "INVALID", "reason": str(exc)}
+    if activated["status"] != "CHARTER_RECORDED":
+        return {"status": "HOLD_CHARTER_NOT_ACTIVATED", "result": activated}
+    result = orbit_autopilot_mission.run_mission(
+        conn, root, project, mission, activated["revision"],
+        operator_confirmed=True, max_seconds=args.max_seconds,
+        review_wait_seconds=args.review_wait_seconds,
+        provider=args.provider, auto_review=auto_review)
+    if args.draft_pr and result["status"] == "COMPLETED":
+        result = dict(result, publish=orbit_autopilot_planner.publish_draft_pr(
+            conn, root, project, mission, base))
+    return result
 
 
 if __name__ == "__main__":

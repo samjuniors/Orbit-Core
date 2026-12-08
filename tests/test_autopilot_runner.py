@@ -14,8 +14,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "source" / "runtime"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import orbit_autopilot
+import orbit_autopilot_antigravity as agy
 import orbit_autopilot_runner as runner
 import orbit_tasks
 
@@ -602,6 +604,47 @@ class AutopilotRunnerTests(unittest.TestCase):
         self.assertEqual(result["status"], "REVIEW_REQUIRED")
         self.assertEqual(result["changed_paths"], ["src/api/api.py"])
         self.assertFalse(result["task_accepted"])
+
+    def test_antigravity_worker_flags_are_edit_only_and_never_bypass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder, "work")
+            work.mkdir()
+            logdir = Path(folder)
+            with patch.object(agy.subprocess, "Popen") as spawn:
+                spawn.return_value = FakeExited()
+                agy._antigravity_process(work, "Fixture task", logdir, "agy")
+                argv = spawn.call_args.args[0]
+                self.assertEqual(spawn.call_args.kwargs["cwd"], str(work))
+            self.assertEqual(argv[:3], ["agy", "-p", "Fixture task"])
+            self.assertEqual(argv[argv.index("--mode")+1], "accept-edits")
+            self.assertEqual(argv[argv.index("--output-format")+1], "json")
+            self.assertNotIn("--dangerously-skip-permissions", argv)
+            self.assertTrue((logdir / "antigravity-events.jsonl").is_file())
+
+    def test_antigravity_result_needs_success_and_explicit_empty_denials(self):
+        ok = {"status": "SUCCESS", "denied_actions": []}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "events.json")
+            for body in ("not JSON", "[]", json.dumps({"status": "SUCCESS"}),
+                         json.dumps({**ok, "status": "ERROR"}),
+                         json.dumps({**ok, "denied_actions": ["run_command"]}),
+                         json.dumps({**ok, "denied_actions": None})):
+                path.write_text(body)
+                self.assertFalse(agy._antigravity_completed(path), body)
+            path.write_text(json.dumps(ok, indent=2))
+            self.assertTrue(agy._antigravity_completed(path))
+
+    def test_antigravity_provider_runs_through_same_scope_review(self):
+        def launch(work, prompt, logs, executable):
+            target = work / "src" / "api"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "api.py").write_text("def health(): return True\n")
+            (logs / "antigravity-events.jsonl").write_text(
+                json.dumps({"status": "SUCCESS", "denied_actions": []}))
+            return FakeExited()
+        result = self.invoke(launch, provider="antigravity")
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["changed_paths"], ["src/api/api.py"])
 
     def test_unknown_provider_is_rejected(self):
         with self.assertRaises(ValueError):
