@@ -21,7 +21,7 @@
 - NOT VERIFIED: gh draft PR creation against GitHub; Antigravity worker with a live agy (flags and result fields unconfirmed); Codex planner/reviewer live; Windows mission.
 - Release: v0.34.1 published as a prerelease on 2026-12-08 05:40 UTC by the release workflow (run 47995908253, success), tag v0.34.1 at source commit 156c491, before Phases D and E. Release notes match the CHANGELOG [0.34.1] entry.
 - Post-publish gates (AGENTS.md release step 6), run on Linux against the published assets: all four packages and four .sha256 sidecars present, and every checksum OK (Universal Setup ZIP, Plugin Suite ZIP, Claude Desktop MCPB, Antigravity plugin ZIP). Plugin Suite contains no Phase D/E files. Disposable install: scripts/smoke_release_zip.py on the downloaded Universal Setup ZIP returned DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS (59 tools; no IDE or desktop UI). Updater discovery against live GitHub: candidate channel reports 0.34.1, stable channel still reports 0.34.0 (expected for a prerelease).
-- NOT RUN: Windows install of 0.34.1, native IDE/host acceptance. No v0.34.1 acceptance record exists in docs/; evidence is recorded here instead of a new file.
+- NOT RUN: Windows install of 0.34.1, native IDE/host acceptance. Publication evidence is also recorded in docs/RELEASE-ACCEPTANCE-v0.34.0.md (the existing v0.34 record).
 - Merged: PR #213 (main 792dcc4). Phases D and E first ship in the next version (NEXT_VERSION 0.35.0).
 - Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a disposable GitHub repo.
 
