@@ -5,7 +5,10 @@
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js",
         "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"
-      ]
+      ],
+      "env": {
+        "ORBIT_UPDATE_AUTO_CHECK": "0"
+      }
     }
   }
 }

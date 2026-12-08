@@ -118,6 +118,18 @@ class UpdateNotificationsTests(unittest.TestCase):
             self.assertFalse(orbit_updates.start_background_check())
             self.assertFalse(self.cache.exists())
 
+    def test_auto_check_opt_out_preserves_explicit_refresh(self):
+        with patch.dict(os.environ, {"ORBIT_UPDATE_CHECK": "1",
+                                     "ORBIT_UPDATE_AUTO_CHECK": "0",
+                                     "ORBIT_UPDATE_CHANNEL": "candidate"}):
+            self.assertTrue(orbit_updates.enabled())
+            self.assertFalse(orbit_updates.auto_check_enabled())
+            self.assertFalse(orbit_updates.start_background_check())
+            with patch.object(orbit_updates, "_fetch", return_value=[release("0.25.2")]):
+                state = orbit_updates.check_now(self.cache, now=100)
+            self.assertEqual(state["status"], "OK")
+            self.assertEqual(state["latest"]["version"], "0.25.2")
+
     def test_cache_missing_invalid_symlink_is_not_trusted(self):
         self.cache.write_text("{invalid")
         self.assertEqual(orbit_updates._read(self.cache), {})
@@ -145,6 +157,7 @@ class UpdateNotificationsTests(unittest.TestCase):
     def test_mcp_tool_is_read_only_status_and_no_workspace_argument(self):
         entry = next(x for x in orbit_mcp.TOOLS if x["name"] == "orbit_update_status")
         self.assertTrue(entry["annotations"]["readOnlyHint"])
+        self.assertTrue(entry["annotations"]["openWorldHint"])
         with patch.object(orbit_mcp.orbit_updates, "notice",
                           return_value={"status": "UP_TO_DATE"}) as notice:
             self.assertEqual(orbit_mcp.execute(None, "orbit_update_status", {}),

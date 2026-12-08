@@ -39,6 +39,13 @@ def enabled():
     return os.environ.get("ORBIT_UPDATE_CHECK", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
+def auto_check_enabled():
+    """Whether startup metadata checks are enabled; manual refresh uses enabled()."""
+    return enabled() and os.environ.get("ORBIT_UPDATE_AUTO_CHECK", "1").strip().lower() not in {
+        "0", "false", "no", "off"
+    }
+
+
 def channel():
     value = os.environ.get("ORBIT_UPDATE_CHANNEL", "stable")
     return value if value in {"candidate", "stable"} else "stable"
@@ -216,7 +223,7 @@ def _background_worker(path, stop_event):
 def start_background_check():
     """Start one cancellable metadata-only startup check per local install."""
     global _BACKGROUND_THREAD, _BACKGROUND_STOP
-    if not enabled():
+    if not auto_check_enabled():
         return False
     path = cache_path()
     state = _read(path)

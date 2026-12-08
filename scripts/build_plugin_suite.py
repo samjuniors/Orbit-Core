@@ -105,9 +105,17 @@ def claude_code_files(root=ROOT, source=None):
         "description": "Orbit Core local workflow, MCP and specialist agents",
         "author": {"name": "Samjuniors", "url": "https://github.com/samjuniors"},
         "homepage": "https://github.com/samjuniors/Orbit-Core",
-        "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT"})
+        "repository": "https://github.com/samjuniors/Orbit-Core", "license": "MIT",
+        "icon": "./.claude-plugin/icon.png",
+        "documentationUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/plugins/claude-code/orbit-core/README.md",
+        "supportUrl": "https://github.com/samjuniors/Orbit-Core/issues",
+        "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md",
+        # Only orbit_update_status's explicit refresh reads public GitHub release metadata.
+        "network": {"hosts": ["api.github.com"]}})
+    claude[".claude-plugin/icon.png"] = (root / "source" / "claude-code" / "icon.png").read_bytes()
     claude[".mcp.json"] = json_bytes({"mcpServers": {"orbit-core-mcp": {
-        "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js", "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"]}}})
+        "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js", "${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py"],
+        "env": {"ORBIT_UPDATE_AUTO_CHECK": "0"}}}})
     claude_skills = root / "source" / "claude-code" / "skills"
     for path in sorted(claude_skills.rglob("*")) if claude_skills.is_dir() else ():
         if path.is_file():

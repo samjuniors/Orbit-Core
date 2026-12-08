@@ -1,7 +1,7 @@
 ---
 name: orbit-backend-agent
 description: Implement tested backend APIs, data validation, and business logic.
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, Write
 model: inherit
 ---
 # orbit-backend-agent

@@ -1,7 +1,7 @@
 ---
 name: orbit-qa-agent
 description: Independently test user journeys, regressions, and acceptance criteria.
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, Write
 model: inherit
 ---
 # orbit-qa-agent

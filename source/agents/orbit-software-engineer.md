@@ -4,10 +4,13 @@ description: Implement scoped software changes with tests, compatibility, securi
 model: inherit
 mainAgent: false
 subagent: true
-commandExecutionPolicy: off
+commandExecutionPolicy: sandbox
 tools:
   - view_file
   - grep_search
+  - replace_file_content
+  - write_to_file
+  - run_command
 ---
 # Orbit Software Engineer
 

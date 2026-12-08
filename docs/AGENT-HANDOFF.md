@@ -1,4 +1,43 @@
+## 2026-12-08 - v0.34.1 continuation: Windows install, directory policy and network audit
+
+- Canonical baseline: main at 1fa137bc; stable v0.34.0 is published. Owner selected v0.34.1 as the next patch candidate.
+- Windows install: DESKTOP-4MRHICM upgraded from 0.33.1 to stable 0.34.0. orbit.cmd doctor, Python compilation, direct MCP initialize and tools/list passed. 59 tools were exposed. Host config entries were preserved, but codex, claude and agy executables were not found on PATH in this session; live IDE/plugin-host acceptance is NOT VERIFIED.
+- PR #211: draft, not merged. Permanent icon replaced in both source and packaged plugin; PRIVACY.md, privacy-policy metadata, three prompt examples and marketplace description added. Directory policy audit found the updater's startup network check; the plugin now declares api.github.com, sets ORBIT_UPDATE_AUTO_CHECK=0 and retains explicit metadata refresh. Its update tool is annotated openWorldHint=true. PR body updated.
+- PR #212: ready-for-review focused Node Python launcher extracted from PR #195. Local Windows Node tests 10/10, plugin suite 6/6, strict bundle PASS, diff check PASS; real Windows Python 3.13 discovery and MCP initialize/tools/list passed. It is not merged; exact-head CI and CodeRabbit review are pending.
+- Windows candidate validation on the current PR #211 tree: updater tests 19 (18 PASS, 1 symlink privilege skip); plugin suite 7/7 PASS; strict bundle PASS after rebuilding ORBIT-Claude-Desktop-v0.34.1.mcpb; build_release.py --verify, build_plugin_suite.py --check, check_release_readiness.py, and smoke_release_zip.py all PASS. Disposable smoke: 59 tools, DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS. These are local results; latest pushed commit CI is still required.
+- Anthropic policy audit: all 59 MCP tools have title, readOnlyHint and destructiveHint; maximum tool-name length is 33; only orbit_update_status has openWorldHint=true; plugin declares api.github.com only. Privacy policy discloses provider/model transfer and local test-command permissions. The local plugin has no Samjuniors backend, no chat-history or Claude-memory access. No portal scan or human policy review has occurred.
+- Review status: CodeRabbit review was requested for #212; #211 hit the free OSS review rate limit (next included review was reported as available after 57 minutes). No approving reviews or merges. Branch protection still requires one approval from someone other than the PR author.
+- PR #195: keep open/draft; do not merge wholesale. Only the focused Node launcher was extracted to #212.
+- Still NOT VERIFIED: live Codex reviewer, Windows Claude mission, larger real-project mission, Claude Code GUI acceptance, and 3-5 real mission acceptance benchmark. Phase D remains deferred.
+
+### Next actions
+
+1. Commit and push the current #211 network/privacy correction and handoff/changelog updates; wait for exact-head CI.
+2. Obtain independent review on #212 and #211. Do not self-approve or weaken branch protection.
+3. Merge #212 first if approved; then rebase #211 onto updated main, rerun checks and obtain its independent approval.
+4. Rehearse v0.34.0 to v0.34.1 upgrade and validate all release artifacts; dispatch the versioned release workflow only after approval.
+5. After release, the owner can submit the plugin through Anthropic's paid-plan portal and personally accept the Directory Terms.
+
 # Orbit Core — cross-agent continuity and handoff
+
+## 2026-12-07 — v0.34.1 candidate: Claude Code mission worker + plugin directory readiness (branch `claude/eager-shannon-1z3cd3`; NOT merged, NOT released)
+
+- **Base:** `main` @ `1fa137b` (v0.34.0 published 2026-12-07T11:02Z as stable).
+- **Changes:**
+  - `--provider claude` mission worker: `ClaudeCodeCLIAdapter`, `PROVIDERS` table in `orbit_autopilot_runner.py`, edit-only `claude -p`.
+  - Implementer agents get edit, write and command tools.
+  - Plugin icon, listing URLs and `network.hosts`.
+  - README allow rule.
+  - v0.34.0 added to the upgrade rehearsal.
+  - VERSION 0.34.1, CHANGELOG and [Phase 4 plan](AUTOPILOT-PHASE4.md).
+- **Verified locally (Linux, Python 3.13):**
+  - Full suite: 945 passed, 91 skipped.
+  - PASS: `check_version.py --strict-bundle`, `check_release_readiness.py`, `claude plugin validate --strict` (0 warnings), and `git diff --check`.
+  - One live `claude -p` worker run (CLI 2.1.337): file created, `_claude_completed` True.
+- **NOT RUN:** exact-head CI, Windows, the v0.34.0→0.34.1 upgrade rehearsal, a full mission on a real project, and `build_release.py --verify` / `smoke_release_zip.py`.
+- **Phase C added (owner said go):** `scripts/orbit_autopilot_review.py` plus `--test-command/--reviewer`. Full suite: 957 passed, 91 skipped. One live end-to-end mission COMPLETED: Claude worker → Orbit pytest PASS → Claude reviewer ACCEPT → auto-commit on the feature branch → handoff verified.
+- **PR:** draft [samjuniors/Orbit-Core#211](https://github.com/samjuniors/Orbit-Core/pull/211).
+- **Next safe action:** the owner reviews PR #211. Then Phase D (model-drafted charter + draft PR at mission end). No merge, tag or publish.
 
 ## 2026-12-07 (Pre-Publish Ready / Awaiting Owner Approval) — PR #191 (`ac7f98c`, `21/21` threads resolved, `v0.34.0` `stable` notes ready)
 

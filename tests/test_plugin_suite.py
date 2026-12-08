@@ -72,6 +72,18 @@ class SuiteTests(unittest.TestCase):
             '${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js',
             '${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py',
         ])
+        self.assertEqual(server['env']['ORBIT_UPDATE_AUTO_CHECK'], '0')
+
+    def test_directory_privacy_policy_and_three_prompt_examples(self):
+        policy = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+        self.assertIn("does not query Claude memory", policy)
+        self.assertIn("ORBIT_LOCAL_DB", policy)
+        self.assertIn("GitHub Releases metadata", policy)
+        self.assertIn("not an operating-system security sandbox", policy)
+        readme = claude_code_files(ROOT)["README.md"].decode("utf-8")
+        self.assertIn("## Example prompts", readme)
+        self.assertGreaterEqual(readme.count('Use Orbit Core'), 2)
+        self.assertIn("Prepare an Orbit checkpoint", readme)
 
     def test_claude_python_launcher_node_tests(self):
         node = shutil.which("node")
@@ -94,6 +106,22 @@ class SuiteTests(unittest.TestCase):
         for role in ('orbit-research-agent', 'orbit-reviewer-agent', 'orbit-security-agent'):
             self.assertIn('\ntools: Read, Grep, Glob\n', agents[f'agents/{role}.md'])
         self.assertIn('`orbit_capability_select`', agents['agents/orbit-architect-agent.md'])
+        # Implementer roles must be able to create files and run checks.
+        for role in ('software-engineer', 'backend', 'frontend', 'data', 'devops',
+                     'integrator', 'qa'):
+            line = next(l for l in agents[f'agents/orbit-{role}-agent.md'].splitlines()
+                        if l.startswith('tools: '))
+            self.assertTrue({'Edit', 'Write', 'Bash'} <= set(line[7:].split(', ')), role)
+
+    def test_claude_code_plugin_has_directory_listing_metadata(self):
+        files = claude_code_files(ROOT)
+        meta = json.loads(files['.claude-plugin/plugin.json'])
+        self.assertTrue(files[meta['icon'].removeprefix('./')].startswith(b'\x89PNG'))
+        for key in ('documentationUrl', 'supportUrl', 'privacyPolicyUrl'):
+            self.assertTrue(meta[key].startswith('https://'), key)
+        self.assertEqual(meta['network'], {'hosts': ['api.github.com']})
+        self.assertTrue(meta['privacyPolicyUrl'].endswith('/PRIVACY.md'))
+        self.assertTrue((ROOT / 'PRIVACY.md').is_file())
 
 if __name__ == '__main__':
     unittest.main()

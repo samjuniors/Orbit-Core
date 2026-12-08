@@ -697,6 +697,23 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class MissionAdapterSelectionTests(unittest.TestCase):
+    def test_claude_adapter_passes_its_provider_to_the_runner(self):
+        adapter = mission.ADAPTERS["claude"](codex_path="/bin/claude")
+        self.assertEqual(adapter.adapter_id, "claude-cli-isolated-clone")
+        context = mission.MissionTaskContext(
+            project_root=Path("/p"), project="p", mission_id="m",
+            mission_revision=1, task_key="t", max_seconds=60)
+        with mock.patch.object(mission.runner, "run_once",
+                               return_value={"status": "X"}) as run:
+            adapter.execute_task(None, context)
+        self.assertEqual(run.call_args.kwargs["provider"], "claude")
+
+    def test_unknown_provider_is_rejected_before_locking(self):
+        with self.assertRaises(ValueError):
+            mission.run_mission(None, Path("/p"), "p", "m", 1, provider="gemini")
+
+
 @unittest.skipIf(os.name == "nt", "POSIX lock-directory adversarial checks")
 class MissionLockDirectoryTests(unittest.TestCase):
     """Issue #189: the lock directory is pinned by descriptor and validated."""
