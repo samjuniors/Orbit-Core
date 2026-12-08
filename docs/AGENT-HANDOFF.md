@@ -1,3 +1,19 @@
+## 2026-12-08 — Post-#217 merge handoff (current; supersedes older dated snapshots below)
+
+- **Canonical main:** `752668c7863338b689b3cacf05b998ee5e7c50d7`; PR #217 merged. Post-merge GitHub Actions [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465) **7/7 PASS**. PR #215 is merged; #217 fixes issue #85. Issue #85 is closed.
+- **Windows 11 / Python 3.13.17:** #217 reset suite 12/12 PASS; combined current-main regression 144 tests / 10 skipped / 0 failures; filesystem/junction 40/40; mutex interop 7/7; host handoff 43/43; skill learning 6/6; resource-first + specialist assembly 16/16; security-review plan 9/9. Disposable Windows-home install for Antigravity + Codex completed; installed MCP initialize/tools/list exposed 59 tools and exited 0. This is not a separate OS account or IDE activation.
+- **#183:** Windows junction fixtures pass 40/40, including reparse rejection and a junction swapped after enumeration. Manual attacker-controlled reproduction against a real user project remains NOT RUN. Issue is closed with evidence comment.
+- **#189:** mutex interop 7/7 PASS; actual two-user/admin-vs-standard and UAC split-token acceptance remains NOT VERIFIED. Only one active console session; current token Medium integrity. Issue is closed with residual limitation documented.
+- **#72:** source regression 43/43 PASS; signed-in Antigravity GUI false-denial probe NOT RUN. **#90/#91/#92:** source tests 6/6, 16/16, 9/9 PASS; live Codex/Antigravity specialist acceptance NOT RUN. **#188** remains OPEN; original native crash root cause not established. **#138** and RAD P2 PRs #136–#147 remain HOLD.
+- **Host availability:** `agy` 1.5.26 installed and model discovery works. `codex` and `claude` CLI are absent on this Windows profile. Autopilot missions are BLOCKED; no interactive approval was fabricated and no direct worker command bypassed Orbit's approval workflow.
+- **PR dispositions:** #195 retained as draft v0.35.0 candidate but not merge-ready; rebase onto current main conflicted and was aborted without changing the PR. #48 retained as draft; #126/#127/#141/#78 retained as drafts for deferred work; #105 closed as stale. No merge beyond #217.
+- **Anthropic directory:** pre-submission packet and plugin-folder audit recorded in Notion Research & References. Not submitted; `claude plugin validate --strict` and portal Validate/security scan NOT RUN. Wait for a reviewed v0.35.0 tag and owner approval.
+- **Release:** v0.35.0 NOT READY. `VERSION=0.34.1`, `NEXT_VERSION=0.35.0`; no release workflow, tag, publication, real-profile install or deployment started.
+- **Package parity:** `tests.test_release_workflow_assets` 9/9 PASS and `check_release_readiness.py` PASS for metadata. Current-main `check_version.py --strict-bundle` FAILS because the committed v0.34.0 MCPB is stale against current `orbit_mcp.py`; rebuild the v0.35.0 candidate MCPB and rerun strict parity. This is a candidate packaging gate, not a reason to modify the published v0.34.1 artifact.
+- **Next:** complete interactive Codex/Antigravity missions, signed-in Antigravity GUI probe, and real spare-profile/two-user/UAC Windows acceptance; reconcile #195; then build a versioned candidate, run exact-head CI/package/upgrade checks and obtain explicit owner release approval.
+
+---
+
 ## 2026-12-08 - Remaining-work reconciliation: security dispositions, #188 shutdown, host acceptance (branch `claude/v035-mcp-shutdown-188-179671120821098`, draft PR #216; NOT merged)
 
 - Baseline verified: `main` `792dcc4`; v0.34.1 prerelease, v0.34.0 stable. Branch protection requires 1 approval and 7 checks. Push CI on `main` [47996142512](https://github.com/samjuniors/Orbit-Core/actions/runs/47996142512) passed.

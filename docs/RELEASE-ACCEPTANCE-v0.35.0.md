@@ -1,0 +1,65 @@
+# Orbit Core v0.35.0 — Release Acceptance (NOT READY)
+
+**Prepared:** 2026-12-08
+**Current main:** `752668c7863338b689b3cacf05b998ee5e7c50d7`
+**Current `VERSION`:** `0.34.1`
+**`NEXT_VERSION`:** `0.35.0`
+**Decision:** HOLD — no release workflow, tag or publication authorized.
+
+## Release scope under consideration
+
+- [x] #213 Autopilot Phases D/E merged to main; not present in published v0.34.1.
+- [x] #215 Windows Setup consent prompt merged to main; not present in published v0.34.1.
+- [x] #216 MCP shutdown hardening merged to main; not present in published v0.34.1. Original crash remains unreproduced; issue #188 stays open.
+- [x] #217 Windows clean-reset SQLite sidecar fix merged to main; issue #85 closed.
+- [ ] #195 Claude Code automatic adoption hook: optional v0.35 scope candidate only. Draft branch requires rebase/reconciliation, exact-head CI and renewed host acceptance; not currently integrated.
+
+## Hosted and local verification
+
+- [x] PR #217 exact-head CI: 7/7 PASS.
+- [x] Post-#217 main CI [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465): 7/7 PASS.
+- [x] Windows reset regression: 12/12 PASS; compileall and diff check PASS.
+- [x] Windows disposable-home locked SQLite refusal, clean and recovery: PASS; 177 entries restored, committed SQLite row preserved.
+- [x] Windows current-main regression batch: 144 tests, 10 skipped, 0 failures.
+- [x] Windows junction/reparse regression suite: 40/40 PASS, including actual junction fixtures.
+- [x] Windows mission mutex interop suite: 7/7 PASS.
+- [x] Disposable `ORBIT_SETUP_HOME` install for Antigravity + Codex and installed MCP initialize/tools/list: 59 tools, exit 0.
+- [x] `tests.test_release_workflow_assets`: 9/9 PASS; `check_release_readiness.py`: PASS for version/public-note/install/extension metadata; `git diff --check`: PASS.
+- [ ] Current-main `scripts/check_version.py --strict-bundle`: **FAIL** because the committed `ORBIT-Claude-Desktop-v0.34.0.mcpb` runtime copy of `orbit_mcp.py` is stale relative to current main. This is expected for the old v0.34.0 binary after later main changes, but the v0.35.0 candidate must rebuild the MCPB and pass strict bundle parity before release.
+
+## Live host and security acceptance — remaining
+
+| Gate | Status | Evidence / limitation |
+| --- | --- | --- |
+| #85 clean reset with locked SQLite and recovery | PASS / CLOSED | Windows disposable-home acceptance plus PR #217 CI and 12/12 tests |
+| #183 real Windows junction regression | PASS (automated fixtures) | 40/40 Windows tests; separate manual attack against a real user project NOT RUN |
+| #189 two-user/admin-vs-standard/UAC concurrent mission | NOT VERIFIED | 7/7 mutex interop tests; only one active console session and Medium token |
+| #72 false-denial inside signed-in Antigravity GUI | NOT RUN | 43/43 source tests; GUI probe still required |
+| #90 learning live Codex + Antigravity | NOT RUN | 6/6 Windows source tests |
+| #91 resource-first specialists live Codex + Antigravity | NOT RUN | 16/16 Windows source tests |
+| #92 security specialist live Codex + Antigravity | NOT RUN | 9/9 Windows source tests |
+| Codex planner/worker/reviewer Autopilot mission | BLOCKED | `codex` and `claude` CLI absent on connected Windows profile |
+| Antigravity worker Autopilot mission | BLOCKED | `agy` 1.5.26 exists, but Orbit requires a local planner CLI and interactive typed approval; no bypass attempted |
+| Fresh Windows account/profile install | NOT VERIFIED | Isolated `ORBIT_SETUP_HOME` install passed; separate OS account not used |
+| #188 original native crash root cause | OPEN / NOT ESTABLISHED | Mitigation/stress passes; original crash not reproduced |
+| #138 OS isolation | HOLD | RAD P2 PRs #136–#147 remain draft per `CLAUDE.md` |
+
+## Pull request and directory decisions
+
+- #195 retained as a draft candidate; current base is stale and rebase conflicts were observed in runtime, generated MCPB, plugin skill, build script, tests and docs. No PR branch update was made.
+- #48 retained as draft; release templates are useful but workflow/process changes need current-main reconciliation.
+- #126, #127, #141 and #78 retained as drafts for deferred optional work; none is part of the v0.35.0 cutline without a separate decision.
+- #105 closed as stale documentation.
+- Anthropic Claude plugin directory packet is prepared in Notion but not submitted. Strict CLI validation, portal validation/security scan, account eligibility and name uniqueness remain unverified.
+
+## Go/no-go criteria
+
+1. Complete the interactive Codex and Antigravity Autopilot missions without bypassing Orbit's local approval gates.
+2. Complete the signed-in Antigravity GUI false-denial probe and live specialist-host acceptance for #90–#92.
+3. Complete real spare-profile, cross-user and UAC Windows acceptance for #189 and fresh-profile install; preserve all existing user data.
+4. Keep #188 open until root-cause evidence or an explicit, documented owner disposition exists.
+5. Reconcile #195 or explicitly exclude it; review all included diffs, run full cross-platform tests and exact-head CI.
+6. Build and verify all versioned packages, strict bundle parity, clean install/upgrade/rollback, checksums and provenance on the exact reviewed commit.
+7. Obtain explicit owner approval before merging release-scope PRs or dispatching the versioned release workflow.
+
+**No v0.35.0 release is ready.** This document is a release-acceptance record, not authorization to merge, tag, publish, install or deploy.
