@@ -1,5 +1,7 @@
 """Verify Orbit Core's single ZIP with host-specific plugin formats."""
 import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from scripts.build_plugin_suite import CLAUDE_CODE_PLUGIN_DIR, claude_code_files, entries
@@ -16,6 +18,8 @@ class SuiteTests(unittest.TestCase):
             self.assertIn(prefix + manifest, files)
             self.assertIn(prefix + 'runtime/orbit_mcp.py', files)
             self.assertIn(prefix + 'skills/orbit-workflow-skill/SKILL.md', files)
+        claude_prefix = 'orbit-core-suite/claude-code/orbit-core/'
+        self.assertIn(claude_prefix + 'runtime/orbit-launcher.js', files)
         self.assertNotIn('orbit-core-suite/deepseek-harness', files)
 
     def test_committed_claude_code_plugin_matches_source(self):
@@ -35,6 +39,9 @@ class SuiteTests(unittest.TestCase):
             readme)
         self.assertIn("local MCP server", readme)
         self.assertIn("optional lifecycle-hook", readme)
+        self.assertIn("Node.js 18 or later", readme)
+        self.assertIn("rejects the Microsoft Store execution alias", readme)
+        self.assertIn("relative to the host's current working directory", readme)
         self.assertIn("Model requests follow the provider", readme)
 
     def test_marketplace_points_at_committed_plugin(self):
@@ -59,7 +66,21 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(plugin['version'], (ROOT / 'VERSION').read_text().strip())
         # Windows Store `python` alias closes stdio before the server starts; ORBIT_PYTHON overrides it.
         mcp = json.loads((ROOT / CLAUDE_CODE_PLUGIN_DIR / '.mcp.json').read_text(encoding='utf-8'))
-        self.assertEqual(mcp['mcpServers']['orbit-core-mcp']['command'], '${ORBIT_PYTHON:-python}')
+        server = mcp['mcpServers']['orbit-core-mcp']
+        self.assertEqual(server['command'], 'node')
+        self.assertEqual(server['args'], [
+            '${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js',
+            '${CLAUDE_PLUGIN_ROOT}/runtime/orbit_mcp.py',
+        ])
+
+    def test_claude_python_launcher_node_tests(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not available in this test environment")
+        result = subprocess.run(
+            [node, "--test", str(ROOT / "tests" / "test_claude_python_launcher.js")],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_claude_code_agents_keep_tool_allowlists_and_canonical_mcp_names(self):
         agents = {n: b.decode('utf-8') for n, b in claude_code_files(ROOT).items()
