@@ -6,6 +6,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 Proposed future changes require separate owner review.
 
+### Windows Setup asks before the PowerShell policy override (2026-12-08)
+
+- `Orbit Setup.cmd` now asks once, with `choice.exe`, before launching its bootstrap with a process-only `-ExecutionPolicy Bypass`. Declining, an empty answer or a missing `choice.exe` cancels without starting PowerShell. Group Policy is still checked first and never overridden; saved CurrentUser and LocalMachine policy are never changed. Ported from draft PR #205.
+
 ### Autopilot Phases D and E (development supervisor, 2026-12-08)
 
 - `scripts/orbit_autopilot_local.py autopilot`: give a goal and a test command; a read-only planner model proposes the tasks, Orbit validates them, and one typed approval registers them, activates the charter and runs the mission. `--draft-pr` pushes the feature branch and opens a draft PR at the end; the new `publish` action does that for a resumed mission. Nothing is merged, released or deployed.
