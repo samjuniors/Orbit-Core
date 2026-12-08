@@ -6,7 +6,7 @@
 - NOT VERIFIED: gh draft PR creation against GitHub; Antigravity worker with a live agy (flags and result fields unconfirmed); Codex planner/reviewer live; Windows mission.
 - Release: v0.34.1 published as a prerelease on 2026-12-08 05:40 UTC by the release workflow (run 47995908253, success), tagged at 156c491, before Phases D and E. Eight assets: four packages, each with a .sha256 file. Plugin Suite zip checksum verified and contains no Phase D/E files; the other assets were not downloaded.
 - Merged: PR #213 (main 792dcc4). Phases D and E first ship in the next version (NEXT_VERSION 0.35.0).
-- Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a real GitHub repo.
+- Next safe action: run one signed-in agy mission on a disposable repo before using --provider antigravity, and one autopilot --draft-pr against a disposable GitHub repo.
 
 ## 2026-12-08 - v0.34.1 continuation: Windows install, directory policy and network audit
 
