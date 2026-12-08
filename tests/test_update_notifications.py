@@ -243,6 +243,39 @@ class UpdateNotificationsTests(unittest.TestCase):
                 self.assertFalse(worker.is_alive())
                 self.assertFalse(cache.exists(), "cancelled worker wrote cache after shutdown began")
 
+    def test_mcp_skips_finalization_only_when_updater_outlives_clean_shutdown(self):
+        # #188: a worker stuck in native DNS/TLS must not be alive during finalization.
+        class Conn:
+            closed = False
+            def close(self):
+                self.closed = True
+        for stopped, expected_exits in ((False, [0]), (True, [])):
+            conn, exits = Conn(), []
+            stdin = type("In", (), {"buffer": __import__("io").BytesIO(b"")})()
+            with patch.object(orbit_mcp, "db_connect", return_value=conn), \
+                    patch.object(orbit_mcp.orbit_updates, "start_background_check"), \
+                    patch.object(orbit_mcp.orbit_updates, "shutdown_background_check",
+                                 return_value=stopped), \
+                    patch.object(orbit_mcp.orbit_preview, "shutdown_all") as previews, \
+                    patch.object(orbit_mcp.sys, "stdin", stdin), \
+                    patch.object(orbit_mcp.os, "_exit", side_effect=exits.append):
+                orbit_mcp.main()
+            self.assertEqual(exits, expected_exits)
+            self.assertTrue(conn.closed)
+            previews.assert_called_once_with()
+
+    def test_mcp_does_not_mask_errors_when_updater_is_still_running(self):
+        stdin = type("In", (), {"buffer": None})()
+        with patch.object(orbit_mcp, "db_connect", return_value=type("C", (), {"close": lambda self: None})()), \
+                patch.object(orbit_mcp.orbit_updates, "start_background_check"), \
+                patch.object(orbit_mcp.orbit_updates, "shutdown_background_check", return_value=False), \
+                patch.object(orbit_mcp.orbit_preview, "shutdown_all"), \
+                patch.object(orbit_mcp.sys, "stdin", stdin), \
+                patch.object(orbit_mcp.os, "_exit") as hard_exit:
+            with self.assertRaises(AttributeError):
+                orbit_mcp.main()
+        hard_exit.assert_not_called()
+
     def test_cached_daily_check_does_not_spawn_background_network_worker(self):
         target_home = Path(self.temp.name) / "user"
         cached = target_home / ".orbit-universal/update-status.json"

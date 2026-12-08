@@ -17,6 +17,10 @@ Proposed future changes require separate owner review.
 - `--provider antigravity` adds headless Antigravity CLI as an edit-only worker. Not verified with a live `agy` yet; it HOLDs unless the result is an explicit success with no denied actions.
 - No runtime or MCP change; the shipped server and its 59 tools are unchanged.
 
+### MCP shutdown hardening (#188, 2026-12-08)
+
+- If the startup update check is still running when the MCP server shuts down cleanly (for example, stuck in a slow DNS lookup), the server now closes its database and ends the process without Python's interpreter teardown. A background thread still inside native network code during that teardown is the leading hypothesis for the rare Linux crash in #188; the original crash has not been reproduced, so #188 stays open. Errors are not masked: a server that stops on an exception exits as before. The shutdown warning no longer prints a literal `\n`.
+
 ### Funding (2026-11-08)
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
