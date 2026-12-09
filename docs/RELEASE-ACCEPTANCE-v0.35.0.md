@@ -63,3 +63,19 @@
 7. Obtain explicit owner approval before merging release-scope PRs or dispatching the versioned release workflow.
 
 **No v0.35.0 release is ready.** This document is a release-acceptance record, not authorization to merge, tag, publish, install or deploy.
+
+## 2026-12-09 update — Antigravity worker security gate
+
+A new release-blocking issue, [#219](https://github.com/samjuniors/Orbit-Core/issues/219), identifies that the main-branch Antigravity worker uses `--mode accept-edits` without explicit terminal sandbox enforcement. The current adapter comment's assumption that headless mode automatically denies shell/MCP actions is not a valid security boundary.
+
+Google's primary documentation confirms:
+- `accept-edits` automatically approves workspace file edits but leaves terminal commands governed by `toolPermission`.
+- `--sandbox` enables the terminal sandbox for the current session.
+- `proceed-in-sandbox` runs sandboxed terminal commands without prompting and requires review for commands outside the sandbox.
+- If sandbox support is unavailable, `--sandbox` has no effect and `proceed-in-sandbox` falls back to `request-review`; on Windows, documented support requires Windows 11 24H2 with the August 2026 update or later.
+
+Sources: [Google Antigravity terminal sandbox](https://antigravity.google/docs/cli-sandbox/), [CLI settings](https://antigravity.google/docs/cli-settings/), [agent permissions](https://antigravity.google/docs/agent-permissions/).
+
+**Implementation remains NOT DONE.** Public Google docs do not currently specify the exact `--settings` command-line syntax requested in #219. Verify the installed CLI's `--help`, version and session override syntax in a disposable environment before relying on it; a third-party reference is not sufficient. Required acceptance: exact safe flags/settings unit tests, no dangerous bypass flags or persistent settings mutation, sandbox-unavailable fail-closed behavior, and one live disposable-worktree mission with a separate temporary SQLite DB after Orbit's local approval. Verify only the task worktree changed and no user settings, credentials, project files or remote branches were touched.
+
+PR #218 exact-head CI [#48034897024](https://github.com/samjuniors/Orbit-Core/actions/runs/48034897024) passed 7/7; this validates docs only. `check_version.py --strict-bundle` still fails against the stale tracked v0.34.0 MCPB; rebuild a separate v0.35.0 candidate package and prove strict parity before release. v0.35.0 remains NOT READY.
