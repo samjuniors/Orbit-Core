@@ -39,7 +39,7 @@ Proposed future changes require separate owner review.
 
 ### Known limitations
 
-- **Antigravity worker not verified live.** No signed-in `agy` mission has passed yet. Its result check expects an explicit empty `denied_actions` list, which Google's headless docs do not list, so a real run may stop for review instead of passing. Windows sandbox support also needs Google's August 2026 update, which Orbit cannot see from the Windows build number.
+- **Antigravity worker not verified live.** No signed-in `agy` mission has passed yet. Its result check expects an explicit empty `denied_actions` list, which Google's headless docs do not list, so a real run may stop for review instead of passing. Windows sandbox support also needs the August 2026 Windows update; on 24H2 and 25H2 Orbit reads the update revision and refuses below 9106.
 - **Live host tests not run** for this version: the signed-in Antigravity GUI permission check ([#72](https://github.com/samjuniors/Orbit-Core/issues/72)), live Codex and Antigravity specialist tests (#90 to #92), and Codex and Antigravity autopilot missions.
 - **Windows multi-account behavior not verified**: cross-user and admin-prompt (UAC) mission locking ([#189](https://github.com/samjuniors/Orbit-Core/issues/189)) and an install on a fresh Windows user profile.
 - **#188 stays open.** The shutdown change addresses the leading hypothesis, but the original crash has not been reproduced.
