@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - packaged import guard
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = '0.34.1'
+VERSION = '0.35.0'
 MAX_REQUEST_BYTES = 128 * 1024
 MAX_STATE_BYTES = 24000
 SUPPORTED_PROTOCOLS = ('2025-11-25', '2025-06-18', '2025-03-26')
