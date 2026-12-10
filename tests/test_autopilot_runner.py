@@ -659,7 +659,7 @@ class AutopilotRunnerTests(unittest.TestCase):
                 self.assertIn(reason, agy._settings_hold(path) or "", body)
                 self.assertEqual(path.read_bytes(), before)  # never rewritten
 
-    def test_antigravity_fails_closed_where_os_sandbox_is_unavailable(self):
+    def test_antigravity_fails_closed_where_os_sandbox_is_unavailable_or_unknown(self):
         with tempfile.TemporaryDirectory() as folder:
             proc = Path(folder)
             (proc / "user").mkdir()
@@ -667,16 +667,23 @@ class AutopilotRunnerTests(unittest.TestCase):
             hold = agy._platform_hold
             self.assertIn("UNAVAILABLE", hold("win32", windows_build=22631))
             self.assertIn("UNAVAILABLE", hold("win32", windows_build=20348))
-            self.assertIsNone(hold("win32", windows_build=26100))
+            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100,
+                                                       windows_ubr=9105))
+            self.assertIsNone(hold("win32", windows_build=26100, windows_ubr=9106))
+            self.assertIsNone(hold("win32", windows_build=26200))
+            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
             self.assertIn("UNAVAILABLE", hold("darwin", sandbox_exec=proc / "missing"))
-            self.assertIsNone(hold("linux", proc_sys=proc))  # no sysctl evidence of a block
-            (proc / "user" / "max_user_namespaces").write_text("0\n")
+            self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
+            (proc / "user" / "max_user_namespaces").write_text("0\\n")
             self.assertIn("UNAVAILABLE", hold("linux", proc_sys=proc))
-            (proc / "user" / "max_user_namespaces").write_text("63000\n")
-            (proc / "kernel" / "unprivileged_userns_clone").write_text("0\n")
+            (proc / "user" / "max_user_namespaces").write_text("63000\\n")
+            (proc / "kernel" / "unprivileged_userns_clone").write_text("0\\n")
             self.assertIn("UNAVAILABLE", hold("linux", proc_sys=proc))
-            (proc / "kernel" / "unprivileged_userns_clone").write_text("1\n")
+            (proc / "kernel" / "unprivileged_userns_clone").write_text("1\\n")
             self.assertIsNone(hold("linux", proc_sys=proc))
+            (proc / "user" / "max_user_namespaces").unlink()
+            (proc / "kernel" / "unprivileged_userns_clone").unlink()
+            self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
             self.assertIn("UNAVAILABLE", hold("freebsd14"))
 
     def test_antigravity_sandbox_refusal_blocks_the_run_without_a_worker(self):
