@@ -7,32 +7,107 @@ scope review and auto-review gates as the Codex and Claude workers.
 NOT VERIFIED LIVE: the flags and the result envelope come from agy CLI
 references and earlier Orbit host-acceptance notes, not from a signed-in run.
 The parser fails closed, so a mismatch HOLDs the task instead of passing it.
+
+Sandbox boundary (#219): `--mode accept-edits` approves workspace edits only;
+terminal commands follow the user's `toolPermission` setting. The worker
+therefore forces `--sandbox` for the session and refuses to launch when the
+inherited settings could run a command without review outside the sandbox,
+or when this OS cannot provide Antigravity's terminal sandbox at all. It never
+writes the user's settings and never passes a permission-bypass flag.
 """
 from __future__ import annotations
 
 import json
 import os
 import subprocess
+import sys
+from pathlib import Path
 
 import orbit_autopilot_runner as runner
 
 MAX_OUTPUT_BYTES = runner.MAX_OUTPUT_BYTES
 
+# Documented agy CLI settings file. Read only; Orbit never edits it.
+SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+# toolPermission values that never auto-run a terminal command outside the
+# sandbox. "always-proceed" and any unknown value are refused.
+SAFE_TOOL_PERMISSIONS = frozenset({"request-review", "proceed-in-sandbox", "strict"})
+# Windows 11 24H2. Antigravity also needs the August 2026 update, which the build
+# number alone cannot show; agy's own fallback (proceed-in-sandbox behaves like
+# request-review, so headless commands are denied) still fails closed there.
+MIN_WINDOWS_SANDBOX_BUILD = 26100
+
+
+def _settings_hold(path=None):
+    """Refuse inherited agy settings that could run commands outside the sandbox."""
+    path = SETTINGS_PATH if path is None else Path(path)
+    if not path.exists():
+        return None  # agy default is request-review
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        settings = None
+    if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict):
+        return "HOLD_ANTIGRAVITY_SETTINGS_UNREADABLE: cannot verify tool permissions"
+    if settings.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+        return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: set toolPermission to "
+                "proceed-in-sandbox or request-review")
+    if settings.get("permissions", {}).get("allow"):
+        return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: pre-approved tool rules can "
+                "bypass review for an unattended worker")
+    return None
+
+
+def _platform_hold(platform=None, windows_build=None, proc_sys=Path("/proc/sys"),
+                   sandbox_exec=Path("/usr/bin/sandbox-exec")):
+    """Refuse hosts where Antigravity's documented terminal sandbox cannot exist."""
+    platform = sys.platform if platform is None else platform
+    if platform == "win32":
+        if windows_build is None:
+            windows_build = sys.getwindowsversion().build
+        if windows_build < MIN_WINDOWS_SANDBOX_BUILD:
+            return ("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: Windows 11 24H2 or later "
+                    "is required")
+        return None
+    if platform == "darwin":
+        if not sandbox_exec.is_file():
+            return "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: sandbox-exec is missing"
+        return None
+    if platform.startswith("linux"):
+        for name in ("user/max_user_namespaces", "kernel/unprivileged_userns_clone"):
+            try:
+                value = (proc_sys / name).read_text(encoding="ascii").strip()
+            except (OSError, UnicodeDecodeError):
+                continue
+            if value == "0":
+                return ("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: unprivileged user "
+                        "namespaces are disabled")
+        return None
+    return "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: unsupported platform"
+
+
+def _antigravity_command(agy_path, prompt):
+    # --sandbox forces the terminal sandbox for this session only; settings.json is untouched.
+    return [agy_path, "-p", prompt, "--output-format", "json",
+            "--mode", "accept-edits", "--sandbox"]
+
 
 def _antigravity_process(work, prompt, log_dir, agy_path):
     # shortcut: flags come from agy CLI references, not a live run; verify on a signed-in agy before relying on it.
-    # Headless agy auto-denies shell and MCP actions; accept-edits allows workspace edits only.
+    # Fail closed before any log or process exists; the runner records BLOCKED with this reason.
+    hold = _platform_hold() or _settings_hold()
+    if hold:
+        raise RuntimeError(hold)
     stdout = open(log_dir / "antigravity-events.jsonl", "xb")
     stderr = open(log_dir / "antigravity-stderr.log", "xb")
     try:
-        command = [agy_path, "-p", prompt, "--output-format", "json", "--mode", "accept-edits"]
         kwargs = {"cwd": str(work), "stdin": subprocess.DEVNULL,
                   "stdout": stdout, "stderr": stderr}
         if os.name == "nt":
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True
-        return subprocess.Popen(command, **kwargs)
+        return subprocess.Popen(_antigravity_command(agy_path, prompt), **kwargs)
     finally:
         stdout.close()
         stderr.close()
