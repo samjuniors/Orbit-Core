@@ -92,7 +92,7 @@ Goal --> [Planner] --> draft charter --> ONE human approval --> Phase 3 supervis
 
 ### Phase E: Antigravity adapter
 - `agy -p` headless runs were used in v0.34.0 host acceptance (`docs/NEXT-VERSION.md`), so a headless mode exists.
-- Still unknown: whether `agy` has a sandbox or permission flag a worker can rely on, and a structured event output a parser can check. Settle both before building, then add the adapter the same way as Phase B.
+- Implemented but NOT VERIFIED LIVE: the adapter passes `--sandbox` and fails closed when Linux user-namespace capability cannot be established, macOS `sandbox-exec` is missing, or Windows is older than 24H2 / lacks the August 2026 24H2 UBR baseline (26100.9106). It also rejects unsafe inherited `toolPermission` / allow rules. The structured result parser still requires `status: SUCCESS` and an explicit empty `denied_actions` list; verify that envelope against the installed signed-in CLI before relying on it. A disposable sandboxed mission remains mandatory.
 
 ## 5. Acceptance gates
 - Phases A–D each pass the full unit suite, `check_version.py --strict-bundle` and exact-head Linux/Windows CI.
