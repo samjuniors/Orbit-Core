@@ -670,7 +670,9 @@ class AutopilotRunnerTests(unittest.TestCase):
             self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100,
                                                        windows_ubr=9105))
             self.assertIsNone(hold("win32", windows_build=26100, windows_ubr=9106))
-            self.assertIsNone(hold("win32", windows_build=26200))
+            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26200, windows_ubr=9105))
+            self.assertIsNone(hold("win32", windows_build=26200, windows_ubr=9106))
+            self.assertIsNone(hold("win32", windows_build=26300))
             self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
             self.assertIn("UNAVAILABLE", hold("darwin", sandbox_exec=proc / "missing"))
             self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
