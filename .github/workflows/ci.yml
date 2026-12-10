@@ -9,6 +9,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # #188: a rare native crash in an MCP child left only an exit code. Any test or
+  # child process that dies on SIGSEGV/SIGABRT now prints every thread's stack.
+  PYTHONFAULTHANDLER: '1'
 jobs:
   unit-tests:
     name: Tests ${{ matrix.os }} / Python ${{ matrix.python-version }}
