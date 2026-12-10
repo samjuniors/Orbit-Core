@@ -38,7 +38,7 @@ SAFE_TOOL_PERMISSIONS = frozenset({"request-review", "proceed-in-sandbox", "stri
 # Windows 11 24H2 August 2026 baseline (Microsoft release history: 26100.9106).
 # Newer Windows feature builds satisfy the documented '24H2 or later' requirement.
 MIN_WINDOWS_SANDBOX_BUILD = 26100
-MIN_WINDOWS_24H2_UBR = 9106
+MIN_WINDOWS_AUGUST_2026_UBR = {26100: 9106, 26200: 9106}
 
 
 def _settings_hold(path=None):
@@ -71,11 +71,12 @@ def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
         if windows_build < MIN_WINDOWS_SANDBOX_BUILD:
             return ("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: Windows 11 24H2 or later "
                     "is required")
-        if windows_build == MIN_WINDOWS_SANDBOX_BUILD:
+        required_ubr = MIN_WINDOWS_AUGUST_2026_UBR.get(windows_build)
+        if required_ubr is not None:
             if windows_ubr is None:
                 try:
                     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                        r"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion") as key:
+                                        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as key:
                         windows_ubr = int(winreg.QueryValueEx(key, "UBR")[0])
                 except (OSError, ValueError, NameError):
                     return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: cannot verify "
