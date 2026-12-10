@@ -1,6 +1,7 @@
 """Phase 2 local supervisor synthetic acceptance (no real models or host calls)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -673,7 +674,27 @@ class AutopilotRunnerTests(unittest.TestCase):
             self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26200, windows_ubr=9105))
             self.assertIsNone(hold("win32", windows_build=26200, windows_ubr=9106))
             self.assertIsNone(hold("win32", windows_build=26300))
-            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
+            # Stub the registry so the host's real UBR (e.g. a Windows CI runner) cannot leak in.
+            class Registry:
+                HKEY_LOCAL_MACHINE = object()
+
+                def __init__(self, ubr):
+                    self.ubr = ubr
+
+                def OpenKey(self, *_):
+                    if self.ubr is None:
+                        raise OSError("registry unreadable")
+                    return contextlib.nullcontext()
+
+                def QueryValueEx(self, _key, _name):
+                    return self.ubr, 4
+
+            with patch.object(agy, "winreg", Registry(None), create=True):
+                self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
+            with patch.object(agy, "winreg", Registry(9105), create=True):
+                self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
+            with patch.object(agy, "winreg", Registry(9106), create=True):
+                self.assertIsNone(hold("win32", windows_build=26100))
             self.assertIn("UNAVAILABLE", hold("darwin", sandbox_exec=proc / "missing"))
             self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
             (proc / "user" / "max_user_namespaces").write_text("0\n")
