@@ -81,9 +81,9 @@ def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
                 except (OSError, ValueError, NameError):
                     return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: cannot verify "
                             "the August 2026 Windows update")
-            if windows_ubr < MIN_WINDOWS_24H2_UBR:
-                return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: Windows 11 24H2 "
-                        "requires the August 2026 update (build 26100.9106 or later)")
+            if windows_ubr < required_ubr:
+                return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: Windows 11 "
+                        "24H2/25H2 requires the August 2026 update (UBR 9106 or later)")
         return None
     if platform == "darwin":
         if not sandbox_exec.is_file():
