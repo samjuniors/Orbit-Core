@@ -23,6 +23,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+if sys.platform == "win32":
+    import winreg
+
 import orbit_autopilot_runner as runner
 
 MAX_OUTPUT_BYTES = runner.MAX_OUTPUT_BYTES
@@ -32,10 +35,10 @@ SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
 # toolPermission values that never auto-run a terminal command outside the
 # sandbox. "always-proceed" and any unknown value are refused.
 SAFE_TOOL_PERMISSIONS = frozenset({"request-review", "proceed-in-sandbox", "strict"})
-# Windows 11 24H2. Antigravity also needs the August 2026 update, which the build
-# number alone cannot show; agy's own fallback (proceed-in-sandbox behaves like
-# request-review, so headless commands are denied) still fails closed there.
+# Windows 11 24H2 August 2026 baseline (Microsoft release history: 26100.9106).
+# Newer Windows feature builds satisfy the documented '24H2 or later' requirement.
 MIN_WINDOWS_SANDBOX_BUILD = 26100
+MIN_WINDOWS_24H2_UBR = 9106
 
 
 def _settings_hold(path=None):
@@ -58,8 +61,8 @@ def _settings_hold(path=None):
     return None
 
 
-def _platform_hold(platform=None, windows_build=None, proc_sys=Path("/proc/sys"),
-                   sandbox_exec=Path("/usr/bin/sandbox-exec")):
+def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
+                   proc_sys=Path("/proc/sys"), sandbox_exec=Path("/usr/bin/sandbox-exec")):
     """Refuse hosts where Antigravity's documented terminal sandbox cannot exist."""
     platform = sys.platform if platform is None else platform
     if platform == "win32":
@@ -68,20 +71,44 @@ def _platform_hold(platform=None, windows_build=None, proc_sys=Path("/proc/sys")
         if windows_build < MIN_WINDOWS_SANDBOX_BUILD:
             return ("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: Windows 11 24H2 or later "
                     "is required")
+        if windows_build == MIN_WINDOWS_SANDBOX_BUILD:
+            if windows_ubr is None:
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                        r"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion") as key:
+                        windows_ubr = int(winreg.QueryValueEx(key, "UBR")[0])
+                except (OSError, ValueError, NameError):
+                    return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: cannot verify "
+                            "the August 2026 Windows update")
+            if windows_ubr < MIN_WINDOWS_24H2_UBR:
+                return ("HOLD_ANTIGRAVITY_SANDBOX_VERSION_UNVERIFIED: Windows 11 24H2 "
+                        "requires the August 2026 update (build 26100.9106 or later)")
         return None
     if platform == "darwin":
         if not sandbox_exec.is_file():
             return "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: sandbox-exec is missing"
         return None
     if platform.startswith("linux"):
+        observed = False
         for name in ("user/max_user_namespaces", "kernel/unprivileged_userns_clone"):
             try:
                 value = (proc_sys / name).read_text(encoding="ascii").strip()
-            except (OSError, UnicodeDecodeError):
+            except FileNotFoundError:
+                # kernel.unprivileged_userns_clone is not exposed by every distro;
+                # at least one authoritative namespace capability must be readable.
                 continue
+            except (OSError, UnicodeDecodeError):
+                return ("HOLD_ANTIGRAVITY_SANDBOX_UNVERIFIED: cannot read Linux "
+                        "user-namespace capability")
+            if value not in {"0", "1"} and not (name == "user/max_user_namespaces" and value.isdecimal()):
+                return "HOLD_ANTIGRAVITY_SANDBOX_UNVERIFIED: invalid Linux namespace capability"
+            observed = True
             if value == "0":
                 return ("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: unprivileged user "
                         "namespaces are disabled")
+        if not observed:
+            return ("HOLD_ANTIGRAVITY_SANDBOX_UNVERIFIED: no readable Linux "
+                    "user-namespace capability")
         return None
     return "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: unsupported platform"
 
