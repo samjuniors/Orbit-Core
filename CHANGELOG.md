@@ -4,6 +4,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 ## [Unreleased] - future development
 
+### Windows clean reset and SQLite sidecar handling (#217)
+
+- Fix Windows clean reset refusing its own refreshed plan when SQLite preflight checkpoints the database and removes transient `-wal` / `-shm` files. Validate the original preview first, then refresh only the already-approved SQLite database/sidecar group while preserving non-SQLite target identity and fail-closed behavior for Windows access errors. Issue #85 is resolved by merged PR #217; the original database-lock and recovery protections remain in place.
+
 Proposed future changes require separate owner review.
 
 ### Windows Setup asks before the PowerShell policy override (2026-12-08)
