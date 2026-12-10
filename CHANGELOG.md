@@ -4,30 +4,43 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 ## [Unreleased] - future development
 
-### Windows clean reset and SQLite sidecar handling (#217)
-
-- Fix Windows clean reset refusing its own refreshed plan when SQLite preflight checkpoints the database and removes transient `-wal` / `-shm` files. Validate the original preview first, then refresh only the already-approved SQLite database/sidecar group while preserving non-SQLite target identity and fail-closed behavior for Windows access errors. Issue #85 is resolved by merged PR #217; the original database-lock and recovery protections remain in place.
-
 Proposed future changes require separate owner review.
-
-### Windows Setup asks before the PowerShell policy override (2026-12-08)
-
-- `Orbit Setup.cmd` now asks once, with `choice.exe`, before launching its bootstrap with a process-only `-ExecutionPolicy Bypass`. Declining, an empty answer or a missing `choice.exe` cancels without starting PowerShell. Group Policy is still checked first and never overridden; saved CurrentUser and LocalMachine policy are never changed. Ported from draft PR #205.
-
-### Autopilot Phases D and E (development supervisor, 2026-12-08)
-
-- `scripts/orbit_autopilot_local.py autopilot`: give a goal and a test command; a read-only planner model proposes the tasks, Orbit validates them, and one typed approval registers them, activates the charter and runs the mission. `--draft-pr` pushes the feature branch and opens a draft PR at the end; the new `publish` action does that for a resumed mission. Nothing is merged, released or deployed.
-- New `/orbit-core:autopilot` skill prepares the command (branch, test command, workers); it never runs it.
-- `--provider antigravity` adds headless Antigravity CLI as an edit-only worker. Not verified with a live `agy` yet; it HOLDs unless the result is an explicit success with no denied actions.
-- No runtime or MCP change; the shipped server and its 59 tools are unchanged.
-
-### MCP shutdown hardening (#188, 2026-12-08)
-
-- If the startup update check is still running when the MCP server shuts down cleanly (for example, stuck in a slow DNS lookup), the server now closes its database and ends the process without Python's interpreter teardown. A background thread still inside native network code during that teardown is the leading hypothesis for the rare Linux crash in #188; the original crash has not been reproduced, so #188 stays open. Errors are not masked: a server that stops on an exception exits as before. The shutdown warning no longer prints a literal `\n`.
 
 ### Funding (2026-11-08)
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
+
+## [0.35.0] — Prerelease (2026-12-10)
+
+### Highlights
+
+- **From a goal to a draft PR.** `scripts/orbit_autopilot_local.py autopilot` takes a goal and a test command. A read-only planner model proposes the tasks, Orbit validates them, and one typed approval registers them, activates the charter and runs the mission. `--draft-pr` pushes the feature branch and opens a draft PR at the end, and the new `publish` action does the same for a resumed mission. Nothing is merged, released or deployed. A new `/orbit-core:autopilot` skill prepares the command; it never runs it. ([#213](https://github.com/samjuniors/Orbit-Core/pull/213))
+- **Antigravity as a sandboxed mission worker.** `--provider antigravity` runs headless `agy -p` as an edit-only worker with `--mode accept-edits --sandbox`, so terminal commands run inside Antigravity's OS sandbox. Orbit refuses to start the worker when the host cannot provide that sandbox (Windows older than 11 24H2, macOS without `sandbox-exec`, Linux with unprivileged user namespaces disabled), or when your Antigravity settings could run commands without review (`toolPermission` other than `request-review`, `proceed-in-sandbox` or `strict`, or any `permissions.allow` rules). Orbit only reads those settings and never changes them. ([#219](https://github.com/samjuniors/Orbit-Core/issues/219), [#220](https://github.com/samjuniors/Orbit-Core/pull/220))
+- **Windows Setup asks before the PowerShell policy override.** `Orbit Setup.cmd` asks once, with `choice.exe`, before starting its bootstrap with a process-only `-ExecutionPolicy Bypass`. Declining, an empty answer or a missing `choice.exe` cancels without starting PowerShell. Group Policy is still checked first and never overridden, and saved CurrentUser and LocalMachine policy are never changed. ([#215](https://github.com/samjuniors/Orbit-Core/pull/215))
+- **Windows clean reset works after SQLite checkpoints.** Clean reset no longer refuses its own refreshed plan when the SQLite preflight checkpoints the database and removes transient `-wal` / `-shm` files. Orbit validates the original preview first, then refreshes only the already-approved database and sidecar group; Windows access errors still fail closed. ([#85](https://github.com/samjuniors/Orbit-Core/issues/85), [#217](https://github.com/samjuniors/Orbit-Core/pull/217))
+- **Safer MCP shutdown.** If the startup update check is still running when the server shuts down cleanly, the server closes its database and ends the process without Python's interpreter teardown. This targets the leading hypothesis for the rare Linux crash in [#188](https://github.com/samjuniors/Orbit-Core/issues/188). Errors are not masked, and the shutdown warning no longer prints a literal `\n`. ([#216](https://github.com/samjuniors/Orbit-Core/pull/216))
+
+### Install and upgrade
+
+- Download `ORBIT-Universal-Setup-v0.35.0.zip` and its `.sha256` from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases), check the checksum, then run setup as for v0.34.x. Setup previews changes and asks before writing.
+- Claude Code marketplace users: run `/plugin marketplace update orbit-core`, update Orbit Core in `/plugin`, then restart Claude Code.
+- Claude Desktop users: install `ORBIT-Claude-Desktop-v0.35.0.mcpb`.
+- Antigravity workers need the `agy` CLI signed in, and Windows 11 24H2 or later with Google's August 2026 update on Windows. Python 3.10 to 3.13 as before.
+
+### Compatibility
+
+- Still **59 MCP tools**. No database migration or tool-contract change.
+- Upgrades from v0.34.0 and v0.34.1 are rehearsed in CI with prior user state preserved.
+- An Antigravity mission that started on v0.34.1 can now stop as BLOCKED with a `HOLD_ANTIGRAVITY_*` reason instead of running. Change the named setting, or use `--provider codex` or `--provider claude`.
+
+### Known limitations
+
+- **Antigravity worker not verified live.** No signed-in `agy` mission has passed yet. Its result check expects an explicit empty `denied_actions` list, which Google's headless docs do not list, so a real run may stop for review instead of passing. Windows sandbox support also needs Google's August 2026 update, which Orbit cannot see from the Windows build number.
+- **Live host tests not run** for this version: the signed-in Antigravity GUI permission check ([#72](https://github.com/samjuniors/Orbit-Core/issues/72)), live Codex and Antigravity specialist tests (#90 to #92), and Codex and Antigravity autopilot missions.
+- **Windows multi-account behavior not verified**: cross-user and admin-prompt (UAC) mission locking ([#189](https://github.com/samjuniors/Orbit-Core/issues/189)) and an install on a fresh Windows user profile.
+- **#188 stays open.** The shutdown change addresses the leading hypothesis, but the original crash has not been reproduced.
+- A model reviewer, not a person, accepts autopilot work, and the test command runs your project's code with your user's permissions outside any sandbox. Review the draft PR before you merge.
+- All v0.34.1 known limitations still apply.
 
 ## [0.34.1] — Prerelease (2026-12-07)
 
