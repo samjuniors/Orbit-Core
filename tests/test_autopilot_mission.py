@@ -198,6 +198,39 @@ class MissionSupervisorTests(unittest.TestCase):
         self.assertEqual(second["status"], "COMPLETED")
         self.assertEqual(second["completed_tasks"], 3)
 
+    def test_budget_expiring_during_worker_still_records_report(self):
+        """Regression: a worker that uses up the whole time budget must not
+        leave its finished run unrecorded (task PLANNED) while the mission
+        says WAITING_REVIEW. Slow Windows CI runners hit this race."""
+        import time as _time
+
+        def slow_launch(work, prompt, logs, executable):
+            _time.sleep(1.3)  # outlasts max_seconds=1 on every platform
+            return self.launch(work, prompt, logs, executable)
+
+        first = mission.run_mission(
+            self.db, self.root, self.project, self.mission, 1,
+            operator_confirmed=True, codex_path=str(self.codex),
+            max_seconds=1, review_wait_seconds=30, poll_seconds=0.05,
+            launch=slow_launch, sleep=lambda _seconds: None)
+        self.assertEqual(first["status"], "WAITING_REVIEW")
+        job = runner._job(self.db, self.root, self.project, self.mission)
+        self.assertEqual(job["state"], "REVIEW_REQUIRED")
+        task = mission._task(self.db, self.root, self.project, job["task_key"])
+        self.assertEqual(task["status"], "REPORTED_DONE")
+        events = [item["event"] for item in
+                  mission.status(self.db, self.root, self.project, self.mission)["timeline"]]
+        self.assertIn("TASK_REVIEW_REQUIRED", events)
+        # The review gate is reachable straight away, and the mission resumes.
+        self.reviewer_and_commit()
+        second = mission.run_mission(
+            self.db, self.root, self.project, self.mission, 1,
+            operator_confirmed=True, codex_path=str(self.codex),
+            max_seconds=30, review_wait_seconds=5, poll_seconds=0.05,
+            launch=self.launch, sleep=lambda _seconds: self.reviewer_and_commit())
+        self.assertEqual(second["status"], "COMPLETED")
+        self.assertEqual(second["completed_tasks"], 3)
+
     def test_paused_run_without_charter_resume_events_fails_closed(self):
         first = mission.run_mission(
             self.db, self.root, self.project, self.mission, 1,
