@@ -308,7 +308,7 @@ def practice_suggest(conn, root, project, args):
             "execution_or_skill_changes": False}
 
 
-def practice_review(conn, root, project, args):
+def practice_review(conn, root, project, args, *, windows_requested_root=None):
     """Preview or revision-guarded human decision; never edits project or host skills."""
     key = args["practice_key"]
     if not _PRACTICE_KEY.fullmatch(key):
@@ -318,7 +318,8 @@ def practice_review(conn, root, project, args):
         # Preview first; the reviewed practice remains unchanged. The caller
         # must separately confirm the NEW project-local draft file write.
         return orbit_learning.draft(conn, root, project, args,
-                                    _practice_groups(conn, root, project))
+                                    _practice_groups(conn, root, project),
+                                    windows_requested_root=windows_requested_root)
     if action not in {"approve", "reject", "supersede", "archive"}:
         raise ValueError("Unsupported practice decision")
     phrase = args.get("practice_text", "")

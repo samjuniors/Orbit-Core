@@ -10,6 +10,7 @@ tools:
   - grep_search
   - replace_file_content
   - run_command
+  - write_to_file
 ---
 # orbit-backend
 
