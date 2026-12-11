@@ -84,6 +84,21 @@ Treat source implementation, CI, native-host acceptance and GitHub publication a
 
 The release body is generated from the matching section `## [X.Y.Z]` in `CHANGELOG.md` (not from a pasted GitHub form). `0.x` releases use the manual `Publish versioned release` `release_type` choice (`prerelease` by default, or `stable` with explicit owner approval); the installed Orbit CLI/updater defaults to `--channel stable` and opts into prereleases via `--channel candidate`, without implying production certification.
 
+## Reusable release writing and concurrent development
+
+Follow the researched [release communication and parallel-version guide](RELEASE-COMMUNICATION-GUIDE.md). Four reusable, product-neutral templates live in `docs/templates/`:
+
+- [Changelog entry](templates/CHANGELOG-ENTRY.md) — draft human-readable `[Unreleased]` and versioned updates in the existing root `CHANGELOG.md`.
+- [GitHub release notes](templates/GITHUB-RELEASE-NOTES.md) — benefit-led public headline, platform coverage, migration, downloads, evidence and known limitations. For **this repository**, adapt its content into the matching `## [X.Y.Z]` changelog section: the release workflow generates notes from that section, not an independent notes file.
+- [Version mission](templates/VERSION-MISSION.md) — owner-approved scope and feature freeze per version.
+- [Release readiness](templates/RELEASE-READINESS.md) — precise PASS / FAIL / BLOCKED / NOT RUN statuses and owner publication approval.
+
+**Branching decision:** Use short-lived feature branches while a `release/vX.Y.Z-candidate` stabilization branch is undergoing host acceptance. After freeze, only relevant fixes and release documentation belong on the candidate branch. Future work can continue on `feat/*` branches without delaying that candidate. A new version that depends on an unmerged prior candidate must be explicitly stacked, and its branch/PR retargeted or rebased after the earlier version merges. No need for a permanent `develop` branch or a branch for every trivial patch.
+
+**Publication consistency:** The existing publication workflow tests and tags `main`. A release candidate branch is **not a published version**. Merge it into `main` only after review, CI, user/host acceptance and explicit owner approval; publish exactly the reviewed main commit. **Do not merge unfinished work intended for a later version into main before releasing an older version via this workflow.** If main has advanced past the release cutline, stop and reconcile the scope, or separately review a secure branch-pinned release workflow instead of accidentally shipping newer untested work.
+
+**Per-project separation:** These templates may be copied into other GitHub projects, but their versions, approvals, source tags, Notion records, and release assets are independent. Editing Orbit Core documentation does not change Helm, Aro, or other repositories.
+
 ## Safety and consistency rules
 
 - **Never force-push, retag, or silently repoint a published version.** Use the next SemVer patch for corrections and record them in the changelog.
