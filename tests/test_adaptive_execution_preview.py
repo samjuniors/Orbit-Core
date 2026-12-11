@@ -151,5 +151,41 @@ class AdaptiveExecutionPreviewTests(unittest.TestCase):
                              for x in orbit_mcp.TOOLS), 1)
 
 
+    def test_capacity_report_reaches_model_route_through_mcp(self):
+        report = {
+            'context_window': {'used_tokens': 85000, 'total_tokens': 100000,
+                               'observed_at': '2026-11-24T12:00:00+00:00',
+                               'source': 'synthetic-context-indicator'},
+            'rate_limit': {'state': 'BLOCKED',
+                           'observed_at': '2026-11-24T12:00:00+00:00',
+                           'source': 'synthetic-host-banner'},
+        }
+        result = self.route(capacity_report=report)
+        expected = orbit_decisions.model_route(
+            self.base['role'], self.base['task'], self.base['complexity'],
+            self.base['available_models'], self.base['host'], self.base['budget'],
+            capacity_report=report)
+        self.assertEqual(result, expected)
+        self.assertEqual(result['capacity']['context_window']['status'], 'PRESSURE')
+        self.assertEqual(result['capacity']['rate_limit']['state'], 'BLOCKED')
+        self.assertFalse(result['capacity']['actions_executed'])
+
+    def test_capacity_report_combines_with_execution_review(self):
+        report = {'rate_limit': {'state': 'WARNING',
+                                 'observed_at': '2026-11-24T12:00:00+00:00',
+                                 'source': 'synthetic-host-banner'}}
+        result = self.route(capacity_report=report,
+                            execution_review={'validation': 'PASS'})
+        self.assertEqual(result['capacity']['rate_limit']['state'], 'WARNING')
+        self.assertIn('adaptive_execution', result)
+
+    def test_invalid_capacity_report_is_rejected_not_dropped(self):
+        with self.assertRaises(ValueError):
+            self.route(capacity_report={'account_usage': {'remaining': 80}})
+
+    def test_no_capacity_report_keeps_prior_output_shape(self):
+        self.assertNotIn('capacity', self.route())
+
+
 if __name__ == '__main__':
     unittest.main()

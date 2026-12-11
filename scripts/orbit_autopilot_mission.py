@@ -458,7 +458,16 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
     completed = run["completed_tasks"]
     task_limit = min(len(charter["task_keys"]), orbit_autopilot.MAX_MISSION_TASKS)
 
-    while time.monotonic() - started < max_seconds:
+    # A worker may use the whole time budget. After it returns, the loop must
+    # still record its result in the task ledger once (PLANNED -> REPORTED_DONE)
+    # before the budget check can end the run; otherwise the run says
+    # WAITING_REVIEW while the task cannot yet be reviewed.
+    reconcile_pending = False
+    while reconcile_pending or time.monotonic() - started < max_seconds:
+        reconcile_pending = False
+        # Past the budget, this pass only records the worker's report: no
+        # auto-review test command or reviewer model, and no new worker.
+        budget_spent = time.monotonic() - started >= max_seconds
         mission_row = orbit_autopilot._load(conn, root, project, mission)
         if not mission_row:
             run = _set_state(conn, run, "RECOVERY_REQUIRED", result="mission charter disappeared")
@@ -581,7 +590,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                                 "changed_paths": report["changed_paths"],
                                 "independent_review_required": True})
             task = _task(conn, root, project, job["task_key"])
-            if auto_review and task and task["status"] == "REPORTED_DONE":
+            if (auto_review and task and task["status"] == "REPORTED_DONE"
+                    and not budget_spent):
                 reviewed = auto_review_mod.review_task(
                     conn, root, project, job, task, auto_review, call=review_call)
                 _event(conn, run, "TASK_AUTO_REVIEWED", run["state"],
@@ -689,6 +699,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
             return {"status": run["state"], "scheduler": plan,
                     "tasks": task_states, "completed_tasks": completed}
 
+        if budget_spent or time.monotonic() - started >= max_seconds:
+            break  # Reconciliation pass only; never launch past the budget.
         adapter: MissionExecutionAdapter = ADAPTERS[provider](
             codex_path=codex_path, launch=launch)
         task_record = _task(conn, root, project, plan["task_key"])
@@ -717,6 +729,7 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                         "worker_killed_verified": result.get("worker_killed_verified", False)})
         if result["status"] == "REVIEW_REQUIRED":
             review_started = time.monotonic()
+            reconcile_pending = True
             continue
         if result["status"] == "STOPPED" and result.get("worker_killed_verified") is True:
             stopped_job = runner._job(conn, root, project, mission)

@@ -113,7 +113,7 @@ The owner chose to add the remaining feature drafts to the unpublished v0.35.0. 
 - [#224](https://github.com/samjuniors/Orbit-Core/pull/224) #219 Antigravity live fix: `b169f7f`. Security review thread resolved by the owner's decision.
 - [#126](https://github.com/samjuniors/Orbit-Core/pull/126) optional external code reviewer: `7a6e09c`. Installer now recognizes the unchanged v0.32.0–v0.34.1 stock reviewer and v0.25.1–v0.34.1 research agents.
 - [#127](https://github.com/samjuniors/Orbit-Core/pull/127) research-first gate: `9c93880`.
-- [#141](https://github.com/samjuniors/Orbit-Core/pull/141) adaptive execution preview: `6cae4da`. One Windows run of `test_cold_resume_after_review_wait_timeout_continues_mission` failed on a slow runner and passed on re-run; the test's 2-second budget can expire between a worker finishing and its report being recorded.
+- [#141](https://github.com/samjuniors/Orbit-Core/pull/141) adaptive execution preview: `6cae4da`. One Windows run of `test_cold_resume_after_review_wait_timeout_continues_mission` failed on a slow runner and passed on re-run; the test's 2-second budget can expire between a worker finishing and its report being recorded. Root cause fixed in the mission supervisor by [#226](https://github.com/samjuniors/Orbit-Core/pull/226), with a deterministic regression test.
 - [#78](https://github.com/samjuniors/Orbit-Core/pull/78) isolated browser QA: `aecd0ca`.
 - The RAD safety drafts #136–#147 stay open and out of scope until a real Windows isolation test. #195 stays open for the owner.
 

@@ -1211,7 +1211,8 @@ def execute(conn, name, a):
                     **extras,'selection_applied':False,'host_validation_required':True}
         complexity=a.get('complexity') or profile.get('complexity','moderate')
         recommendation=orbit_decisions.model_route(a['role'],a['task'],complexity,
-                   a.get('available_models',[]),a['host'],a.get('budget','economy'))
+                   a.get('available_models',[]),a['host'],a.get('budget','economy'),
+                   capacity_report=a.get('capacity_report'))
         if 'execution_review' not in a:
             return recommendation  # Original API response remains byte-shape compatible.
         return {**recommendation,'adaptive_execution':orbit_decisions.adaptive_execution_preview(
