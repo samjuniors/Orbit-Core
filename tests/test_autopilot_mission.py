@@ -726,12 +726,15 @@ class MissionSupervisorTests(unittest.TestCase):
         self.assertIsNone(mission._run(self.db, self.root, self.project, self.mission))
 
     def test_worker_output_is_not_auto_accepted(self):
+        # Budget well above review_wait_seconds: a slow runner must reach the
+        # review-wait return, not the process-budget return (also WAITING_REVIEW).
         result = mission.run_mission(
             self.db, self.root, self.project, self.mission, 1,
             operator_confirmed=True, codex_path=str(self.codex),
-            max_seconds=2, review_wait_seconds=1, poll_seconds=0.05,
+            max_seconds=30, review_wait_seconds=1, poll_seconds=0.05,
             launch=self.launch, sleep=lambda _seconds: None)
         self.assertEqual(result["status"], "WAITING_REVIEW")
+        self.assertEqual(result.get("task_key"), "api")
         task = mission._task(self.db, self.root, self.project, "api")
         self.assertEqual(task["status"], "REPORTED_DONE")
         self.assertEqual(mission._task(self.db, self.root, self.project, "docs")["status"],
