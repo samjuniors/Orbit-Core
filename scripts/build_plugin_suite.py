@@ -94,11 +94,11 @@ def claude_code_files(root=ROOT, source=None):
     launcher = root / "source" / "runtime" / "orbit-launcher.js"
     if launcher.is_file():
         claude["runtime/orbit-launcher.js"] = launcher.read_bytes()
-    optional_hooks = root / "source" / "claude-code" / "hooks" / "optional" / "orbit-lifecycle.hooks.json"
-    if optional_hooks.is_file():
-        # Kept under hooks/optional: Claude Code does not auto-load this path.
-        # The owner must explicitly copy it to hooks/hooks.json to activate.
-        claude["hooks/optional/orbit-lifecycle.hooks.json"] = optional_hooks.read_bytes()
+    hooks_dir = root / "source" / "claude-code" / "hooks"
+    for path in sorted(hooks_dir.rglob("*")) if hooks_dir.is_dir() else ():
+        if path.is_file():
+            # Root hooks.json is the context-only router; optional/ remains inert.
+            claude["hooks/" + path.relative_to(hooks_dir).as_posix()] = path.read_bytes()
     claude[".claude-plugin/plugin.json"] = json_bytes({
         "name": "orbit-core", "version": version,
         "displayName": "Orbit Core",

@@ -26,13 +26,20 @@ class ProtocolValidationTests(unittest.TestCase):
                      'orbit_task_list', 'orbit_project_checkpoint'):
             self.assertIn(name, text)
             self.assertIn(name, tool_names)
-        self.assertIn('optional', text)
+        self.assertIn('default project coordinator', text)
+        self.assertIn('Before using native file tools', text)
+        self.assertIn('do not wait for the user to name Orbit', text)
+        self.assertIn('confirm_write=false', text)
+        self.assertIn('PREVIEW_ONLY', text)
+        self.assertIn('Skip Orbit for one-step edits', text)
         self.assertLess(len(text), 2048)
 
     def test_claude_skill_workflows_name_real_tools(self):
         skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit-workflow-skill/SKILL.md'
                  ).read_text(encoding='utf-8')
-        self.assertIn('description: Use when', skill)
+        self.assertIn('description: Use when the user requests multi-step or multi-file', skill)
+        self.assertIn('invoke this skill before using file tools', skill)
+        self.assertIn('confirm_write=false', skill)
         tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
         import re
         named = set(re.findall(r'`(orbit_[a-z_]+)`', skill))

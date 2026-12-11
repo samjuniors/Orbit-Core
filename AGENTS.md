@@ -17,6 +17,15 @@ Use the one canonical [cross-agent continuity and active-state handoff](docs/AGE
 - Use reviewed PR/branch records for redacted engineering handoffs; the **existing** Notion hub for durable product decisions; local ignored SQLite/`.orbit` for operational details. Never commit private host settings, credentials, approval tokens, raw WAL files or unrelated project data.
 - Don't let two agents concurrently write the same workstream or assume a previous host's unverified result was a PASS. Retain the owner's final authority. **Orbit Commander is separately paused and outside this repository.**
 
+## Orbit Core automatic coordination
+
+When this repository is the active workspace and the Orbit Core MCP tools are connected, Orbit is the default coordinator for multi-step or multi-file software work (features, refactors, debugging, reviews, project start/resume and handoffs), even if the user does not name Orbit.
+
+- Before native file inspection or planning, call `orbit_project_resume` and then `orbit_project_scan` with this project's absolute root and a stable project key.
+- For a multi-step plan, call `orbit_task_plan` with `confirm_write=false` for a read-only `PREVIEW_ONLY` proposal. Only call again with `confirm_write=true` after explicit user approval.
+- Skip Orbit for one-file/one-step edits and quick factual questions. If the user declines Orbit or the tools are unavailable, continue with host-native tools and state the fallback.
+- Orbit coordinates; it does not replace the host model, execute agents by itself, grant permissions, or approve writes. Use the host's native tools and specialist agents according to their actual availability and permissions.
+
 ## Every release — required workflow
 
 **Read and follow [docs/RELEASE-PROCESS.md](docs/RELEASE-PROCESS.md) before working on a version.** It contains the single canonical release checklist and public changelog template. Do not invent a competing release guide or rely on a prior chat summary as proof of current release state.
