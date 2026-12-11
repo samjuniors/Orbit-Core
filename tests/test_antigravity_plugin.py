@@ -54,7 +54,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn("skills/orbit-workflow-skill/references/FULL-LIFECYCLE-GUIDE.md", files)
         self.assertNotIn(b".agents/skills/orbit/", files["agents/orbit-lead-agent.md"])
         self.assertNotIn(b"`orbit-core-native`", files["agents/orbit-lead-agent.md"])
-        self.assertIn(b"`orbit-core-mcp`", files["agents/orbit-lead-agent.md"])
+        self.assertIn(b"`orbit-core_orbit-core-mcp`", files["agents/orbit-lead-agent.md"])
 
     def test_manifest_and_local_stdio_db_continuity(self):
         files = builder.build_files(ROOT)
@@ -66,6 +66,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(server["command"], "python")
         self.assertEqual(server["args"], ["${PLUGIN_ROOT}/runtime/orbit_mcp.py"])
         self.assertNotIn("ORBIT_LOCAL_DB", server.get("env", {}))
+        # Antigravity namespaces plugin MCP servers as <plugin-name>_<server-key>.
+        lead = files["agents/orbit-lead-agent.md"]
+        self.assertIn(b"orbit-core_orbit-core-mcp", lead)
+        self.assertNotIn(b"orbit-core-native", lead)
         self.assertNotIn("mcp.json", files)
         self.assertTrue(files["plugin.json"].startswith(b"{"))
         self.assertFalse(files["plugin.json"].startswith(b"\\xef\\xbb\\xbf"))
@@ -118,7 +122,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(responses[1]["result"]["serverInfo"]["version"],
                              (ROOT / "VERSION").read_text().strip())
             tools = {item["name"] for item in responses[2]["result"]["tools"]}
-            self.assertEqual(len(tools), 57)
+            self.assertEqual(len(tools), 59)
             self.assertIn("orbit_practice_suggest", tools)
             self.assertIn("orbit_practice_review", tools)
 

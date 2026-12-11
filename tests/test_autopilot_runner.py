@@ -1,6 +1,7 @@
 """Phase 2 local supervisor synthetic acceptance (no real models or host calls)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -14,8 +15,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "source" / "runtime"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import orbit_autopilot
+import orbit_autopilot_antigravity as agy
 import orbit_autopilot_runner as runner
 import orbit_tasks
 
@@ -261,6 +264,30 @@ class AutopilotRunnerTests(unittest.TestCase):
         self.assertTrue((Path(result["workspace"]) / "src/api/api.py").is_file())
         self.assertEqual(self.preview()["status"], "HOLD_REVIEW_PREVIOUS_RUN")
 
+    def test_stop_during_change_review_is_not_overwritten(self):
+        real_review = runner._review_changes
+
+        def review_then_stop(*args, **kwargs):
+            outcome = real_review(*args, **kwargs)
+            # Stop lands after the last _needs_stop() check, during review.
+            self.assertEqual(runner.stop(self.db, self.root, self.project,
+                                         self.mission)["status"], "STOP_REQUESTED")
+            return outcome
+
+        with patch.object(runner, "_review_changes", review_then_stop):
+            result = self.invoke(self.launch_success)
+        self.assertEqual(result["status"], "STOPPED")
+        self.assertEqual(self.job()["state"], "STOPPED")
+
+    def test_rework_feedback_is_not_given_to_a_different_task(self):
+        never = lambda *a: self.fail("feedback for another task must not launch")
+        other = self.invoke(never, rework_feedback="fix docs", expected_task_key="docs")
+        self.assertEqual(other["status"], "HOLD_TASK_SELECTION_CHANGED")
+        stale = self.invoke(never, rework_feedback="fix api", expected_task_key="api",
+                            expected_task_revision=999)
+        self.assertEqual(stale["status"], "HOLD_TASK_SELECTION_CHANGED")
+        self.assertIsNone(self.job())
+
     def test_caller_claimed_host_denial_cannot_pass_completed_event(self):
         self.assertEqual(self.invoke(self.launch_denied)["status"], "BLOCKED")
         self.assertEqual(self.job()["state"], "BLOCKED")
@@ -427,9 +454,18 @@ class AutopilotRunnerTests(unittest.TestCase):
                 "action": "pause", "mission_id": self.mission,
                 "expected_revision": 1, "confirm_write": True})
             self.assertEqual(paused["status"], "PAUSED")
+            # The real resume path requires a separate exact-state review
+            # digest and reported branch; neither authenticates host consent.
+            preview = orbit_autopilot.charter(self.db, self.root, self.project, {
+                "action": "resume", "mission_id": self.mission,
+                "expected_revision": 2, "reported_branch": "feat/test-autopilot",
+                "approval_reference": "new-operator-review-is-still-caller-claimed"})
+            self.assertEqual(preview["status"], "PREVIEW_ONLY")
             resumed = orbit_autopilot.charter(self.db, self.root, self.project, {
                 "action": "resume", "mission_id": self.mission,
-                "expected_revision": 2, "confirm_write": True,
+                "expected_revision": 2, "reported_branch": "feat/test-autopilot",
+                "expected_resume_digest": preview["resume_review_digest"],
+                "confirm_write": True,
                 "approval_reference": "new-operator-review-is-still-caller-claimed"})
             self.assertEqual(resumed["status"], "ACTIVE")
             self.assertEqual(resumed["revision"], 3)
@@ -452,9 +488,18 @@ class AutopilotRunnerTests(unittest.TestCase):
                 "action": "pause", "mission_id": self.mission,
                 "expected_revision": 1, "confirm_write": True})
             self.assertEqual(paused["status"], "PAUSED")
+            # The real resume path requires a separate exact-state review
+            # digest and reported branch; neither authenticates host consent.
+            preview = orbit_autopilot.charter(self.db, self.root, self.project, {
+                "action": "resume", "mission_id": self.mission,
+                "expected_revision": 2, "reported_branch": "feat/test-autopilot",
+                "approval_reference": "new-operator-review-is-still-caller-claimed"})
+            self.assertEqual(preview["status"], "PREVIEW_ONLY")
             resumed = orbit_autopilot.charter(self.db, self.root, self.project, {
                 "action": "resume", "mission_id": self.mission,
-                "expected_revision": 2, "confirm_write": True,
+                "expected_revision": 2, "reported_branch": "feat/test-autopilot",
+                "expected_resume_digest": preview["resume_review_digest"],
+                "confirm_write": True,
                 "approval_reference": "new-operator-review-is-still-caller-claimed"})
             self.assertEqual(resumed["status"], "ACTIVE")
             return process
@@ -509,6 +554,201 @@ class AutopilotRunnerTests(unittest.TestCase):
             self.assertFalse((logdir / "codex-events.jsonl").read_bytes())
             self.assertTrue((logdir / "codex-stderr.log").is_file())
 
+    def test_claude_worker_flags_are_edit_only_and_never_bypass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder, "work")
+            work.mkdir()
+            logdir = Path(folder)
+            with patch.object(runner.subprocess, "Popen") as spawn:
+                spawn.return_value = FakeExited()
+                runner._claude_process(work, "Fixture task", logdir, "claude")
+                argv = spawn.call_args.args[0]
+            self.assertEqual(argv[:3], ["claude", "-p", "Fixture task"])
+            self.assertEqual(argv[argv.index("--permission-mode")+1], "acceptEdits")
+            self.assertEqual(argv[argv.index("--permission-prompts")+1], "none")
+            self.assertNotIn("Bash", argv[argv.index("--allowedTools")+1].split(","))
+            self.assertIn("Bash", argv[argv.index("--disallowedTools")+1].split(","))
+            self.assertIn("--strict-mcp-config", argv)
+            self.assertEqual(argv[argv.index("--setting-sources")+1], "user")
+            self.assertNotIn("bypassPermissions", argv)
+            self.assertNotIn("--dangerously-skip-permissions", argv)
+            self.assertTrue((logdir / "claude-events.jsonl").is_file())
+
+    def test_claude_result_must_be_single_clean_success(self):
+        ok = {"type": "result", "subtype": "success", "is_error": False,
+              "permission_denials": []}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "events.jsonl")
+            for body in (
+                "not JSON",
+                json.dumps({"type": "assistant"}),
+                json.dumps({**ok, "is_error": True}),
+                json.dumps({**ok, "subtype": "error_max_turns"}),
+                json.dumps({**ok, "permission_denials": [{"tool_name": "Bash"}]}),
+                json.dumps(ok) + "\n" + json.dumps(ok),
+            ):
+                path.write_text(body + "\n")
+                self.assertFalse(runner._claude_completed(path), body)
+            path.write_text(json.dumps({"type": "system"}) + "\n" + json.dumps(ok) + "\n")
+            self.assertTrue(runner._claude_completed(path))
+
+    def test_claude_provider_runs_through_same_scope_review(self):
+        def launch(work, prompt, logs, executable):
+            target = work / "src" / "api"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "api.py").write_text("def health(): return True\n")
+            (logs / "claude-events.jsonl").write_text(json.dumps(
+                {"type": "result", "subtype": "success", "is_error": False,
+                 "permission_denials": []}) + "\n")
+            return FakeExited()
+        result = self.invoke(launch, provider="claude")
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["changed_paths"], ["src/api/api.py"])
+        self.assertFalse(result["task_accepted"])
+
+    def test_antigravity_worker_flags_are_edit_only_sandboxed_and_never_bypass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder, "work")
+            work.mkdir()
+            logdir = Path(folder)
+            with patch.object(agy, "_platform_hold", return_value=None), \
+                    patch.object(agy, "_settings_hold", return_value=None), \
+                    patch.object(agy.subprocess, "Popen") as spawn:
+                spawn.return_value = FakeExited()
+                agy._antigravity_process(work, "Fixture task", logdir, "agy")
+                argv = spawn.call_args.args[0]
+                self.assertEqual(spawn.call_args.kwargs["cwd"], str(work))
+            self.assertEqual(argv, ["agy", "-p", "Fixture task", "--output-format", "json",
+                                    "--mode", "accept-edits", "--sandbox"])
+            for unsafe in ("--dangerously-skip-permissions", "--yolo", "--settings",
+                           "always-proceed", "auto"):
+                self.assertNotIn(unsafe, argv)
+            self.assertTrue((logdir / "antigravity-events.jsonl").is_file())
+
+    def test_antigravity_refuses_before_logs_or_spawn_when_sandbox_unsafe(self):
+        for hold in ({"_platform_hold": "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: x",
+                      "_settings_hold": None},
+                     {"_platform_hold": None,
+                      "_settings_hold": "HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: x"}):
+            with tempfile.TemporaryDirectory() as folder, \
+                    patch.object(agy, "_platform_hold", return_value=hold["_platform_hold"]), \
+                    patch.object(agy, "_settings_hold", return_value=hold["_settings_hold"]), \
+                    patch.object(agy.subprocess, "Popen") as spawn:
+                with self.assertRaisesRegex(RuntimeError, "^HOLD_ANTIGRAVITY_"):
+                    agy._antigravity_process(Path(folder), "Fixture task", Path(folder), "agy")
+                spawn.assert_not_called()
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_antigravity_settings_must_not_allow_unsandboxed_commands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "settings.json")
+            self.assertIsNone(agy._settings_hold(path))  # absent: agy default request-review
+            for body in ({}, {"toolPermission": "request-review"},
+                         {"toolPermission": "proceed-in-sandbox"}, {"toolPermission": "strict"},
+                         {"toolPermission": "proceed-in-sandbox", "permissions": {"allow": []}}):
+                path.write_text(json.dumps(body))
+                self.assertIsNone(agy._settings_hold(path), body)
+            for body, reason in (
+                    (json.dumps({"toolPermission": "always-proceed"}), "TOO_BROAD"),
+                    (json.dumps({"toolPermission": "anything-new"}), "TOO_BROAD"),
+                    (json.dumps({"permissions": {"allow": ["run_command(*)"]}}), "ALLOW_RULES"),
+                    (json.dumps({"permissions": ["run_command(*)"]}), "UNREADABLE"),
+                    (json.dumps(["toolPermission"]), "UNREADABLE"),
+                    ("{not json", "UNREADABLE")):
+                path.write_text(body)
+                before = path.read_bytes()
+                self.assertIn(reason, agy._settings_hold(path) or "", body)
+                self.assertEqual(path.read_bytes(), before)  # never rewritten
+
+    def test_antigravity_fails_closed_where_os_sandbox_is_unavailable_or_unknown(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            (proc / "user").mkdir()
+            (proc / "kernel").mkdir()
+            hold = agy._platform_hold
+            self.assertIn("UNAVAILABLE", hold("win32", windows_build=22631))
+            self.assertIn("UNAVAILABLE", hold("win32", windows_build=20348))
+            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100,
+                                                       windows_ubr=9105))
+            self.assertIsNone(hold("win32", windows_build=26100, windows_ubr=9106))
+            self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26200, windows_ubr=9105))
+            self.assertIsNone(hold("win32", windows_build=26200, windows_ubr=9106))
+            self.assertIsNone(hold("win32", windows_build=26300))
+            # Stub the registry so the host's real UBR (e.g. a Windows CI runner) cannot leak in.
+            class Registry:
+                HKEY_LOCAL_MACHINE = object()
+
+                def __init__(self, ubr):
+                    self.ubr = ubr
+
+                def OpenKey(self, *_):
+                    if self.ubr is None:
+                        raise OSError("registry unreadable")
+                    return contextlib.nullcontext()
+
+                def QueryValueEx(self, _key, _name):
+                    return self.ubr, 4
+
+            with patch.object(agy, "winreg", Registry(None), create=True):
+                self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
+            with patch.object(agy, "winreg", Registry(9105), create=True):
+                self.assertIn("VERSION_UNVERIFIED", hold("win32", windows_build=26100))
+            with patch.object(agy, "winreg", Registry(9106), create=True):
+                self.assertIsNone(hold("win32", windows_build=26100))
+            self.assertIn("UNAVAILABLE", hold("darwin", sandbox_exec=proc / "missing"))
+            self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
+            (proc / "user" / "max_user_namespaces").write_text("0\n")
+            self.assertIn("UNAVAILABLE", hold("linux", proc_sys=proc))
+            (proc / "user" / "max_user_namespaces").write_text("63000\n")
+            (proc / "kernel" / "unprivileged_userns_clone").write_text("0\n")
+            self.assertIn("UNAVAILABLE", hold("linux", proc_sys=proc))
+            (proc / "kernel" / "unprivileged_userns_clone").write_text("1\n")
+            self.assertIsNone(hold("linux", proc_sys=proc))
+            (proc / "user" / "max_user_namespaces").unlink()
+            (proc / "kernel" / "unprivileged_userns_clone").unlink()
+            self.assertIn("UNVERIFIED", hold("linux", proc_sys=proc))
+            self.assertIn("UNAVAILABLE", hold("freebsd14"))
+
+    def test_antigravity_sandbox_refusal_blocks_the_run_without_a_worker(self):
+        with patch.object(agy, "_platform_hold",
+                          return_value="HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: test"), \
+                patch.object(agy, "_antigravity_command") as command:
+            result = self.invoke(agy._antigravity_process, provider="antigravity")
+        command.assert_not_called()  # built only immediately before Popen
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertIn("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE", result["reason"])
+        self.assertEqual(self.job()["state"], "BLOCKED")
+
+    def test_antigravity_result_needs_success_and_explicit_empty_denials(self):
+        ok = {"status": "SUCCESS", "denied_actions": []}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "events.json")
+            for body in ("not JSON", "[]", json.dumps({"status": "SUCCESS"}),
+                         json.dumps({**ok, "status": "ERROR"}),
+                         json.dumps({**ok, "denied_actions": ["run_command"]}),
+                         json.dumps({**ok, "denied_actions": None})):
+                path.write_text(body)
+                self.assertFalse(agy._antigravity_completed(path), body)
+            path.write_text(json.dumps(ok, indent=2))
+            self.assertTrue(agy._antigravity_completed(path))
+
+    def test_antigravity_provider_runs_through_same_scope_review(self):
+        def launch(work, prompt, logs, executable):
+            target = work / "src" / "api"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "api.py").write_text("def health(): return True\n")
+            (logs / "antigravity-events.jsonl").write_text(
+                json.dumps({"status": "SUCCESS", "denied_actions": []}))
+            return FakeExited()
+        result = self.invoke(launch, provider="antigravity")
+        self.assertEqual(result["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["changed_paths"], ["src/api/api.py"])
+
+    def test_unknown_provider_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.invoke(self.launch_success, provider="gemini")
+        self.assertIsNone(self.job())
+
     def test_runner_status_never_attests_os_liveness(self):
         self.assertEqual(runner._public(None)["status"], "NO_RUN")
         self.invoke(self.launch_success)
@@ -549,6 +789,25 @@ class AutopilotRunnerTests(unittest.TestCase):
                              outcome.stderr.decode(errors="replace")[-2000:])
             self.assertIn(b"interactive local terminal", outcome.stderr)
             self.assertEqual(git(self.root, "status", "--porcelain"), b"")
+
+    def test_public_cli_status_reports_and_exits_zero(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dbpath = Path(folder, "qa.sqlite3")
+            external = sqlite3.connect(str(dbpath))
+            try:
+                self.db.backup(external)
+            finally:
+                external.close()
+            cli = ROOT / "scripts" / "orbit_autopilot_local.py"
+            outcome = subprocess.run(
+                [sys.executable, str(cli), "status", "--project-root", str(self.root),
+                 "--project", self.project, "--mission-id", self.mission,
+                 "--local-db", str(dbpath)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=20, check=False)
+            self.assertEqual(outcome.returncode, 0,
+                             outcome.stderr.decode(errors="replace")[-2000:])
+            self.assertEqual(json.loads(outcome.stdout)["status"], "STATUS_REPORTED")
 
     def test_clone_separate_clean_git_and_existing_files_unchanged(self):
         isolated = runner._clone_local(self.root)

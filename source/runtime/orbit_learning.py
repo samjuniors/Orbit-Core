@@ -11,6 +11,11 @@ import os
 import re
 from pathlib import Path
 
+try:
+    import orbit_windows_fs
+except ImportError:  # pragma: no cover - packaged import guard
+    orbit_windows_fs = None
+
 _KEY = re.compile(r"practice-[a-f0-9]{16}\Z")
 _SAFE_ROLE = re.compile(r"[a-z][a-z0-9-]{0,36}\Z")
 _BLOCKED_PHRASE = re.compile(
@@ -52,7 +57,7 @@ def _candidate_location(root, practice_key, role, revision):
     return base, collection, folder, file
 
 
-def draft(conn, root, project, args, groups):
+def draft(conn, root, project, args, groups, *, windows_requested_root=None):
     """Return a reviewable preview; optionally write a brand-new *draft* file.
 
     Approval is a saved caller-reported practice decision, never a host user
@@ -111,12 +116,41 @@ def draft(conn, root, project, args, groups):
         "skill_installed": False, "activation_allowed": False,
         "native_agent_spawned": False,
     }
-    if path.exists() or folder.exists():
+    if os.name == "nt" and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+        expected_root = Path(root).resolve(strict=True) if windows_requested_root is None else root
+        requested_root = Path(root if windows_requested_root is None else windows_requested_root)
+        if ".." in requested_root.parts:
+            raise ValueError("Unsafe skill candidate path")
+        try:
+            already_exists = orbit_windows_fs.source_relative_exists(
+                expected_root, requested_root, (".orbit", "skill-candidates", folder.name)
+            )
+        except (OSError, ValueError) as exc:
+            raise ValueError("Unsafe skill candidate path") from exc
+    else:
+        already_exists = path.exists() or folder.exists()
+    if already_exists:
         return {"status": "HOLD_EXISTING_SKILL_CANDIDATE", **{k: v for k, v in proposal.items()
                 if k != "candidate_markdown"}, "state_written": False}
     if args.get("confirm_write") is not True:
         return {"status": "DRAFT_PREVIEW_ONLY", "proposed": proposal,
                 "state_written": False}
+    if os.name == "nt" and orbit_windows_fs is not None and orbit_windows_fs.WINDOWS_SAFE:
+        try:
+            pins, parent = orbit_windows_fs.pin_source_root(requested_root, expected_path=expected_root)
+            with pins:
+                parent, _ = orbit_windows_fs.pin_or_create_child(pins, parent, ".orbit")
+                parent, _ = orbit_windows_fs.pin_or_create_child(pins, parent, "skill-candidates")
+                candidate = orbit_windows_fs.pin_source_child(pins, parent, folder.name, create=True)
+                orbit_windows_fs.write_new_relative_file(candidate, "SKILL.md", body)
+        except FileExistsError:
+            return {"status": "HOLD_EXISTING_SKILL_CANDIDATE", **{k: v for k, v in proposal.items()
+                    if k != "candidate_markdown"}, "state_written": False}
+        except (OSError, ValueError) as exc:
+            raise ValueError("Unsafe skill draft destination") from exc
+        return {"status": "SKILL_CANDIDATE_DRAFTED",
+                **{k: v for k, v in proposal.items() if k != "candidate_markdown"},
+                "state_written": True}
     for directory in (base, collection, folder):
         if directory.is_symlink() or directory.exists() and not directory.is_dir():
             raise ValueError("Unsafe skill draft destination")
