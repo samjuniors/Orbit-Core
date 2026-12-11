@@ -45,7 +45,7 @@ Validate the plugin directory from the repository root:
 
 The marketplace manifest is at .claude-plugin/marketplace.json.
 
-For headless `claude -p` runs, use `--permission-mode auto` when safe read-only Orbit MCP calls should proceed without prompts. The default permission mode can deny MCP calls when prompts are disabled. This does not grant write approval; write-capable actions retain their explicit confirmation and revision checks.
+For headless `claude -p` runs, the default permission mode denies MCP calls when prompts are disabled. Only use `--permission-mode auto` or read-only `--allowedTools` rules (for example `mcp__plugin_orbit-core_orbit-core-mcp__orbit_project_resume` and `mcp__plugin_orbit-core_orbit-core-mcp__orbit_project_scan`) when you intentionally accept automated classifier/allowlist behavior: `confirm_write=true` is a caller-supplied argument and `--permission-mode auto` does not require a human prompt before write-capable calls.
 
 ## Reduce permission prompts
 

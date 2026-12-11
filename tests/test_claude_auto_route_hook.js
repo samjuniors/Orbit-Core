@@ -32,8 +32,16 @@ test("routes multi-step debugging and project resume through Orbit", () => {
   assert.equal(shouldInject("Continue.", true), true);
 });
 
-test("routes a new project request even before project markers exist", () => {
+test("routes a new project or new app request even before project markers exist", () => {
   assert.equal(shouldInject("Start a new project.", true), true);
+  assert.equal(shouldInject("Create a new app.", true), true);
+});
+
+test("honors explicit Orbit opt-outs", () => {
+  assert.equal(shouldInject("Don't use Orbit; fix the failing tests.", true), false);
+  assert.equal(shouldInject("Skip Orbit and refactor the module with tests.", true), false);
+  assert.equal(shouldInject("Fix the failing tests without Orbit.", true), false);
+  assert.equal(shouldInject("No Orbit: update README docs.", true), false);
 });
 
 test("skips one-file edits and factual questions", () => {
@@ -43,15 +51,37 @@ test("skips one-file edits and factual questions", () => {
   assert.equal(shouldInject("How do I add a config file?", true), false);
 });
 
-test("adds context when starting a new project in an empty folder", () => {
+test("adds context when starting a new project or app in an empty folder", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-new-project-"));
   try {
-    const output = makeHookOutput({ cwd: root, prompt: "Start a new project." });
-    assert.ok(output);
-    assert.match(output.hookSpecificOutput.additionalContext, /orbit_project_resume/);
-    assert.ok(output.hookSpecificOutput.additionalContext.includes(root));
+    for (const prompt of ["Start a new project.", "Create a new app."]) {
+      const output = makeHookOutput({ cwd: root, prompt });
+      assert.ok(output);
+      assert.match(output.hookSpecificOutput.additionalContext, /orbit_project_resume/);
+      assert.match(output.hookSpecificOutput.additionalContext, /compact=true/);
+      assert.ok(output.hookSpecificOutput.additionalContext.includes(root));
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("disambiguates project keys for directories with the same basename", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-same-name-"));
+  const a = path.join(parent, "a", "api");
+  const b = path.join(parent, "b", "api");
+  fs.mkdirSync(path.join(a, ".git"), { recursive: true });
+  fs.mkdirSync(path.join(b, ".git"), { recursive: true });
+  try {
+    const outA = makeHookOutput({ cwd: a, prompt: "Add an API feature and tests." });
+    const outB = makeHookOutput({ cwd: b, prompt: "Add an API feature and tests." });
+    const keyA = outA.hookSpecificOutput.additionalContext.match(/project key is ([^\s.]+)/)[1];
+    const keyB = outB.hookSpecificOutput.additionalContext.match(/project key is ([^\s.]+)/)[1];
+    assert.notEqual(keyA, keyB);
+    assert.match(keyA, /^api-[0-9a-f]{8}$/);
+    assert.match(keyB, /^api-[0-9a-f]{8}$/);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
   }
 });
 

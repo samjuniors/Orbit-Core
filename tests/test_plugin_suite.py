@@ -43,6 +43,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIn("default `UserPromptSubmit` router", readme)
         self.assertIn("does not read source files, call MCP tools", readme)
         self.assertIn("--permission-mode auto", readme)
+        self.assertIn("does not require a human prompt", readme)
         self.assertIn("optional lifecycle-hook", readme)
         self.assertIn("Node.js 18 or later", readme)
         self.assertIn("rejects the Microsoft Store execution alias", readme)
