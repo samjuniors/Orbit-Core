@@ -104,3 +104,17 @@ Host: Windows build 26300.9974 (26H2), agy 1.5.25, Medium-integrity single conso
 - Patched adapter on the same host: parser returns HOLD for run 1 and PASS for runs 2 and 3; `_shared_config_hold()` returns `HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT` (21 grants), so a mission on this host is refused until the grants are removed. A direct `agy -p` edit-only run with the new `--settings '{"toolPermission":"request-review"}'` argv exited 0, made the edit, reported `SUCCESS` with `denied_actions` absent, and the parser passed it.
 - PR #224 review follow-up: agy also keeps a per-project grant layer (`~/.gemini/config/projects/<id>.json` `permissionGrants`), and headless runs use `default-cli-project`. The adapter now passes `--project default-cli-project` and refuses to launch when that project has stored grants, an unsafe `toolPermission` or allowed outside-workspace access. On the same host `_project_hold()` returned none (no project grants), and a direct edit-only `agy -p` run with the new argv exited 0, made the edit, reported `SUCCESS` with `denied_actions` absent, and the parser passed it.
 - Owner review and a full Orbit mission are still required.
+
+## 2026-12-11 update — added scope merged to main (still NOT READY)
+
+The owner chose to add the remaining feature drafts to the unpublished v0.35.0. Each was brought up to date with `main`, reviewed, run through the full suite and v0.32.0/v0.34.1 upgrade rehearsals locally, and merged only with all seven required checks green on its exact head.
+
+- [#48](https://github.com/samjuniors/Orbit-Core/pull/48) release templates: `de98c78`.
+- [#224](https://github.com/samjuniors/Orbit-Core/pull/224) #219 Antigravity live fix: `b169f7f`. Security review thread resolved by the owner's decision.
+- [#126](https://github.com/samjuniors/Orbit-Core/pull/126) optional external code reviewer: `7a6e09c`. Installer now recognizes the unchanged v0.32.0–v0.34.1 stock reviewer and v0.25.1–v0.34.1 research agents.
+- [#127](https://github.com/samjuniors/Orbit-Core/pull/127) research-first gate: `9c93880`.
+- [#141](https://github.com/samjuniors/Orbit-Core/pull/141) adaptive execution preview: `6cae4da`. One Windows run of `test_cold_resume_after_review_wait_timeout_continues_mission` failed on a slow runner and passed on re-run; the test's 2-second budget can expire between a worker finishing and its report being recorded.
+- [#78](https://github.com/samjuniors/Orbit-Core/pull/78) isolated browser QA: `aecd0ca`.
+- The RAD safety drafts #136–#147 stay open and out of scope until a real Windows isolation test. #195 stays open for the owner.
+
+Because runtime code changed after the 2026-12-11 Windows probe, the Windows checks, the live host gates above, `check_version.py --strict-bundle`, `build_release.py --verify` and `smoke_release_zip.py` must be run again on the final commit before any tag or publication.

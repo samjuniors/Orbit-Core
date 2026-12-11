@@ -23,6 +23,11 @@ Proposed future changes require separate owner review.
 - **Windows Setup asks before the PowerShell policy override.** `Orbit Setup.cmd` asks once, with `choice.exe`, before starting its bootstrap with a process-only `-ExecutionPolicy Bypass`. Declining, an empty answer or a missing `choice.exe` cancels without starting PowerShell. Group Policy is still checked first and never overridden, and saved CurrentUser and LocalMachine policy are never changed. ([#215](https://github.com/samjuniors/Orbit-Core/pull/215))
 - **Windows clean reset works after SQLite checkpoints.** Clean reset no longer refuses its own refreshed plan when the SQLite preflight checkpoints the database and removes transient `-wal` / `-shm` files. Orbit validates the original preview first, then refreshes only the already-approved database and sidecar group; Windows access errors still fail closed. ([#85](https://github.com/samjuniors/Orbit-Core/issues/85), [#217](https://github.com/samjuniors/Orbit-Core/pull/217))
 - **Safer MCP shutdown.** If the startup update check is still running when the server shuts down cleanly, the server closes its database and ends the process without Python's interpreter teardown. This targets the leading hypothesis for the rare Linux crash in [#188](https://github.com/samjuniors/Orbit-Core/issues/188). Errors are not masked, and the shutdown warning no longer prints a literal `\n`. ([#216](https://github.com/samjuniors/Orbit-Core/pull/216))
+- **Research before a new build's plan.** A full build created on v0.35.0 must record a dated competitor and open-source comparison at RESEARCH, with the reuse or build routes considered and the open unknowns, before it can move to PLAN. Builds started on an earlier version keep their old rules. The Orbit skill now runs this research step first for substantive project work ([#127](https://github.com/samjuniors/Orbit-Core/pull/127)).
+- **Isolated browser QA on Windows (experimental).** `orbit_browser_qa` accepts `engine: "isolated-cdp"` to run bounded checks in a fresh headless Chrome or Edge with a temporary profile, limited to the Orbit preview's own local address, when Playwright is not installed. Playwright stays the default, and the engine is never picked automatically ([#78](https://github.com/samjuniors/Orbit-Core/pull/78)).
+- **Adaptive execution advice (experimental).** `orbit_model_route` accepts an optional `execution_review` and returns single, cascade or critique advice with its safety blockers. It never runs an agent, switches a model or grants a permission ([#141](https://github.com/samjuniors/Orbit-Core/pull/141)).
+- **Optional external code reviewer.** When a host exposes the separately installed `code_review_*` tools, the Orbit skill and the stock reviewer agent treat their output as unapproved review evidence only ([#126](https://github.com/samjuniors/Orbit-Core/pull/126)).
+- **Release templates.** Reusable changelog, release-notes, readiness and version-mission templates, with a release communication guide ([#48](https://github.com/samjuniors/Orbit-Core/pull/48)). Documentation only.
 
 ### Install and upgrade
 
@@ -33,7 +38,8 @@ Proposed future changes require separate owner review.
 
 ### Compatibility
 
-- Still **59 MCP tools**. No database migration or tool-contract change.
+- Still **59 MCP tools** and no database migration. Two tools gain optional inputs: `orbit_model_route` (`execution_review`) and `orbit_browser_qa` (`engine`). Calls without them behave as before.
+- Setup recognizes the unchanged stock `orbit-reviewer` and research agents from v0.25.1 through v0.34.1 and replaces them with the updated ones. Edited copies still stop the upgrade for your review.
 - Upgrades from v0.34.0 and v0.34.1 are rehearsed in CI with prior user state preserved.
 - An Antigravity mission that started on v0.34.1 can now stop as BLOCKED with a `HOLD_ANTIGRAVITY_*` reason instead of running. Change the named setting, or use `--provider codex` or `--provider claude`. Global permission grants saved by the Antigravity app (for example `command(npx)`) also block the worker until you remove them.
 
@@ -44,6 +50,8 @@ Proposed future changes require separate owner review.
 - **Windows multi-account behavior not verified**: cross-user and admin-prompt (UAC) mission locking ([#189](https://github.com/samjuniors/Orbit-Core/issues/189)) and an install on a fresh Windows user profile.
 - **#188 stays open.** The shutdown change addresses the leading hypothesis, but the original crash has not been reproduced.
 - A model reviewer, not a person, accepts autopilot work, and the test command runs your project's code with your user's permissions outside any sandbox. Review the draft PR before you merge.
+- **Isolated browser QA is Windows only and experimental.** It uses Chrome or Edge from their standard install folders, and has not been run against a live host app for this version.
+- **Adaptive execution advice is caller-reported.** Orbit does not check the validation result or reviewer availability you pass in.
 - All v0.34.1 known limitations still apply.
 
 ## [0.34.1] — Prerelease (2026-12-07)
