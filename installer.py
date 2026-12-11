@@ -51,6 +51,16 @@ OLD_STOCK_SHA256 = {
     '41c22c8c055c7ff48671afd0f93864818dcc78353c9b4c02e67880c54b45feb1',  # v0.32.0-v0.34.0 software-engineer, CRLF
     '290d1bdc80791308f27c590ea0c06725467664144d7d83c372be22242d94d7bc',  # v0.32.0-v0.34.0 software-engineer, LF
     'ef4de54cbf0a2718f88eba20b0e3e50c029fe8018b07104236b3493ef55fde13',  # v0.32.0-v0.34.0 software-engineer, LF
+    # Exact stock reviewer/research agents shipped unchanged from v0.32.0
+    # through v0.35.0 source, replaced by the v0.35.0 reviewer-interop and
+    # research-first updates. Owner edits still block the upgrade.
+    'be0d3dfc8df1475ed9aefa8274d404dfd1e629cda099e2ce24d10e9397f07c26',  # v0.32.0-v0.35.0 reviewer, native, LF
+    '38aac9d911ba964f222224c54df68d871ae59dc6bbba7c658c47a87d98be5f6e',  # v0.32.0-v0.35.0 reviewer, native, CRLF
+    '8dcbd3e7ed0e28e07550eb94d98f829f04e8d5f35e510a7ecc72255054b9339e',  # v0.32.0-v0.35.0 reviewer, Claude, LF
+    '4130d702cc73afcce9c7b6ca97a337656da8b38ce047a95105f1e418201682e0',  # v0.32.0-v0.35.0 reviewer, Claude, CRLF
+    'ff306ae515d16e540b937212c1428c72110b5ec7088b6a5f172bb823e73e2e60',  # v0.25.1-v0.35.0 research, native, CRLF
+    '57d43e53745fd87b864153d52690b5f6a75b5872ecd9d55bcd952d9b8a52e58b',  # v0.25.1-v0.35.0 research, Claude, LF
+    '9a49cac9d5b0ee3d45a3d7a659e36977bf4dce34204789746af50e42747c2cec',  # v0.25.1-v0.35.0 research, Claude, CRLF
     # Exact preceding stock agents from v0.31.0 and candidate a3a3fa7.
     '898bb2227baa37e6b8b0c4dbde7cd54ac34cb2957afbe9e9b7bac3e65f9df184',  # v0.31.0 architect, native, CRLF
     '28018a8ae9df42abe76e9cfc073795090b85bc7a5cb4fcec8ed658582fdc55d6',  # v0.31.0 architect, Claude, LF
