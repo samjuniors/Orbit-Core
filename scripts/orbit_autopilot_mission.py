@@ -465,6 +465,9 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
     reconcile_pending = False
     while reconcile_pending or time.monotonic() - started < max_seconds:
         reconcile_pending = False
+        # Past the budget, this pass only records the worker's report: no
+        # auto-review test command or reviewer model, and no new worker.
+        budget_spent = time.monotonic() - started >= max_seconds
         mission_row = orbit_autopilot._load(conn, root, project, mission)
         if not mission_row:
             run = _set_state(conn, run, "RECOVERY_REQUIRED", result="mission charter disappeared")
@@ -587,7 +590,8 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
                                 "changed_paths": report["changed_paths"],
                                 "independent_review_required": True})
             task = _task(conn, root, project, job["task_key"])
-            if auto_review and task and task["status"] == "REPORTED_DONE":
+            if (auto_review and task and task["status"] == "REPORTED_DONE"
+                    and not budget_spent):
                 reviewed = auto_review_mod.review_task(
                     conn, root, project, job, task, auto_review, call=review_call)
                 _event(conn, run, "TASK_AUTO_REVIEWED", run["state"],
@@ -695,7 +699,7 @@ def _run_mission_locked(conn, root, project, mission, revision, *,
             return {"status": run["state"], "scheduler": plan,
                     "tasks": task_states, "completed_tasks": completed}
 
-        if time.monotonic() - started >= max_seconds:
+        if budget_spent or time.monotonic() - started >= max_seconds:
             break  # Reconciliation pass only; never launch past the budget.
         adapter: MissionExecutionAdapter = ADAPTERS[provider](
             codex_path=codex_path, launch=launch)

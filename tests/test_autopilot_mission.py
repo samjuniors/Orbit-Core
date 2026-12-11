@@ -231,6 +231,32 @@ class MissionSupervisorTests(unittest.TestCase):
         self.assertEqual(second["status"], "COMPLETED")
         self.assertEqual(second["completed_tasks"], 3)
 
+    def test_post_budget_pass_skips_auto_review_tests_and_model(self):
+        """The extra pass after the budget only records the worker's report.
+        It must not start the auto-review test command or reviewer model,
+        which can run for many minutes past the mission budget."""
+        import time as _time
+
+        def slow_launch(work, prompt, logs, executable):
+            _time.sleep(1.3)
+            return self.launch(work, prompt, logs, executable)
+
+        config = mock.Mock()
+        config.public.return_value = {"test_command": ["fixture-tests"]}
+        with mock.patch.object(mission.auto_review_mod, "review_task") as review:
+            review.return_value = {"status": "AUTO_REVIEW_RECORDED"}
+            first = mission.run_mission(
+                self.db, self.root, self.project, self.mission, 1,
+                operator_confirmed=True, codex_path=str(self.codex),
+                max_seconds=1, review_wait_seconds=30, poll_seconds=0.05,
+                launch=slow_launch, sleep=lambda _seconds: None,
+                auto_review=config)
+        review.assert_not_called()
+        self.assertEqual(first["status"], "WAITING_REVIEW")
+        job = runner._job(self.db, self.root, self.project, self.mission)
+        task = mission._task(self.db, self.root, self.project, job["task_key"])
+        self.assertEqual(task["status"], "REPORTED_DONE")
+
     def test_paused_run_without_charter_resume_events_fails_closed(self):
         first = mission.run_mission(
             self.db, self.root, self.project, self.mission, 1,
