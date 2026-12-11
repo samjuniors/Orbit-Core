@@ -35,7 +35,9 @@ test("routes multi-step debugging and project resume through Orbit", () => {
 
 test("routes a new project or new app request even before project markers exist", () => {
   assert.equal(shouldInject("Start a new project.", true), true);
+  assert.equal(shouldInject("Start a new project with a README.", true), true);
   assert.equal(shouldInject("Create a new app.", true), true);
+  assert.equal(shouldInject("Fix spelling across the docs.", true), true);
 });
 
 test("honors explicit Orbit opt-outs", () => {
