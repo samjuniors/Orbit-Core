@@ -52,8 +52,21 @@ SESSION_SETTINGS = {"toolPermission": "request-review"}
 SAFE_TOOL_PERMISSIONS = frozenset({"request-review", "proceed-in-sandbox", "strict"})
 # Windows 11 24H2 August 2026 baseline (Microsoft release history: 26100.9106).
 # Newer Windows feature builds satisfy the documented '24H2 or later' requirement.
+# Outside-workspace file access values that still require review. Only values
+# seen on a live host are listed; any other value (including unknown future ones)
+# fails closed, like toolPermission above.
+SAFE_NON_WORKSPACE_POLICIES = frozenset({"AGENT_SETTING_POLICY_REQUEST_REVIEW"})
 MIN_WINDOWS_SANDBOX_BUILD = 26100
 MIN_WINDOWS_AUGUST_2026_UBR = {26100: 9106, 26200: 9106}
+
+
+def _non_workspace_hold(settings, where):
+    policy = settings.get("nonWorkspaceFileAccessPolicy")
+    if policy is not None and (not isinstance(policy, str)
+                               or policy not in SAFE_NON_WORKSPACE_POLICIES):
+        return ("HOLD_ANTIGRAVITY_NON_WORKSPACE_ACCESS_ALLOWED: set " + where
+                + " access to files outside the workspace to require review")
+    return None
 
 
 def _settings_hold(path=None):
@@ -73,7 +86,7 @@ def _settings_hold(path=None):
     if settings.get("permissions", {}).get("allow"):
         return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: pre-approved tool rules can "
                 "bypass review for an unattended worker")
-    return None
+    return _non_workspace_hold(settings, "the Antigravity CLI's")
 
 
 def _shared_config_hold(path=None):
@@ -101,11 +114,7 @@ def _shared_config_hold(path=None):
     if user.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
         return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: shared toolPermission "
                 "must be request-review, proceed-in-sandbox or strict")
-    policy = user.get("nonWorkspaceFileAccessPolicy")
-    if policy is not None and (not isinstance(policy, str) or "ALLOW" in policy.upper()):
-        return ("HOLD_ANTIGRAVITY_NON_WORKSPACE_ACCESS_ALLOWED: set Antigravity's "
-                "access to files outside the workspace to require review")
-    return None
+    return _non_workspace_hold(user, "Antigravity's")
 
 
 def _project_hold(path=None):
@@ -139,11 +148,7 @@ def _project_hold(path=None):
     if settings.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
         return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: CLI project toolPermission "
                 "must be request-review, proceed-in-sandbox or strict")
-    policy = settings.get("nonWorkspaceFileAccessPolicy")
-    if policy is not None and (not isinstance(policy, str) or "ALLOW" in policy.upper()):
-        return ("HOLD_ANTIGRAVITY_NON_WORKSPACE_ACCESS_ALLOWED: set the CLI project's "
-                "access to files outside the workspace to require review")
-    return None
+    return _non_workspace_hold(settings, "the CLI project's")
 
 
 def _platform_hold(platform=None, windows_build=None, windows_ubr=None,

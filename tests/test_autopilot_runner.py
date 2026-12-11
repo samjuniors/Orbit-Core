@@ -673,6 +673,8 @@ class AutopilotRunnerTests(unittest.TestCase):
                     (json.dumps({"permissions": {"allow": ["run_command(*)"]}}), "ALLOW_RULES"),
                     (json.dumps({"permissions": ["run_command(*)"]}), "UNREADABLE"),
                     (json.dumps(["toolPermission"]), "UNREADABLE"),
+                    (json.dumps({"nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW"}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
                     ("{not json", "UNREADABLE")):
                 path.write_text(body)
                 before = path.read_bytes()
@@ -747,6 +749,27 @@ class AutopilotRunnerTests(unittest.TestCase):
                 self.assertIn(reason, agy._project_hold(path) or "", body)
                 self.assertEqual(path.read_bytes(), before)  # never rewritten
         self.assertEqual(agy.PROJECT_CONFIG_PATH.name, agy.CLI_PROJECT_ID + ".json")
+
+    def test_antigravity_unknown_outside_workspace_policy_fails_closed(self):
+        # Only the value seen live as "require review" passes; anything else holds in
+        # every settings file agy reads, so a new or renamed enum can never fail open.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "settings.json")
+            checks = ((agy._settings_hold, lambda v: {"nonWorkspaceFileAccessPolicy": v}),
+                      (agy._shared_config_hold,
+                       lambda v: {"userSettings": {"nonWorkspaceFileAccessPolicy": v}}),
+                      (agy._project_hold,
+                       lambda v: {"settings": {"nonWorkspaceFileAccessPolicy": v}}))
+            for hold, shape in checks:
+                path.write_text(json.dumps(shape("AGENT_SETTING_POLICY_REQUEST_REVIEW")))
+                self.assertIsNone(hold(path), hold.__name__)
+                for value in ("AGENT_SETTING_POLICY_ALWAYS_PROCEED",
+                              "AGENT_SETTING_POLICY_AUTO_APPROVE",
+                              "AGENT_SETTING_POLICY_UNSPECIFIED", "PERMIT", "", 1,
+                              ["AGENT_SETTING_POLICY_REQUEST_REVIEW"]):
+                    with self.subTest(hold=hold.__name__, value=value):
+                        path.write_text(json.dumps(shape(value)))
+                        self.assertIn("NON_WORKSPACE_ACCESS_ALLOWED", hold(path) or "")
 
     def test_antigravity_fails_closed_where_os_sandbox_is_unavailable_or_unknown(self):
         with tempfile.TemporaryDirectory() as folder:
