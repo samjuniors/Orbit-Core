@@ -87,3 +87,19 @@ PR #218 exact-head CI [#48034897024](https://github.com/samjuniors/Orbit-Core/ac
 - **Bundle:** `ORBIT-Claude-Desktop-v0.35.0.mcpb` rebuilt from source; `check_version.py --strict-bundle` **PASS**. Must be rebuilt if #195 or any other runtime change is added.
 - **Local checks on the candidate (Linux, Python 3.13):** full unit suite 1070 tests, 93 skipped, 0 failures; `check_release_readiness.py` PASS; `build_release.py --verify` PASS; `smoke_release_zip.py` PASS (59 tools, disposable install); upgrade rehearsal from v0.34.0 and v0.34.1 PASS. Exact-head Linux/Windows CI: see the candidate PR.
 - Live host, Windows account, #188 and owner gates in the table above are unchanged.
+
+## 2026-12-11 update — live Windows probe of #219 (still NOT READY)
+
+Host: Windows build 26300.9974 (26H2), agy 1.5.25, Medium-integrity single console session. Source: clone of `main` `4aac403`.
+
+- Windows on `main`: 131 autopilot/learning/specialist tests and 47 mission-lock/filesystem tests PASS; `check_version.py --strict-bundle`, `build_release.py --verify` and `smoke_release_zip.py` (59 tools) PASS.
+- `orbit_autopilot_local.py autopilot` from a remote non-interactive shell returned `BLOCKED: autopilot requires an interactive local terminal`, as designed. Codex and Antigravity missions remain for the owner at a local terminal.
+- Direct `agy -p` runs with the adapter's exact flags, in disposable Git folders:
+  1. Default flags, edit plus `git status`: the edit landed, the command was auto-denied, and the envelope reported `status: SUCCESS` with a non-empty `denied_actions`. The parser HOLDs (correct).
+  2. With session `toolPermission: proceed-in-sandbox`: edit and command succeeded, and the envelope **omitted** `denied_actions`. The `main` parser HOLDs every clean run (defect).
+  3. Same settings: a `cmd /c echo` command wrote a file outside the workspace in `%TEMP%`. `proceed-in-sandbox` is not a sufficient boundary on this host.
+- agy also loads `~/.gemini/config/config.json` `userSettings` (log: `stored shared config permissions: allow=21`). That host had global grants such as `command(npx)` and `nonWorkspaceFileAccessPolicy` ALLOW, while `main`'s preflight read only `antigravity-cli/settings.json` and passed (fail-open gap).
+- agy 1.5.25 `--help` lists `--settings` ("Settings for this session only, never saved").
+- Fix branch `fix/antigravity-live-219-20261211`: absent `denied_actions` counts as none, a session-only `request-review` pin, and a shared-config preflight.
+- Patched adapter on the same host: parser returns HOLD for run 1 and PASS for runs 2 and 3; `_shared_config_hold()` returns `HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT` (21 grants), so a mission on this host is refused until the grants are removed. A direct `agy -p` edit-only run with the new `--settings '{"toolPermission":"request-review"}'` argv exited 0, made the edit, reported `SUCCESS` with `denied_actions` absent, and the parser passed it.
+- Owner review and a full Orbit mission are still required.

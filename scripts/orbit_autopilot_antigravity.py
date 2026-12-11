@@ -4,16 +4,19 @@ Development supervisor code, like the rest of scripts/orbit_autopilot_*: it is
 not part of the shipped runtime. Importing it registers the "antigravity"
 provider with the runner, which then uses the same isolated clone, lease,
 scope review and auto-review gates as the Codex and Claude workers.
-NOT VERIFIED LIVE: the flags and the result envelope come from agy CLI
-references and earlier Orbit host-acceptance notes, not from a signed-in run.
-The parser fails closed, so a mismatch HOLDs the task instead of passing it.
+Live-probed on Windows (agy 1.5.25, build 26300, 2026-12-11) with direct
+`agy -p` runs; a full signed-in Orbit mission is still a separate gate.
 
 Sandbox boundary (#219): `--mode accept-edits` approves workspace edits only;
-terminal commands follow the user's `toolPermission` setting. The worker
-therefore forces `--sandbox` for the session and refuses to launch when the
-inherited settings could run a command without review outside the sandbox,
-or when this OS cannot provide Antigravity's terminal sandbox at all. It never
-writes the user's settings and never passes a permission-bypass flag.
+terminal commands follow `toolPermission`. The worker is edit-only: it pins
+`toolPermission` to `request-review` for this session with `--settings` (never
+saved), so headless agy denies every terminal command that is not pre-approved,
+and it still forces `--sandbox`. The live probe showed `proceed-in-sandbox`
+letting a command write outside the workspace, so Orbit does not rely on it.
+Orbit refuses to launch when either settings file agy reads holds pre-approved
+rules or other settings that could act without review, or when this OS cannot
+provide Antigravity's terminal sandbox at all. It never writes the user's
+settings and never passes a permission-bypass flag.
 """
 from __future__ import annotations
 
@@ -32,6 +35,12 @@ MAX_OUTPUT_BYTES = runner.MAX_OUTPUT_BYTES
 
 # Documented agy CLI settings file. Read only; Orbit never edits it.
 SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+# Shared Antigravity config. agy also applies its userSettings (global permission
+# grants) to headless runs ("stored shared config permissions" in agy's log).
+SHARED_CONFIG_PATH = Path.home() / ".gemini" / "config" / "config.json"
+# Session-only override (agy --settings is "never saved"): every terminal command
+# that is not pre-approved needs review, which headless mode denies.
+SESSION_SETTINGS = {"toolPermission": "request-review"}
 # toolPermission values that never auto-run a terminal command outside the
 # sandbox. "always-proceed" and any unknown value are refused.
 SAFE_TOOL_PERMISSIONS = frozenset({"request-review", "proceed-in-sandbox", "strict"})
@@ -58,6 +67,38 @@ def _settings_hold(path=None):
     if settings.get("permissions", {}).get("allow"):
         return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: pre-approved tool rules can "
                 "bypass review for an unattended worker")
+    return None
+
+
+def _shared_config_hold(path=None):
+    """Refuse shared Antigravity userSettings that pre-approve actions for every session.
+
+    agy reads ~/.gemini/config/config.json in addition to the CLI settings file and
+    applies its globalPermissionGrants to headless runs, which --settings does not
+    clear. Read only; Orbit never edits it.
+    """
+    path = SHARED_CONFIG_PATH if path is None else Path(path)
+    if not path.exists():
+        return None
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        config = None
+    user = config.get("userSettings", {}) if isinstance(config, dict) else None
+    grants = user.get("globalPermissionGrants", {}) if isinstance(user, dict) else None
+    if not isinstance(grants, dict) or not isinstance(grants.get("allow", []), list):
+        return "HOLD_ANTIGRAVITY_SETTINGS_UNREADABLE: cannot verify shared permission grants"
+    if grants.get("allow"):
+        return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: ~/.gemini/config/config.json has "
+                + str(len(grants["allow"])) + " global permission grant(s); remove them "
+                "for an unattended worker")
+    if user.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+        return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: shared toolPermission "
+                "must be request-review, proceed-in-sandbox or strict")
+    policy = user.get("nonWorkspaceFileAccessPolicy")
+    if policy is not None and (not isinstance(policy, str) or "ALLOW" in policy.upper()):
+        return ("HOLD_ANTIGRAVITY_NON_WORKSPACE_ACCESS_ALLOWED: set Antigravity's "
+                "access to files outside the workspace to require review")
     return None
 
 
@@ -116,14 +157,15 @@ def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
 
 def _antigravity_command(agy_path, prompt):
     # --sandbox forces the terminal sandbox for this session only; settings.json is untouched.
+    # --settings pins toolPermission for this session only; nothing is saved.
     return [agy_path, "-p", prompt, "--output-format", "json",
-            "--mode", "accept-edits", "--sandbox"]
+            "--mode", "accept-edits", "--sandbox",
+            "--settings", json.dumps(SESSION_SETTINGS, separators=(",", ":"))]
 
 
 def _antigravity_process(work, prompt, log_dir, agy_path):
-    # shortcut: flags come from agy CLI references, not a live run; verify on a signed-in agy before relying on it.
     # Fail closed before any log or process exists; the runner records BLOCKED with this reason.
-    hold = _platform_hold() or _settings_hold()
+    hold = _platform_hold() or _settings_hold() or _shared_config_hold()
     if hold:
         raise RuntimeError(hold)
     stdout = open(log_dir / "antigravity-events.jsonl", "xb")
@@ -142,10 +184,12 @@ def _antigravity_process(work, prompt, log_dir, agy_path):
 
 
 def _antigravity_completed(log):
-    """agy -p JSON envelope: status SUCCESS AND an explicit, empty denied_actions list.
+    """agy -p JSON envelope: status SUCCESS and no denied actions.
 
-    Exit 0 with SUCCESS is not enough: agy reports permission denials in
-    denied_actions while still exiting 0, so a missing field also fails closed.
+    Exit 0 with SUCCESS is not enough: agy reports permission denials in a
+    non-empty denied_actions list while still exiting 0. Live agy 1.5.25 omits
+    the field when nothing was denied, so absent and [] both mean none; any
+    other value (null, a string, a non-empty list) fails closed.
     """
     if not log.is_file() or log.stat().st_size > MAX_OUTPUT_BYTES:
         return False
@@ -154,7 +198,7 @@ def _antigravity_completed(log):
     except (ValueError, UnicodeDecodeError):
         return False
     return (isinstance(final, dict) and final.get("status") == "SUCCESS"
-            and final.get("denied_actions") == [])
+            and final.get("denied_actions", []) == [])
 
 
 runner.PROVIDERS.setdefault("antigravity", {
