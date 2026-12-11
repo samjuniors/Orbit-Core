@@ -613,26 +613,45 @@ class AutopilotRunnerTests(unittest.TestCase):
             logdir = Path(folder)
             with patch.object(agy, "_platform_hold", return_value=None), \
                     patch.object(agy, "_settings_hold", return_value=None), \
+                    patch.object(agy, "_shared_config_hold", return_value=None), \
+                    patch.object(agy, "_project_hold", return_value=None), \
                     patch.object(agy.subprocess, "Popen") as spawn:
                 spawn.return_value = FakeExited()
                 agy._antigravity_process(work, "Fixture task", logdir, "agy")
                 argv = spawn.call_args.args[0]
                 self.assertEqual(spawn.call_args.kwargs["cwd"], str(work))
             self.assertEqual(argv, ["agy", "-p", "Fixture task", "--output-format", "json",
-                                    "--mode", "accept-edits", "--sandbox"])
-            for unsafe in ("--dangerously-skip-permissions", "--yolo", "--settings",
-                           "always-proceed", "auto"):
-                self.assertNotIn(unsafe, argv)
+                                    "--mode", "accept-edits", "--sandbox",
+                                    "--settings", '{"toolPermission":"request-review"}',
+                                    "--project", "default-cli-project"])
+            # Session-only pin: every unapproved terminal command needs review, which
+            # headless agy denies. proceed-in-sandbox is never requested (#219 live probe).
+            self.assertEqual(json.loads(argv[argv.index("--settings") + 1]),
+                             {"toolPermission": "request-review"})
+            for unsafe in ("--dangerously-skip-permissions", "--yolo", "always-proceed",
+                           "auto", "proceed-in-sandbox"):
+                self.assertNotIn(unsafe, " ".join(argv))
             self.assertTrue((logdir / "antigravity-events.jsonl").is_file())
 
     def test_antigravity_refuses_before_logs_or_spawn_when_sandbox_unsafe(self):
         for hold in ({"_platform_hold": "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: x",
-                      "_settings_hold": None},
+                      "_settings_hold": None, "_shared_config_hold": None,
+                      "_project_hold": None},
                      {"_platform_hold": None,
-                      "_settings_hold": "HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: x"}):
+                      "_settings_hold": "HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: x",
+                      "_shared_config_hold": None, "_project_hold": None},
+                     {"_platform_hold": None, "_settings_hold": None,
+                      "_shared_config_hold": "HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: x",
+                      "_project_hold": None},
+                     {"_platform_hold": None, "_settings_hold": None,
+                      "_shared_config_hold": None,
+                      "_project_hold": "HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: x"}):
             with tempfile.TemporaryDirectory() as folder, \
                     patch.object(agy, "_platform_hold", return_value=hold["_platform_hold"]), \
                     patch.object(agy, "_settings_hold", return_value=hold["_settings_hold"]), \
+                    patch.object(agy, "_shared_config_hold",
+                                 return_value=hold["_shared_config_hold"]), \
+                    patch.object(agy, "_project_hold", return_value=hold["_project_hold"]), \
                     patch.object(agy.subprocess, "Popen") as spawn:
                 with self.assertRaisesRegex(RuntimeError, "^HOLD_ANTIGRAVITY_"):
                     agy._antigravity_process(Path(folder), "Fixture task", Path(folder), "agy")
@@ -654,11 +673,116 @@ class AutopilotRunnerTests(unittest.TestCase):
                     (json.dumps({"permissions": {"allow": ["run_command(*)"]}}), "ALLOW_RULES"),
                     (json.dumps({"permissions": ["run_command(*)"]}), "UNREADABLE"),
                     (json.dumps(["toolPermission"]), "UNREADABLE"),
+                    (json.dumps({"nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW"}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
                     ("{not json", "UNREADABLE")):
                 path.write_text(body)
                 before = path.read_bytes()
                 self.assertIn(reason, agy._settings_hold(path) or "", body)
                 self.assertEqual(path.read_bytes(), before)  # never rewritten
+
+    def test_antigravity_shared_config_grants_and_outside_access_are_refused(self):
+        # Shape of ~/.gemini/config/config.json seen on a live Windows host (#219).
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "config.json")
+            self.assertIsNone(agy._shared_config_hold(path))  # absent
+            for body in ({}, {"plugins": {}}, {"userSettings": {}},
+                         {"userSettings": {"globalPermissionGrants": {"allow": []},
+                                           "toolPermission": "strict",
+                                           "nonWorkspaceFileAccessPolicy":
+                                               "AGENT_SETTING_POLICY_REQUEST_REVIEW"}}):
+                path.write_text(json.dumps(body))
+                self.assertIsNone(agy._shared_config_hold(path), body)
+            for body, reason in (
+                    (json.dumps({"userSettings": {"globalPermissionGrants": {
+                        "allow": ["command(npx)", "execute_url(localhost)"]}}}), "ALLOW_RULES"),
+                    (json.dumps({"userSettings": {"toolPermission": "always-proceed"}}),
+                     "TOO_BROAD"),
+                    (json.dumps({"userSettings": {
+                        "nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW"}}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
+                    (json.dumps({"userSettings": {"nonWorkspaceFileAccessPolicy": 1}}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
+                    (json.dumps({"userSettings": {"globalPermissionGrants": ["command(*)"]}}),
+                     "UNREADABLE"),
+                    (json.dumps({"userSettings": {"globalPermissionGrants": {"allow": "x"}}}),
+                     "UNREADABLE"),
+                    (json.dumps({"userSettings": []}), "UNREADABLE"),
+                    ("{not json", "UNREADABLE")):
+                path.write_text(body)
+                before = path.read_bytes()
+                self.assertIn(reason, agy._shared_config_hold(path) or "", body)
+                self.assertEqual(path.read_bytes(), before)  # never rewritten
+
+    def test_antigravity_cli_project_grants_are_refused(self):
+        # Shapes of ~/.gemini/config/projects/*.json seen on a live Windows host (#219,
+        # Codex review on #224): each project keeps its own permissionGrants layer.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "default-cli-project.json")
+            self.assertIsNone(agy._project_hold(path))  # absent: not created yet, no grants
+            for body in ({"id": "default-cli-project", "name": "CLI Project",
+                          "projectResources": {}},
+                         {"permissionGrants": {"v2Migrated": True}, "settings": {}},
+                         {"permissionGrants": {"permissionGrants": {}, "v2Migrated": True},
+                          "settings": {"artifactReviewMode": "x",
+                                       "toolPermission": "proceed-in-sandbox"}}):
+                path.write_text(json.dumps(body))
+                self.assertIsNone(agy._project_hold(path), body)
+            for body, reason in (
+                    (json.dumps({"permissionGrants": {"permissionGrants": {
+                        "allow": ["command(git)"]}}}), "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"permissionGrants": {"x": {}}}}),
+                     "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"allow": []}}), "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"v2Migrated": "yes"}}), "ALLOW_RULES"),
+                    (json.dumps({"settings": {"toolPermission": "always-proceed"}}),
+                     "TOO_BROAD"),
+                    (json.dumps({"settings": {
+                        "nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW"}}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
+                    (json.dumps({"permissionGrants": ["command(*)"]}), "UNREADABLE"),
+                    (json.dumps({"settings": []}), "UNREADABLE"),
+                    (json.dumps([]), "UNREADABLE"),
+                    ("{not json", "UNREADABLE")):
+                path.write_text(body)
+                before = path.read_bytes()
+                self.assertIn(reason, agy._project_hold(path) or "", body)
+                self.assertEqual(path.read_bytes(), before)  # never rewritten
+        self.assertEqual(agy.PROJECT_CONFIG_PATH.name, agy.CLI_PROJECT_ID + ".json")
+
+    def test_antigravity_malformed_tool_permission_holds_instead_of_raising(self):
+        # Codex review on #224: an unhashable value raised TypeError after the job was claimed.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "settings.json")
+            for hold, shape in ((agy._settings_hold, lambda v: {"toolPermission": v}),
+                                (agy._shared_config_hold,
+                                 lambda v: {"userSettings": {"toolPermission": v}}),
+                                (agy._project_hold, lambda v: {"settings": {"toolPermission": v}})):
+                for value in (["request-review"], {"x": 1}, 1, None):
+                    with self.subTest(hold=hold.__name__, value=value):
+                        path.write_text(json.dumps(shape(value)))
+                        self.assertIn("TOO_BROAD", hold(path) or "")
+
+    def test_antigravity_unknown_outside_workspace_policy_fails_closed(self):
+        # Only the value seen live as "require review" passes; anything else holds in
+        # every settings file agy reads, so a new or renamed enum can never fail open.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "settings.json")
+            checks = ((agy._settings_hold, lambda v: {"nonWorkspaceFileAccessPolicy": v}),
+                      (agy._shared_config_hold,
+                       lambda v: {"userSettings": {"nonWorkspaceFileAccessPolicy": v}}),
+                      (agy._project_hold,
+                       lambda v: {"settings": {"nonWorkspaceFileAccessPolicy": v}}))
+            for hold, shape in checks:
+                path.write_text(json.dumps(shape("AGENT_SETTING_POLICY_REQUEST_REVIEW")))
+                self.assertIsNone(hold(path), hold.__name__)
+                for value in ("AGENT_SETTING_POLICY_ALWAYS_PROCEED",
+                              "AGENT_SETTING_POLICY_AUTO_APPROVE",
+                              "AGENT_SETTING_POLICY_UNSPECIFIED", "PERMIT", "", 1,
+                              ["AGENT_SETTING_POLICY_REQUEST_REVIEW"]):
+                    with self.subTest(hold=hold.__name__, value=value):
+                        path.write_text(json.dumps(shape(value)))
+                        self.assertIn("NON_WORKSPACE_ACCESS_ALLOWED", hold(path) or "")
 
     def test_antigravity_fails_closed_where_os_sandbox_is_unavailable_or_unknown(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -719,18 +843,29 @@ class AutopilotRunnerTests(unittest.TestCase):
         self.assertIn("HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE", result["reason"])
         self.assertEqual(self.job()["state"], "BLOCKED")
 
-    def test_antigravity_result_needs_success_and_explicit_empty_denials(self):
+    def test_antigravity_result_needs_success_and_no_denials(self):
         ok = {"status": "SUCCESS", "denied_actions": []}
+        # Envelopes recorded from live agy 1.5.25 on Windows (#219): a clean run omits
+        # denied_actions; a denied terminal command lists it while status stays SUCCESS.
+        live_clean = {"conversation_id": "c", "status": "SUCCESS", "response": "done",
+                      "duration_seconds": 17.1, "num_turns": 1, "usage": {}}
+        live_denied = {**live_clean, "response": "",
+                       "denied_actions": [{"action": "command", "display_name": "Bash"}]}
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "events.json")
-            for body in ("not JSON", "[]", json.dumps({"status": "SUCCESS"}),
+            for body in ("not JSON", "[]", json.dumps({"denied_actions": []}),
                          json.dumps({**ok, "status": "ERROR"}),
+                         json.dumps({**live_clean, "status": "ERROR"}),
                          json.dumps({**ok, "denied_actions": ["run_command"]}),
-                         json.dumps({**ok, "denied_actions": None})):
+                         json.dumps({**ok, "denied_actions": None}),
+                         json.dumps({**ok, "denied_actions": ""}),
+                         json.dumps({**ok, "denied_actions": {}}),
+                         json.dumps(live_denied)):
                 path.write_text(body)
                 self.assertFalse(agy._antigravity_completed(path), body)
-            path.write_text(json.dumps(ok, indent=2))
-            self.assertTrue(agy._antigravity_completed(path))
+            for body in (ok, live_clean):
+                path.write_text(json.dumps(body, indent=2))
+                self.assertTrue(agy._antigravity_completed(path), body)
 
     def test_antigravity_provider_runs_through_same_scope_review(self):
         def launch(work, prompt, logs, executable):
