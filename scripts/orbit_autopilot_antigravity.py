@@ -60,6 +60,12 @@ MIN_WINDOWS_SANDBOX_BUILD = 26100
 MIN_WINDOWS_AUGUST_2026_UBR = {26100: 9106, 26200: 9106}
 
 
+def _unsafe_tool_permission(settings):
+    # A list or object here must hold, not raise: run_once has already claimed the job.
+    value = settings.get("toolPermission", "request-review")
+    return not isinstance(value, str) or value not in SAFE_TOOL_PERMISSIONS
+
+
 def _non_workspace_hold(settings, where):
     policy = settings.get("nonWorkspaceFileAccessPolicy")
     if policy is not None and (not isinstance(policy, str)
@@ -80,7 +86,7 @@ def _settings_hold(path=None):
         settings = None
     if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict):
         return "HOLD_ANTIGRAVITY_SETTINGS_UNREADABLE: cannot verify tool permissions"
-    if settings.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+    if _unsafe_tool_permission(settings):
         return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: set toolPermission to "
                 "proceed-in-sandbox or request-review")
     if settings.get("permissions", {}).get("allow"):
@@ -111,7 +117,7 @@ def _shared_config_hold(path=None):
         return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: ~/.gemini/config/config.json has "
                 + str(len(grants["allow"])) + " global permission grant(s); remove them "
                 "for an unattended worker")
-    if user.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+    if _unsafe_tool_permission(user):
         return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: shared toolPermission "
                 "must be request-review, proceed-in-sandbox or strict")
     return _non_workspace_hold(user, "Antigravity's")
@@ -145,7 +151,7 @@ def _project_hold(path=None):
         return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: Antigravity CLI project "
                 + CLI_PROJECT_ID + " has stored permission grants; remove them "
                 "for an unattended worker")
-    if settings.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+    if _unsafe_tool_permission(settings):
         return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: CLI project toolPermission "
                 "must be request-review, proceed-in-sandbox or strict")
     return _non_workspace_hold(settings, "the CLI project's")

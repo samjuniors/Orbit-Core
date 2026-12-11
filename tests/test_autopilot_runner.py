@@ -750,6 +750,19 @@ class AutopilotRunnerTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), before)  # never rewritten
         self.assertEqual(agy.PROJECT_CONFIG_PATH.name, agy.CLI_PROJECT_ID + ".json")
 
+    def test_antigravity_malformed_tool_permission_holds_instead_of_raising(self):
+        # Codex review on #224: an unhashable value raised TypeError after the job was claimed.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "settings.json")
+            for hold, shape in ((agy._settings_hold, lambda v: {"toolPermission": v}),
+                                (agy._shared_config_hold,
+                                 lambda v: {"userSettings": {"toolPermission": v}}),
+                                (agy._project_hold, lambda v: {"settings": {"toolPermission": v}})):
+                for value in (["request-review"], {"x": 1}, 1, None):
+                    with self.subTest(hold=hold.__name__, value=value):
+                        path.write_text(json.dumps(shape(value)))
+                        self.assertIn("TOO_BROAD", hold(path) or "")
+
     def test_antigravity_unknown_outside_workspace_policy_fails_closed(self):
         # Only the value seen live as "require review" passes; anything else holds in
         # every settings file agy reads, so a new or renamed enum can never fail open.
