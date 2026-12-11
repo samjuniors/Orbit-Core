@@ -10,10 +10,21 @@ const PROJECT_MARKERS = [
   "AGENTS.md", "CLAUDE.md",
 ];
 
+function canonicalPath(target) {
+  const resolved = path.resolve(target || process.cwd());
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 function findProjectRoot(cwd) {
-  let current = path.resolve(cwd || process.cwd());
+  let current = canonicalPath(cwd);
   for (let depth = 0; depth < 8; depth += 1) {
-    if (PROJECT_MARKERS.some((marker) => fs.existsSync(path.join(current, marker)))) return current;
+    if (PROJECT_MARKERS.some((marker) => fs.existsSync(path.join(current, marker)))) {
+      return canonicalPath(current);
+    }
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;
@@ -33,10 +44,14 @@ function shouldInject(prompt, hasProject) {
   if (!action) return false;
 
   const quickEdit = /\b(typo|spelling|grammar|punctuation|formatting|format this|rename (?:one|a|this) variable)\b/i.test(text) &&
-    !/\b(and|then|also|plus|tests?|docs?)\b/i.test(text);
+    !/\b(and|then|also|plus)\b/i.test(text);
   if (quickEdit) return false;
 
-  const multiSignal = /\b(multi[- ]file|multiple files|across (?:files|modules|packages)|feature|refactor|migrat|upgrade|integration|workflow|architecture|handoff|checkpoint|tests?|test suite|readme|documentation|docs|ci|release|security|package|deploy|config(?:uration)?|(?:new|fresh)\s+(?:software\s+)?(?:project|app|application|repo|repository)|application|website|api|service|desktop|mobile|authentication|database|schema|end[- ]to[- ]end|pull request|\bpr\b)\b/i.test(text);
+  const singleFileEdit = /\b(?:this|one|a|the)\s+(?:single\s+)?(?:file|line|test(?:\s+name)?|readme(?:\s+title)?|doc(?:ument)?|comment|string)\b/i.test(text) &&
+    !/\b(and|then|also|plus|multi[- ]file|multiple files|across\b|feature|refactor|migrat|upgrade|integration|workflow|architecture)\b/i.test(text);
+  if (singleFileEdit) return false;
+
+  const multiSignal = /\b(multi[- ]file|multiple files|across (?:files|modules|packages)|feature|refactor|migrat|upgrade|integration|workflow|architecture|handoff|checkpoint|test suite|ci|release|security|package|deploy|config(?:uration)?|(?:new|fresh)\s+(?:software\s+)?(?:project|app|application|repo|repository)|application|website|api|service|desktop|mobile|authentication|database|schema|end[- ]to[- ]end|pull request|\bpr\b)\b/i.test(text);
   const debugSignal = /\b(debug|fix|repair)\b/i.test(text) && /\b(error|traceback|stack|failing|failed|failure|crash|bug)\b/i.test(text);
   const resumeSignal = /\b(continue|resume|pick up|carry on)\b/i.test(text);
   const actionCount = (text.match(/\b(add|implement|build|create|start|scaffold|debug|fix|refactor|review|migrate|upgrade|integrate|extend|resume|continue|maintain|audit|release|redesign|optimize|repair|update|test|document)\b/gi) || []).length;
@@ -48,7 +63,7 @@ function shouldInject(prompt, hasProject) {
 function makeHookOutput(input) {
   if (input && input.agent_id) return null;
   const prompt = typeof input?.prompt === "string" ? input.prompt : "";
-  const cwd = path.resolve(typeof input?.cwd === "string" && input.cwd ? input.cwd : process.cwd());
+  const cwd = canonicalPath(typeof input?.cwd === "string" && input.cwd ? input.cwd : process.cwd());
   const projectRoot = findProjectRoot(cwd);
   const isNewProject = /\b(new|fresh)\s+(?:software\s+)?(?:project|app|application|repo|repository)\b/i.test(prompt);
   const root = projectRoot || (isNewProject ? cwd : null);
@@ -80,4 +95,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { findProjectRoot, shouldInject, makeHookOutput };
+module.exports = { canonicalPath, findProjectRoot, shouldInject, makeHookOutput };

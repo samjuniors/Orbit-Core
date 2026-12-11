@@ -8,10 +8,11 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const hookPath = path.resolve(__dirname, "../source/claude-code/hooks/orbit-auto-route.js");
-const { findProjectRoot, shouldInject, makeHookOutput } = require(hookPath);
+const { canonicalPath, findProjectRoot, shouldInject, makeHookOutput } = require(hookPath);
 
 function withProject(callback) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-auto-route-"));
+  const raw = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-auto-route-"));
+  const root = canonicalPath(raw);
   fs.mkdirSync(path.join(root, ".git"));
   try {
     callback(root);
@@ -44,15 +45,17 @@ test("honors explicit Orbit opt-outs", () => {
   assert.equal(shouldInject("No Orbit: update README docs.", true), false);
 });
 
-test("skips one-file edits and factual questions", () => {
+test("skips one-file edits, single test/docs edits, and factual questions", () => {
   assert.equal(shouldInject("Fix a typo in README.", true), false);
+  assert.equal(shouldInject("Update the README title.", true), false);
+  assert.equal(shouldInject("Update one test name.", true), false);
   assert.equal(shouldInject("Change the greeting string in cli.py.", true), false);
   assert.equal(shouldInject("What does the CLI entry point do?", true), false);
   assert.equal(shouldInject("How do I add a config file?", true), false);
 });
 
 test("adds context when starting a new project or app in an empty folder", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-new-project-"));
+  const root = canonicalPath(fs.mkdtempSync(path.join(os.tmpdir(), "orbit-new-project-")));
   try {
     for (const prompt of ["Start a new project.", "Create a new app."]) {
       const output = makeHookOutput({ cwd: root, prompt });
@@ -67,7 +70,7 @@ test("adds context when starting a new project or app in an empty folder", () =>
 });
 
 test("disambiguates project keys for directories with the same basename", () => {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-same-name-"));
+  const parent = canonicalPath(fs.mkdtempSync(path.join(os.tmpdir(), "orbit-same-name-")));
   const a = path.join(parent, "a", "api");
   const b = path.join(parent, "b", "api");
   fs.mkdirSync(path.join(a, ".git"), { recursive: true });
@@ -80,6 +83,31 @@ test("disambiguates project keys for directories with the same basename", () => 
     assert.notEqual(keyA, keyB);
     assert.match(keyA, /^api-[0-9a-f]{8}$/);
     assert.match(keyB, /^api-[0-9a-f]{8}$/);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("canonicalizes symlinked project roots before routing", (t) => {
+  const parent = canonicalPath(fs.mkdtempSync(path.join(os.tmpdir(), "orbit-symlink-root-")));
+  const realRoot = path.join(parent, "real-repo");
+  const linkRoot = path.join(parent, "link-repo");
+  fs.mkdirSync(path.join(realRoot, ".git"), { recursive: true });
+  try {
+    fs.symlinkSync(realRoot, linkRoot, "dir");
+  } catch (err) {
+    fs.rmSync(parent, { recursive: true, force: true });
+    if (err && (err.code === "EPERM" || err.code === "EACCES")) {
+      t.skip("Directory symlinks require elevated privilege on this host");
+      return;
+    }
+    throw err;
+  }
+  try {
+    assert.equal(findProjectRoot(linkRoot), realRoot);
+    const output = makeHookOutput({ cwd: linkRoot, prompt: "Add an API feature and tests." });
+    assert.ok(output);
+    assert.ok(output.hookSpecificOutput.additionalContext.includes("project_root is " + realRoot + " "));
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }
