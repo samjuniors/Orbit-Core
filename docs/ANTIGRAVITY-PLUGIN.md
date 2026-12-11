@@ -1,4 +1,4 @@
-# Antigravity native plugin — v0.26.0 development candidate
+# Antigravity native plugin — v0.34.0 development candidate (2026-12-02)
 
 **Status:** source implementation and disposable verification only. This is **NOT** a published release or production-certified installer. Existing v0.25.1 installations remain supported. [Product integration research](https://app.notion.com/p/4074f681d488816e9fe7f4504982c948) · [Release gates](RELEASE-ACCEPTANCE-v0.26.0.md)
 
@@ -8,8 +8,8 @@ A single `orbit-core` Antigravity plugin contains:
 
 - The selectable Orbit lead agent (`mainAgent: true`, `subagent: false`) and 12 explicitly subagent-only specialist profiles.
 - A compact `orbit` skill and all original workflow references, loaded on demand rather than injecting an oversized prompt.
-- The canonical local Python Orbit stdio MCP runtime (42 development tools) in `runtime/`; `mcp_config.json` registers it as `orbit-core-plugin`.
-- **No cloud MCP endpoint, always-on service, downloaded Python runtime, hooks, third-party model or user data.** The host starts the Python process as needed. A supported Python installation must be available on PATH.
+- The canonical local Python Orbit stdio MCP runtime (59 tools on the v0.34.0 candidate head) in `runtime/`; `mcp_config.json` declares the server key `orbit-core-mcp`. Antigravity namespaces plugin-bundled MCP server identifiers as `<plugin-name>_<server-key>`, so the lead agent refers to the actual host server as `orbit-core_orbit-core-mcp`.
+- **No cloud MCP endpoint, always-on service, downloaded Python runtime, hooks, third-party model or user data.** The host starts the Python process as needed. A supported Python installation and the `python` command must be available on PATH; `python3`-only environments are not yet covered by the single cross-platform `command` entry and require a separately validated launcher/host configuration.
 - The packaged main-agent references are rewritten for plugin-local skill and server names; canonical standalone agent files remain unchanged.
 
 `python scripts/build_release.py --verify` creates `dist/Orbit-Antigravity-Plugin-v0.26.0.zip` and its SHA256 sidecar alongside the universal setup ZIP and Claude Desktop MCPB. The standalone command `python scripts/build_antigravity_plugin.py` also creates a new versioned plugin ZIP, but **refuses to overwrite an existing one**; the release builder verifies existing content rather than silently replacing it.
@@ -45,7 +45,7 @@ agy plugin validate --strict "PATH_TO_EXTRACTED/orbit-core"
 python -m unittest discover -s tests -p test_antigravity_plugin.py -v
 ```
 
-Strict validation reports the plugin's agents/skills/MCP inventory, not whether a signed-in host can invoke them. Test a disposable project with a separate host profile/workspace before giving the package access to real work. The full release acceptance requires UI selection of Orbit as primary agent, genuine authorized `invoke_subagent`, child lifecycle/permission-denial, native `/browser` routing, 42-tool discovery, reliable SQLite recovery, backups and rollback. **Do not claim these pass based only on validator or unit-test output.**
+The repository's unit tests verify deterministic packaging and local stdio startup, but do not run Google's `agy plugin validate --strict` or prove a signed-in host can invoke the agents/tools. Record strict CLI validation as NOT VERIFIED until it is run against this exact extracted candidate with the supported Antigravity CLI. Then test a disposable project with a separate host profile/workspace before giving the package access to real work. The full release acceptance requires UI selection of Orbit as primary agent, genuine authorized `invoke_subagent`, child lifecycle/permission-denial, native `/browser` routing, 42-tool discovery, reliable SQLite recovery, backups and rollback. **Do not claim these pass based only on validator or unit-test output.**
 
 ## Compatibility limits
 

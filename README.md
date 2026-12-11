@@ -8,10 +8,10 @@
 
 Orbit connects to the coding environment you already use. It helps turn requirements into an approved plan, coordinate specialist work, track progress, retain concise project context, and resume from the last checkpoint—without replacing your IDE or choosing an external model for you.
 
-**[Get started](#quick-start) · [How it works](#how-it-works) · [Documentation](#documentation) · [Roadmap](docs/NEXT-VERSION.md) · [Releases](https://github.com/samjuniors/Orbit-Core/releases)**
+**[Get started](#quick-start) · [Claude Code plugin](#claude-code-install-as-a-plugin) · [How it works](#how-it-works) · [Documentation](#documentation) · [AI agent handoff](docs/AGENT-HANDOFF.md) · [Roadmap](docs/NEXT-VERSION.md) · [Releases](https://github.com/samjuniors/Orbit-Core/releases)**
 
 > [!IMPORTANT]
-> **Publication and safety:** See the [GitHub Releases page](https://github.com/samjuniors/Orbit-Core/releases) for the current published version and verified downloads. Published packages have separate stable/prerelease channels. **v0.31.0 is a published prerelease**, not a production certification; a stable-channel label is also not a security or production certificate. Check the individual release notes and [current Swarm acceptance record](docs/SWARM-ENGINEERING-ACCEPTANCE.md) for genuine IDE permissions, installation/rollback, security and cross-device limitations. Orbit does not infer live-host acceptance from green CI.
+> **Publication and safety:** See the [GitHub Releases page](https://github.com/samjuniors/Orbit-Core/releases) for the current published releases, channel tags (stable vs. prerelease), and verified `.sha256` downloads. A prerelease is not a production certification, and a stable-channel label is not a security or production certificate either. Check the individual release notes and [v0.34.0 release acceptance record](docs/RELEASE-ACCEPTANCE-v0.34.0.md) for genuine IDE permissions, installation/rollback, security and cross-device limitations. Orbit does not infer live-host acceptance from green CI.
 
 ## Why Orbit Core?
 
@@ -44,6 +44,9 @@ Orbit does **not** provide its own LLM, silently install AI providers, launch ba
 
 ## Quick start
 
+> [!TIP]
+> **Using Claude Code?** The quickest path is one command: `/plugin install orbit-core --marketplace samjuniors/Orbit-Core`. See [Claude Code: install as a plugin](#claude-code-install-as-a-plugin).
+
 ### One Universal Setup for your coding hosts
 
 **Recommended for most users:** Download the latest **published** `ORBIT-Universal-Setup-vX.Y.Z.zip` and its `.sha256` file from **[GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases)**. Verify the ZIP checksum, extract it and open **`Orbit Setup.cmd`** (Windows) or **`python3 orbit_setup.py`** (macOS/Linux). Select one or more supported hosts, choose **This computer** or **One project**, review the exact file changes, then approve. Restart your IDE and verify that the Orbit MCP actually connects.
@@ -52,57 +55,75 @@ This one package can configure **Antigravity, Codex, Claude Code and VS Code** t
 
 **Requirements:** Python 3.10–3.13 (Windows: 3.12 recommended); no administrator permissions or `pip install` required for Orbit's core local MCP server. The Windows graphical setup additionally needs Tkinter. Installation applies to your **current OS account**, not all computer accounts.
 
-### Windows PowerShell and CLI — versioned setup
+### Claude Code: install as a plugin
 
-From the extracted Universal Setup folder, preview first, then explicitly apply:
+In Claude Code (2.1.275 or later), install Orbit Core straight from this repository, no ZIP needed:
 
-```powershell
-py -3.12 orbit_setup.py install --scope machine --hosts antigravity codex
-py -3.12 orbit_setup.py install --scope machine --hosts antigravity codex --apply
+```text
+/plugin install orbit-core --marketplace samjuniors/Orbit-Core
 ```
 
-Select only the hosts you use. Choose `--scope project --project "C:\full\path\to\project"` for a single project. These commands use the **version of the downloaded and verified ZIP**, not the latest `main` source. They do not modify saved SQLite memory or unrelated MCP entries.
+On older versions, add the marketplace first, then install:
 
-After one successful installation, the persistent launcher can check and install newer **published stable** releases without repeatedly downloading ZIPs manually:
+```text
+/plugin marketplace add samjuniors/Orbit-Core
+/plugin install orbit-core@orbit-core
+```
+
+To sync to a newer version later, run `/plugin marketplace update orbit-core`, then choose **Update now** for Orbit Core in `/plugin` (Installed tab). You can also turn on auto-update for the `orbit-core` marketplace in `/plugin` (Marketplaces tab). Restart Claude Code after an update so the MCP server reloads.
+
+The plugin adds the Orbit workflow skill, 15 specialist agents and the local Orbit MCP server (`orbit-core-mcp`). It needs **Python 3.10–3.13 on `PATH` as `python`**. On Windows, if `python` opens the Microsoft Store (the App execution alias), set the user environment variable `ORBIT_PYTHON` to your Python executable, for example `C:\Users\you\AppData\Local\Python\pythoncore-3.12-64\python.exe`, then restart claude code. It uses the same local database as other Orbit installs: `%LOCALAPPDATA%\OrbitCore\memory.sqlite3` on Windows, `~/.local/share/orbit-core/memory.sqlite3` elsewhere. The plugin tracks the published version on `main`. Use either the plugin or the Universal Setup's Claude Code option, not both, to avoid two Orbit MCP registrations.
+
+### Installation from PowerShell or a terminal
+
+From the **verified, extracted Universal Setup ZIP**, you can use its installer without opening the GUI. First preview the exact target-file plan, then apply only after reviewing it:
 
 ```powershell
+# Run inside the extracted Universal Setup folder on Windows:
+py -3.12 .\orbit_setup.py install --scope machine --hosts antigravity codex
+py -3.12 .\orbit_setup.py install --scope machine --hosts antigravity codex --apply
+```
+
+Select only the hosts you use. For one existing project use `--scope project --project "C:\full\path\to\project"`. On macOS/Linux, run the same `orbit_setup.py` commands with a supported `python3`. The installer doesn't install an IDE or model, delete SQLite memory or replace unrelated MCP entries.
+
+Since v0.31.0, the ZIP also includes `Orbit.ps1` and a release-aware CLI. To install an **exact published prerelease** such as v0.32.0, rather than the older stable-channel release, specify both its channel and version:
+
+```powershell
+# Inside the extracted, checksum-verified v0.32.0 ZIP:
+.\Orbit.ps1 install --channel candidate --version 0.32.0 --hosts antigravity codex
+.\Orbit.ps1 install --channel candidate --version 0.32.0 --hosts antigravity codex --apply
+```
+
+If PowerShell's local-script policy blocks `Orbit.ps1`, use `py -3.12 .\orbit_cli.py` with the same arguments. Do **not** weaken the machine's script policy. The release-aware command downloads the selected published package and verifies its ZIP and matching `.sha256` sidecar **before executing the installer**.
+
+### Update an existing installation
+
+**Easiest on Windows:** double-click `%USERPROFILE%\.orbit-universal\bin\Orbit Update Manager.cmd`, choose **Stable** or **Candidate**, your existing hosts and scope, then review and approve the update. This launcher is installed once and does not require downloading a new setup ZIP each time.
+
+**PowerShell:** use the permanent launcher from **any directory** (for CMD, omit the leading `&`):
+
+```powershell
+& "$HOME\.orbit-universal\bin\orbit.cmd" status
 & "$HOME\.orbit-universal\bin\orbit.cmd" doctor
-& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel stable --check
-& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel stable
-& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel stable --apply
+& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel candidate --check
+& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel candidate --hosts antigravity codex
+& "$HOME\.orbit-universal\bin\orbit.cmd" update --channel candidate --hosts antigravity codex --apply
 ```
 
-If PowerShell's local-script policy blocks `Orbit.ps1` (included since v0.31.0), use `py -3.12 orbit_cli.py` with the same arguments from the verified ZIP; do not weaken global execution policy.
+- `stable` is the **default** published release channel; `candidate` explicitly opts into published prereleases. Always check [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases) for the live stable and prerelease versions. The updater will not silently downgrade an installed newer prerelease. From v0.32.0, a stable-channel `--check` against a newer installed prerelease just reports the older release and changes nothing. **v0.31.0 installs only:** that check can instead show a downgrade-block error, still with no changes; use `--channel candidate` to check your prerelease track.
+- `--check` reads release metadata only. Without `--apply`, the update CLI verifies a package but does **not execute** downloaded installer code. It does **not** show the precise target-file change plan until the selected release installer runs; for that plan without writing files, run the verified ZIP's `orbit_setup.py install` or `update` **without** `--apply`.
+- `--apply` runs the selected checksum-verified published installer and makes only the selected host/scope changes with backup/customization guards. Save work first; restart the host IDE afterward and check the actual MCP response. GitHub checksums verify published bytes, **not independent publisher signing**.
 
-The `--check` action reads metadata only; without `--apply`, an update downloads and validates its ZIP but **does not execute downloaded code**. `--apply` is an explicit authorization to execute the verified release installer and change selected host files. Backups protect recognized originals; unknown customizations require review. Restart the IDE afterward.
-
-For **v0.30.0 scoped uninstall**, return to its extracted, checksum-verified ZIP:
+**Scoped uninstall (v0.32.0 example; v0.31.0 and later):** preview first, then apply only if you really want to remove Orbit from the selected host:
 
 ```powershell
-py -3.12 orbit_setup.py uninstall --scope machine --hosts antigravity codex
-py -3.12 orbit_setup.py uninstall --scope machine --hosts antigravity codex --apply
+& "$HOME\.orbit-universal\bin\orbit.cmd" uninstall --channel candidate --version 0.32.0 --hosts codex
+& "$HOME\.orbit-universal\bin\orbit.cmd" uninstall --channel candidate --version 0.32.0 --hosts codex --apply
 ```
 
-Uninstall removes selected Orbit host integrations, retaining shared runtime, project files, SQLite memory, checkpoints and unrelated MCP services. It is **not** the destructive `clean` command.
+Uninstall removes the selected Orbit integration, **not** SQLite memory, project checkpoints or unrelated MCP servers. Older installations such as v0.30.0 can use the scoped `orbit_setup.py uninstall` from their original checksum-verified ZIP. Do not use the destructive `clean` command for normal uninstall.
 
-### Release-aware single CLI (v0.31.0 and later)
-
-The **v0.31.0 Universal Setup ZIP** includes a single `orbit` launcher for **install, update, and scoped uninstall**. It defaults to published **stable** releases; `--version X.Y.Z` pins an exact published release, and `--channel candidate` opts into an available prerelease. The ZIP also provides **`Orbit.ps1`** for PowerShell. These commands are **not included in the immutable v0.30.0 ZIP**. Use the published, checksum-verified v0.31.0 package:
-
-```powershell
-# From a verified v0.31.0 Universal Setup ZIP:
-.\Orbit.ps1 install --hosts antigravity codex
-.\Orbit.ps1 install --hosts antigravity codex --apply
-
-# After installing v0.31.0, from any PowerShell directory:
-& "$HOME\.orbit-universal\bin\orbit.cmd" update --check
-& "$HOME\.orbit-universal\bin\orbit.cmd" update --version X.Y.Z --hosts antigravity codex
-& "$HOME\.orbit-universal\bin\orbit.cmd" uninstall --version X.Y.Z --hosts codex
-```
-
-Each action remains **preview-first** and requires `--apply` to change files. A pinned version must exist on the selected published channel; no floating `main` source, hidden downgrades, automatic model installation or silent project-data erasure.
-
-For contributors testing development source, clone `main` separately. `orbit_setup.py update` in a source checkout means **reapply local checkout files**, **not** fetch a GitHub Release. Details: [Release quick start](docs/RELEASE-QUICKSTART.md) and [update experience](docs/UPDATE-EXPERIENCE.md).
+For details, see [Release quick start](docs/RELEASE-QUICKSTART.md), [installation options](docs/MCP-INSTALLATION-OPTIONS.md) and [update experience](docs/UPDATE-EXPERIENCE.md). A development/source-checkout `orbit_setup.py update` reapplies local files: it does **not** fetch GitHub Releases.
 
 **Confirm live connectivity:** In your IDE, ask Orbit to call `orbit_project_scan` and report its running version and tool inventory. A config file alone is not proof that the MCP process reconnected.
 
@@ -152,7 +173,7 @@ host differences and acceptance criteria, read
 | --- | --- | --- |
 | **Antigravity** | Orbit agents, skills and local stdio MCP | Host-controlled, only when a native delegation tool is actually available |
 | **Codex** | Orbit skill/guidance and local stdio MCP | Host-controlled, only when supported and authorized |
-| **Claude Code** | Orbit skill, specialist profiles and local stdio MCP | Host-controlled, only when supported and authorized |
+| **Claude Code** | Orbit skill, specialist agents and local stdio MCP, via the [`/plugin` marketplace](#claude-code-install-as-a-plugin) or the Universal Setup | Host-controlled, only when supported and authorized |
 | **VS Code** | MCP configuration where supported by the active extension/host | No universal native delegation guarantee |
 | **Claude Desktop** | Separate published `.mcpb` extension | MCP access is **not** Claude Code subagent execution |
 
@@ -208,7 +229,7 @@ The CI matrix covers Ubuntu with Python **3.10–3.13** and Windows with Python 
 | [Security](SECURITY.md) | Threat boundaries, approval caveats and known gaps |
 | [Roadmap](docs/NEXT-VERSION.md) | M1–M5 implementation and outstanding acceptance gates |
 | [Release and QA checklist](docs/RELEASE-PROCESS.md) | Repeatable checks and automatic publication workflow for every version |
-| [Release acceptance](docs/RELEASE-ACCEPTANCE-v0.31.0.md) | v0.31.0 published prerelease, installed-runtime evidence and remaining host gates |
+| [Release acceptance](docs/RELEASE-ACCEPTANCE-v0.34.0.md) | v0.34.0 release evidence and remaining host gates ([v0.32.0](docs/RELEASE-ACCEPTANCE-v0.32.0.md), [v0.31.0](docs/RELEASE-ACCEPTANCE-v0.31.0.md)) |
 | [Changelog](CHANGELOG.md) | Recorded source and release changes |
 
 ## Security and project status
