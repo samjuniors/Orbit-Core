@@ -17,13 +17,19 @@ class UniversalSetupTests(unittest.TestCase):
         self.addCleanup(self.t.cleanup)
         self.home=Path(self.t.name)/'home'
         self.old=os.environ.get('ORBIT_UNIVERSAL_HOME')
+        self.old_setup=os.environ.get('ORBIT_SETUP_HOME')
         os.environ['ORBIT_UNIVERSAL_HOME']=str(self.home)
+        # Installer also maintains a launcher under user_home(), distinct
+        # from runtime_folder(). Keep all tests away from the real OS home.
+        os.environ['ORBIT_SETUP_HOME']=str(self.home)
         self.addCleanup(self.restore)
         self.project=Path(self.t.name)/'orbit-todo-lab';self.project.mkdir()
 
     def restore(self):
         if self.old is None:os.environ.pop('ORBIT_UNIVERSAL_HOME',None)
         else:os.environ['ORBIT_UNIVERSAL_HOME']=self.old
+        if self.old_setup is None:os.environ.pop('ORBIT_SETUP_HOME',None)
+        else:os.environ['ORBIT_SETUP_HOME']=self.old_setup
 
     def test_prior_edge_qa_candidate_is_safe_for_backed_up_upgrade(self):
         # Previous official c027e73 browser-fix candidate was omitted from
@@ -39,6 +45,41 @@ class UniversalSetupTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(digest, installer.OLD_STOCK_SHA256)
         self.assertNotIn('0' * 64, installer.OLD_STOCK_SHA256)
+
+    def test_published_v031_project_stock_allowlist(self):
+        # Hashes obtained from the immutable v0.31.0 tag's disposable installer.
+        exact = {
+            'COMPONENT-REUSE.md': 'b6879ab36e338af7d9a3292da1a02ab806a79d851ce35a7179930178563f8cf8',
+            'DECISION-ROUTING.md': '2f81e2dcb796a3eb432464a51eb245a068f9e5bc245d7ce2e8379de093c3d802',
+            'DOCS-AND-CONTEXT.md': 'f3fb5178201dd0d7ea73f1897756624eb387d4ce8b767ceebd1630636a6bae4d',
+            'HANDOFF.md': 'f5c9a5933b95a4b12c54a9b00541a9ce0dff491c1f7261c451dc75f291fc2049',
+            'INTELLIGENCE-AND-ROLE-SELECTION.md': 'db68b4ed437d8ebe5373201368b270939d0f96381fd9e926a6c60257c212f48f',
+            'NATIVE-COORDINATION.md': '337a829f64008ddb4faf6981ea454219fc57f8e35075d4ef11a4b6ba02e10e9e',
+            'PRODUCT-KIT-ADOPTION.md': '240c938ea40da8126a56e4adceb59ff5081b4560fdd10a2b9e63ac1aed564d43',
+            'PROJECT-INTAKE.md': 'b45ad9da0a259838c16a84ed8f4f3440973761e9bc1174e82527d10206d8c418',
+            'SKILL.md': '5cc37b7f2c5bb3360383ec6889cb0159f290694f88dbc6bbc9a8fe61d863e6b1',
+            'SOFTWARE-DELIVERY.md': '693f90e5cdf0c05b04210f0cbbb17e8ae478105c03c309a57bc4933addec97cb',
+            'TASK-LIFECYCLE.md': '962e4b027553811e93a0669889f26f84b18d15020dfd7c40604b01a6e1a2ae1b',
+            'orbit_cli.py': 'e402a46c24937b2a15476275cc4799fde9da85f7ea7bc3e94a2eae282433c2ff',
+        }
+        for name, digest in exact.items():
+            with self.subTest(name=name):
+                self.assertIn(digest, installer.OLD_STOCK_SHA256)
+        # Do not broaden matching to digest prefixes or edited user files.
+        self.assertNotIn('0' * 64, installer.OLD_STOCK_SHA256)
+
+    def test_capability_module_supports_isolated_package_import(self):
+        """Repository import must not depend on a prior test modifying sys.path."""
+        cmd = [
+            sys.executable, "-c",
+            "from source.runtime import orbit_capabilities as cap; "
+            "assert callable(cap.select); "
+            "print(cap.__name__)"
+        ]
+        check = subprocess.run(cmd, cwd=str(ROOT), capture_output=True,
+                               text=True, timeout=10)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        self.assertIn("source.runtime.orbit_capabilities", check.stdout)
 
     def test_role_skill_preferences_have_safe_fallback(self):
         from source.runtime import orbit_capabilities as cap
@@ -69,6 +110,10 @@ class UniversalSetupTests(unittest.TestCase):
         self.assertTrue((self.project/'.agents/agents/orbit.md').exists())
         self.assertTrue((self.project/'.claude/agents/orbit-frontend.md').exists())
         self.assertTrue((self.project/'.codex/config.toml').exists())
+        self.assertTrue((self.home/installer.VERSION/'orbit_delivery.py').is_file())
+        # The v0.29 selector runtime must be present in the installed
+        # standalone package, not only available in the source checkout.
+        self.assertTrue((self.home/installer.VERSION/'orbit_skill_plan.py').is_file())
         self.assertEqual(set(c.action for c in installer.plan(self.project,scope='project')),{'SKIP'})
 
     def test_existing_customization_refused(self):
@@ -133,8 +178,8 @@ class UniversalSetupTests(unittest.TestCase):
             self.assertTrue(Path(entry['args'][0]).is_file())
             self.assertTrue(Path(entry['command']).is_file())
             self.assertTrue((installer.runtime_folder()/'orbit_preview.py').is_file())
-        self.assertEqual(len(list((self.project/'.claude/agents').glob('orbit-*.md'))),13)
-        self.assertEqual(len(list((self.project/'.agents/agents').glob('*.md'))),13)
+        self.assertEqual(len(list((self.project/'.claude/agents').glob('orbit-*.md'))),16)
+        self.assertEqual(len(list((self.project/'.agents/agents').glob('*.md'))),16)
 
     def test_mcp_process_and_shared_db(self):
         ch=installer.plan(self.project,['codex'],scope='project');installer.install(ch)
@@ -144,12 +189,18 @@ class UniversalSetupTests(unittest.TestCase):
             lines=''.join(json.dumps(x)+'\n' for x in msgs)
             run=subprocess.run([exe,str(server)],input=lines,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,
                 env={**os.environ,'ORBIT_LOCAL_DB':str(db)},timeout=12)
+            if os.environ.get('ORBIT_MCP_STRESS_LOGS') == '1':
+                print(f'[mcp-child] returncode={run.returncode}', file=sys.stderr)
+                if run.stderr:
+                    print('[mcp-child stderr begin]', file=sys.stderr)
+                    print(run.stderr, file=sys.stderr, end='' if run.stderr.endswith(chr(10)) else chr(10))
+                    print('[mcp-child stderr end]', file=sys.stderr)
             self.assertEqual(run.returncode,0,run.stderr)
             return [json.loads(x) for x in run.stdout.splitlines()]
         def req(i,method,params=None):return {'jsonrpc':'2.0','id':i,'method':method,'params':params or {}}
         def call(i,name,args):return req(i,'tools/call',{'name':name,'arguments':args})
         initial=rpc([req(1,'initialize',{'protocolVersion':'2025-11-25'}),req(2,'tools/list')])
-        self.assertEqual(len(initial[1]['result']['tools']),42)
+        self.assertEqual(len(initial[1]['result']['tools']),59)
         def tooldata(r):return json.loads(r['result']['content'][0]['text'])
         save_args={'project':'orbit-todo-lab','key':'goal','kind':'decision','summary':'Local SQLite API, no cloud sync','source':'test','confirm_write':True}
         result=rpc([call(3,'orbit_memory_save',save_args)])[0]

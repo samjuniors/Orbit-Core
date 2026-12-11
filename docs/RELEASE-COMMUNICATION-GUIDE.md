@@ -69,12 +69,12 @@ while meeting the owner's need to keep coding during slow host tests.
 
 ```text
 main (reviewed, integrated source; may be ahead of last public release)
-  ├── release/v0.26.0-candidate  → version freeze / QA / only critical fixes
+  ├── release/vX.Y.Z-candidate  → version freeze / QA / only critical fixes
   ├── feat/new-work-A           → independent future work keeps moving
   └── feat/new-work-B           → independent future work keeps moving
 
 PASS + owner signoff → merge release PR → main
-                   → publish exact tested main commit as immutable v0.26.0
+                   → publish exact tested main commit as immutable vX.Y.Z
                    → verify GitHub Release and checksums
 ```
 
@@ -107,14 +107,14 @@ PASS + owner signoff → merge release PR → main
 
 ## Example lifecycle (Orbit Core; illustrative only)
 
-- `0.26.0`: development source already on main; release remains **HOLD**
+- `X.Y.Z`: development source already on main; release remains **HOLD**
   for outstanding real-host and migration/security acceptance.
-- Candidate stabilization could use `release/v0.26.0-candidate` **after**
+- Candidate stabilization could use `release/vX.Y.Z-candidate` **after**
   its release scope, accepted base, requirements and support matrix are
   frozen; this document does not create or approve it.
 - New independent work can use `feat/*` branches meanwhile. Do not merge
   changes meant only for a later version into main before publishing
-  `v0.26.0` using the **current** main-only release workflow.
+  `vX.Y.Z` using the **current** main-only release workflow.
 - `NEXT_VERSION` is planning metadata and does not authorize publication.
 
 ## Human-facing writing guidelines

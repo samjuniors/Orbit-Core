@@ -14,12 +14,19 @@ import time
 import urllib.request
 from pathlib import Path
 
-REPO = "samjuniors/Orbit-Core-MCP"
+REPO = "samjuniors/Orbit-Core"
 RELEASES = "https://api.github.com/repos/" + REPO + "/releases?per_page=100"
 SEMVER = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 MAX_RESPONSE = 2_000_000
 _LOCK = threading.Lock()
+_BACKGROUND_LOCK = threading.Lock()
+# Held only for the final cancellation check and the decision to write, never
+# across file I/O, so shutdown cannot be blocked by a stalled cache filesystem.
+_COMMIT_GATE = threading.Lock()
+_BACKGROUND_THREAD = None
+_BACKGROUND_STOP = None
+BACKGROUND_JOIN_TIMEOUT_SECONDS = 8.5
 
 
 def _semver(s):
@@ -32,9 +39,16 @@ def enabled():
     return os.environ.get("ORBIT_UPDATE_CHECK", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
+def auto_check_enabled():
+    """Whether startup metadata checks are enabled; manual refresh uses enabled()."""
+    return enabled() and os.environ.get("ORBIT_UPDATE_AUTO_CHECK", "1").strip().lower() not in {
+        "0", "false", "no", "off"
+    }
+
+
 def channel():
-    value = os.environ.get("ORBIT_UPDATE_CHANNEL", "candidate")
-    return value if value in {"candidate", "stable"} else "candidate"
+    value = os.environ.get("ORBIT_UPDATE_CHANNEL", "stable")
+    return value if value in {"candidate", "stable"} else "stable"
 
 
 def cache_path():
@@ -127,15 +141,19 @@ def _newest(releases, which):
             "url": "https://github.com/" + REPO + "/releases/tag/v" + version}
 
 
-def check_now(path=None, *, fetch=None, now=None):
+def check_now(path=None, *, fetch=None, now=None, _cancel_event=None):
     """Read only *official published release metadata*; cache advisory result."""
     if not enabled():
         return {"status": "DISABLED"}
+    if _cancel_event is not None and _cancel_event.is_set():
+        return {"status": "CANCELLED"}
     location = Path(path) if path is not None else cache_path()
     clock = time.time() if now is None else now
     which = channel()
     getter = _fetch if fetch is None else fetch
     with _LOCK:
+        if _cancel_event is not None and _cancel_event.is_set():
+            return {"status": "CANCELLED"}
         try:
             latest = _newest(getter(), which)
             result = {"checked_at": clock, "channel": which, "latest": latest,
@@ -143,6 +161,13 @@ def check_now(path=None, *, fetch=None, now=None):
         except (OSError, ValueError, TypeError, KeyError) as exc:
             result = {"checked_at": clock, "channel": which, "latest": None,
                       "status": "CHECK_FAILED", "reason": type(exc).__name__}
+        if _cancel_event is not None:
+            # Serialize the final cancellation check with shutdown's stop signal:
+            # once shutdown sets the event, this worker cannot START a cache write.
+            # The write itself runs outside the gate so it never blocks shutdown.
+            with _COMMIT_GATE:
+                if _cancel_event.is_set():
+                    return {"status": "CANCELLED"}
         _save(location, result)
         return result
 
@@ -191,9 +216,14 @@ def notice(installed_version, path=None, *, now=None):
     return result
 
 
+def _background_worker(path, stop_event):
+    check_now(path, _cancel_event=stop_event)
+
+
 def start_background_check():
-    """Non-blocking metadata-only startup check, rate-limited per local install."""
-    if not enabled():
+    """Start one cancellable metadata-only startup check per local install."""
+    global _BACKGROUND_THREAD, _BACKGROUND_STOP
+    if not auto_check_enabled():
         return False
     path = cache_path()
     state = _read(path)
@@ -201,6 +231,47 @@ def start_background_check():
         age = time.time() - state["checked_at"]
         if 0 <= age < CHECK_INTERVAL_SECONDS:
             return False
-    threading.Thread(target=check_now, kwargs={"path": path},
-                     daemon=True, name="orbit-release-metadata-check").start()
+    with _BACKGROUND_LOCK:
+        if _BACKGROUND_THREAD is not None and _BACKGROUND_THREAD.is_alive():
+            return False
+        stop_event = threading.Event()
+        worker = threading.Thread(
+            target=_background_worker, args=(path, stop_event),
+            daemon=True, name="orbit-release-metadata-check")
+        _BACKGROUND_THREAD = worker
+        _BACKGROUND_STOP = stop_event
+        try:
+            worker.start()
+        except Exception:
+            _BACKGROUND_THREAD = None
+            _BACKGROUND_STOP = None
+            raise
     return True
+
+
+def shutdown_background_check(timeout=BACKGROUND_JOIN_TIMEOUT_SECONDS):
+    """Cancel the startup check and join it for a bounded time.
+
+    Returns False when the worker (a network fetch or a cache write) outlives the
+    join deadline. No lock held here is ever held across network or file I/O, so
+    the call returns within the timeout plus brief lock waits. Guarantee: no
+    cache write starts after the stop signal; a write that already started may
+    still complete after this returns.
+    """
+    global _BACKGROUND_THREAD, _BACKGROUND_STOP
+    with _BACKGROUND_LOCK:
+        worker = _BACKGROUND_THREAD
+        stop_event = _BACKGROUND_STOP
+        if worker is None:
+            return True
+    if stop_event is not None:
+        with _COMMIT_GATE:
+            stop_event.set()
+    worker.join(timeout=max(0.0, float(timeout)))
+    stopped = not worker.is_alive()
+    if stopped:
+        with _BACKGROUND_LOCK:
+            if _BACKGROUND_THREAD is worker:
+                _BACKGROUND_THREAD = None
+                _BACKGROUND_STOP = None
+    return stopped

@@ -43,13 +43,13 @@ class HostHandoffTests(unittest.TestCase):
         self.assertEqual(answer["status"], "PLANNED")
         return answer["task"]
 
-    def reserve(self, key="frontend"):
+    def reserve(self, key="frontend", approval_reference="host-approved-plan-123"):
         task = self.db.execute(
             "SELECT revision FROM orbit_agent_tasks WHERE project=? AND task_key=?",
             ("todo", key)).fetchone()
         return self.call("orbit_task_reserve", task_key=key,
                          expected_revision=task["revision"],
-                         approval_reference="host-approved-plan-123",
+                         approval_reference=approval_reference,
                          confirm_write=True)
 
     def handoff(self, *, host="antigravity", tools=None, key="frontend",
@@ -77,6 +77,11 @@ class HostHandoffTests(unittest.TestCase):
         self.assertEqual(packet["native_tool"], "invoke_subagent")
         self.assertEqual(packet["handoff"]["write_paths"], ["src/ui/"])
         self.assertEqual(packet["handoff"]["task_revision"], 2)
+        self.assertEqual(packet["handoff"]["specialist_agent_hint"], "orbit-frontend")
+        self.assertFalse(packet["handoff"]["specialist_verified_in_host"])
+        self.assertFalse(packet["handoff"]["model_selected_by_orbit"])
+        self.assertIn("source revision", packet["handoff"]["output"])
+        self.assertEqual(len(packet["handoff"]["host_return_checklist"]), 3)
         self.assertFalse(packet["native_invoked"])
         self.assertIsNone(packet.get("host_session"))
         now = self.db.execute("SELECT revision,status FROM orbit_agent_tasks").fetchone()
@@ -97,12 +102,50 @@ class HostHandoffTests(unittest.TestCase):
         self.reserve()
         for host, tools, expected in (
             ("codex", ["spawn_agent"], "spawn_agent"),
+            ("codex", ["collaboration.spawn_agent",
+                       "collaboration.wait_agent"], "collaboration.spawn_agent"),
             ("claude-code", ["Agent"], "Agent"),
             ("claude-code", ["Task"], "Task")):
             with self.subTest(host=host, tools=tools):
                 packet = self.handoff(host=host, tools=tools)
                 self.assertEqual(packet["native_tool"], expected)
                 self.assertEqual(packet["status"], "HOST_INVOCATION_REQUIRED")
+
+    def test_direct_handoff_holds_writable_task_in_read_only_host(self):
+        self.register()
+        self.reserve()
+        before = self.db.total_changes
+        blocked = self.handoff(host_workspace_mode="read-only")
+        self.assertEqual(blocked["status"], "HOLD_HOST_WORKSPACE_READ_ONLY")
+        self.assertIsNone(blocked["handoff"])
+        self.assertFalse(blocked["native_invoked"])
+        self.assertFalse(blocked["host_workspace_writes_verified"])
+        self.assertEqual(blocked["host_workspace_mode_reported"], "read-only")
+        self.assertEqual(before, self.db.total_changes)
+        permitted_hint = self.handoff(host_workspace_mode="workspace-write")
+        self.assertEqual(permitted_hint["status"], "HOST_INVOCATION_REQUIRED")
+        self.assertFalse(permitted_hint["approval_verified"])
+        self.assertFalse(permitted_hint["host_workspace_writes_verified"])
+
+    def test_direct_read_only_task_still_handoffs_and_invalid_mode_is_rejected(self):
+        planned = self.call(
+            "orbit_task_plan", task_key="audit", step="DISCOVER",
+            role="research", goal="Inspect project files without editing source or data",
+            reason="Provide independent evidence for the reviewed application",
+            write_paths=[], depends_on=[], confirm_write=True)
+        self.assertEqual(planned["status"], "PLANNED")
+        reserved = self.call(
+            "orbit_task_reserve", task_key="audit",
+            expected_revision=planned["task"]["revision"],
+            approval_reference="host-approved-audit-456", confirm_write=True)
+        self.assertEqual(reserved["status"], "RESERVED")
+        packet = self.handoff(key="audit", host_workspace_mode="read-only")
+        self.assertEqual(packet["status"], "HOST_INVOCATION_REQUIRED")
+        self.assertEqual(packet["handoff"]["write_paths"], [])
+        self.assertEqual(packet["handoff"]["specialist_agent_hint"], "orbit-research")
+        self.assertFalse(packet["host_workspace_writes_verified"])
+        with self.assertRaises(ValueError):
+            self.handoff(key="audit", host_workspace_mode="unrestricted")
 
     def test_unsupported_hosts_and_empty_tool_set_fail_closed(self):
         self.register()
@@ -113,6 +156,127 @@ class HostHandoffTests(unittest.TestCase):
                     self.handoff(host=host, tools=["invoke_subagent"])["status"],
                     "HOLD_NATIVE_TOOL_UNAVAILABLE")
         self.assertEqual(self.handoff(tools=[])["status"], "HOLD_NATIVE_TOOL_UNAVAILABLE")
+
+    def test_disjoint_parallel_reservations_keep_direct_handoffs_available(self):
+        self.register()
+        self.assertEqual(self.reserve()["status"], "RESERVED")
+        other = self.call(
+            "orbit_task_plan", task_key="backend", step="IMPLEMENT",
+            role="backend", goal="Create a bounded and testable backend service",
+            reason="Independent API work for an approved application feature",
+            write_paths=["src/api/"], depends_on=[], confirm_write=True)
+        reserved = self.call(
+            "orbit_task_reserve", task_key="backend",
+            expected_revision=other["task"]["revision"],
+            approval_reference="host-approved-plan-456", confirm_write=True)
+        self.assertEqual(reserved["status"], "RESERVED")
+        before = self.db.total_changes
+        for key, expected in (("frontend", "orbit-frontend"),
+                              ("backend", "orbit-backend")):
+            with self.subTest(key=key):
+                out = self.handoff(key=key)
+                self.assertEqual(out["status"], "HOST_INVOCATION_REQUIRED")
+                self.assertEqual(out["handoff"]["specialist_agent_hint"], expected)
+                self.assertFalse(out["handoff"]["specialist_verified_in_host"])
+        self.assertEqual(self.db.total_changes, before)
+
+    def test_direct_handoff_blocks_imported_cross_project_scope_conflict_without_leak(self):
+        self.register()
+        self.reserve()
+        ghost = orbit_tasks.plan(self.db, {
+            "project": "confidential-other-project", "task_key": "hidden",
+            "step": "IMPLEMENT", "role": "backend",
+            "goal": "Implement a different owner's confidential backend code",
+            "reason": "Synthetic imported ledger record for scope isolation",
+            "write_paths": ["src/ui/subdir/"], "depends_on": [],
+            "confirm_write": True,
+        }, self.root.resolve())
+        self.assertEqual(ghost["status"], "PLANNED")
+        self.db.execute(
+            "UPDATE orbit_agent_tasks SET status='RESERVED' "
+            "WHERE project='confidential-other-project'")
+        self.db.commit()
+        before = self.db.total_changes
+        out = self.handoff()
+        self.assertEqual(out["status"], "HOLD_ACTIVE_SCOPE_CONFLICT")
+        self.assertIsNone(out["handoff"])
+        self.assertFalse(out["native_invoked"])
+        self.assertNotIn("confidential-other-project", json.dumps(out))
+        self.assertNotIn("subdir", json.dumps(out))
+        self.assertEqual(self.db.total_changes, before)
+
+    def test_direct_handoff_blocks_corrupt_other_active_scope(self):
+        self.register()
+        self.reserve()
+        ghost = orbit_tasks.plan(self.db, {
+            "project": "hidden-scope", "task_key": "other",
+            "step": "IMPLEMENT", "role": "backend",
+            "goal": "Implement unrelated source with independent test evidence",
+            "reason": "Simulate imported corrupt project ledger state",
+            "write_paths": ["unrelated/"], "depends_on": [],
+            "confirm_write": True,
+        }, self.root.resolve())
+        self.assertEqual(ghost["status"], "PLANNED")
+        self.db.execute(
+            "UPDATE orbit_agent_tasks SET status='RESERVED',write_paths='invalid-json' "
+            "WHERE project='hidden-scope'")
+        self.db.commit()
+        before = self.db.total_changes
+        out = self.handoff()
+        self.assertEqual(out["status"], "HOLD_OTHER_ACTIVE_SCOPE_UNVERIFIED")
+        self.assertIsNone(out["handoff"])
+        self.assertNotIn("hidden-scope", json.dumps(out))
+        self.assertEqual(self.db.total_changes, before)
+
+    def test_direct_handoff_holds_reserved_session_already_recorded(self):
+        self.register()
+        self.reserve()
+        self.db.execute(
+            "UPDATE orbit_agent_tasks SET host_session='prior-native-session-123' "
+            "WHERE task_key='frontend'")
+        self.db.commit()
+        before = self.db.total_changes
+        out = self.handoff()
+        self.assertEqual(out["status"], "HOLD_SESSION_ALREADY_RECORDED")
+        self.assertIsNone(out["handoff"])
+        self.assertFalse(out["native_invoked"])
+        self.assertEqual(before, self.db.total_changes)
+
+    def test_direct_handoff_rejects_imported_unsupported_specialist_role(self):
+        self.register()
+        self.reserve()
+        self.db.execute(
+            "UPDATE orbit_agent_tasks SET role='injected-foreign-role' "
+            "WHERE task_key='frontend'")
+        self.db.commit()
+        before = self.db.total_changes
+        result = self.handoff()
+        self.assertEqual(result["status"], "HOLD_INVALID_SPECIALIST_ROLE")
+        self.assertIsNone(result["handoff"])
+        self.assertFalse(result["native_invoked"])
+        self.assertEqual(self.db.total_changes, before)
+
+    def test_direct_handoff_blocks_broken_capacity_state(self):
+        self.register()
+        self.reserve()
+        for key in ("other-1", "other-2"):
+            ghost = orbit_tasks.plan(self.db, {
+                "project": "hidden-project", "task_key": key,
+                "step": "IMPLEMENT", "role": "qa",
+                "goal": "Independently test an isolated historical workload",
+                "reason": "Simulate imported extra active records at workspace root",
+                "write_paths": [key + "/"], "depends_on": [],
+                "confirm_write": True,
+            }, self.root.resolve())
+            self.assertEqual(ghost["status"], "PLANNED")
+        self.db.execute("UPDATE orbit_agent_tasks SET status='RESERVED' WHERE project='hidden-project'")
+        self.db.commit()
+        before = self.db.total_changes
+        out = self.handoff()
+        self.assertEqual(out["status"], "HOLD_ACTIVE_CAPACITY_UNVERIFIED")
+        self.assertIsNone(out["handoff"])
+        self.assertNotIn("hidden-project", json.dumps(out))
+        self.assertEqual(self.db.total_changes, before)
 
     def test_delegation_does_not_enable_cross_project_or_folder_access(self):
         self.register()
@@ -167,13 +331,13 @@ class HostHandoffTests(unittest.TestCase):
         self.register()
         self.assertEqual(self.reserve()['status'],'RESERVED')
         preview=self.call('orbit_task_release',task_key='frontend',
-            expected_revision=2, reason_code='HOST_PERMISSION_DENIED',
+            expected_revision=2, reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
             reason='The host refused the native agent permission request')
         self.assertEqual(preview['status'],'PREVIEW_ONLY')
         self.assertEqual(preview['proposed_status'],'BLOCKED')
         self.assertEqual(self.call('orbit_task_list')['tasks'][0]['status'],'RESERVED')
         denied=self.call('orbit_task_release',task_key='frontend',
-            expected_revision=2,reason_code='HOST_PERMISSION_DENIED',
+            expected_revision=2,reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
             reason='The host refused the native agent permission request',
             confirm_write=True)
         self.assertEqual(denied['status'],'BLOCKED')
@@ -191,7 +355,7 @@ class HostHandoffTests(unittest.TestCase):
         self.register()
         self.reserve()
         self.call('orbit_task_release',task_key='frontend',expected_revision=2,
-                  reason_code='HOST_PERMISSION_DENIED',
+                  reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
                   reason='Host denied access to the requested agent',
                   confirm_write=True)
         with self.assertRaisesRegex(ValueError,'fresh host/user approval'):
@@ -208,6 +372,61 @@ class HostHandoffTests(unittest.TestCase):
         self.assertFalse(resumed['agent_spawned'])
         self.assertEqual(resumed['task']['revision'],4)
 
+    def test_retry_rejects_any_recorded_approval_after_restart(self):
+        self.register()
+        approvals = ("host-approved-plan-123", "fresh-actual-host-approval-456")
+        for approval in approvals:
+            reservation = self.reserve(approval_reference=approval)
+            released = self.call(
+                "orbit_task_release", task_key="frontend",
+                expected_revision=reservation["task"]["revision"],
+                reason_code="HOST_PERMISSION_DENIED",
+                host_invocation_outcome="DENIED_BEFORE_SESSION",
+                reason="Host denied this disposable invocation",
+                confirm_write=True,
+            )
+            self.assertEqual(released["status"], "BLOCKED")
+
+        db_path = Path(self.tmp.name) / "approval-restart.sqlite"
+        with sqlite3.connect(db_path) as durable:
+            self.db.backup(durable)
+        durable.close()
+        reopened = sqlite3.connect(db_path)
+        reopened.row_factory = sqlite3.Row
+        self.addCleanup(reopened.close)
+        orbit_tasks.setup(reopened)
+        root = orbit_mcp.project_root({"project_root": str(self.root)})
+        retry = {"project": "todo", "task_key": "frontend",
+                 "expected_revision": released["task"]["revision"], "confirm_write": True}
+        for approval in approvals:
+            with self.subTest(approval=approval), self.assertRaisesRegex(ValueError, "fresh host/user approval"):
+                orbit_tasks.reserve(reopened, {**retry, "approval_reference": approval}, root)
+        self.assertEqual(reopened.execute("SELECT COUNT(*) FROM orbit_task_attempts").fetchone()[0], 2)
+        accepted = orbit_tasks.reserve(reopened, {
+            **retry, "approval_reference": "fresh-actual-host-approval-789",
+        }, root)
+        self.assertEqual(accepted["status"], "RESERVED")
+        self.assertEqual(accepted["attempt_number"], 3)
+
+    def test_upgrade_preserves_last_known_approval_on_retry(self):
+        self.register()
+        reservation = self.reserve()
+        refusal = {
+            "task_key": "frontend", "reason_code": "HOST_PERMISSION_DENIED",
+            "host_invocation_outcome": "DENIED_BEFORE_SESSION",
+            "reason": "Host denied this disposable invocation", "confirm_write": True,
+        }
+        self.call("orbit_task_release", expected_revision=reservation["task"]["revision"], **refusal)
+
+        # Model an existing database created before approval history was recorded.
+        self.db.execute("DROP TABLE orbit_task_approval_refs")
+        orbit_tasks.setup(self.db)
+        retried = self.reserve(approval_reference="fresh-actual-host-approval-456")
+        self.assertEqual(retried["attempt_number"], 2)
+        self.call("orbit_task_release", expected_revision=retried["task"]["revision"], **refusal)
+        with self.assertRaisesRegex(ValueError, "fresh host/user approval"):
+            self.reserve()
+
     def test_m3_unavailable_and_failed_invocation_remain_blocked(self):
         for key,code in (('native-tool','HOST_TOOL_UNAVAILABLE'),
                          ('invocation','HOST_INVOCATION_FAILED')):
@@ -215,14 +434,14 @@ class HostHandoffTests(unittest.TestCase):
                 self.register(key=key,scope=['src/'+key+'/'])
                 self.reserve(key=key)
                 event=self.call('orbit_task_release',task_key=key,
-                    expected_revision=2,reason_code=code,
+                    expected_revision=2,reason_code=code,host_invocation_outcome=('UNAVAILABLE_BEFORE_SESSION' if code=='HOST_TOOL_UNAVAILABLE' else 'FAILED_BEFORE_SESSION'),
                     reason='Host reported no working tool before invocation',
                     confirm_write=True)
                 self.assertEqual(event['status'],'BLOCKED')
                 self.assertFalse(event['agent_stopped_by_mcp'])
         self.register(key='cancelled',scope=['src/cancelled/'])
         default=self.call('orbit_task_release',task_key='cancelled',
-            expected_revision=1, reason='User cancelled this pending task',
+            expected_revision=1, reason='User cancelled this pending task',host_invocation_outcome='NOT_ATTEMPTED',
             confirm_write=True)
         self.assertEqual(default['status'],'CANCELLED')
         self.assertEqual(default['reason_code'],'USER_CANCELLED')
@@ -231,7 +450,7 @@ class HostHandoffTests(unittest.TestCase):
         self.register()
         self.reserve()
         stale=self.call('orbit_task_release',task_key='frontend',
-            expected_revision=1,reason_code='HOST_PERMISSION_DENIED',
+            expected_revision=1,reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
             reason='Native permission denied during handoff',confirm_write=True)
         self.assertEqual(stale['status'],'STALE_REVISION')
         self.assertEqual(self.call('orbit_task_list')['tasks'][0]['status'],'RESERVED')
@@ -240,7 +459,7 @@ class HostHandoffTests(unittest.TestCase):
                   confirm_write=True)
         with self.assertRaisesRegex(ValueError,'running tasks must be stopped in the host'):
             self.call('orbit_task_release',task_key='frontend',
-                      expected_revision=3,reason_code='HOST_PERMISSION_DENIED',
+                      expected_revision=3,reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
                       reason='Attempted to release running host agent',
                       confirm_write=True)
         task=self.call('orbit_task_list')['tasks'][0]
@@ -251,6 +470,55 @@ class HostHandoffTests(unittest.TestCase):
                 'project_root':str(self.root),'project':'todo',
                 'task_key':'frontend','expected_revision':3,
                 'reason':'Permission reported denied','reason_code':'FORCE_SUCCESS'})
+
+    def test_issue72_false_denial_after_native_session_is_held(self):
+        self.register()
+        self.reserve()
+        for observed in ('UNKNOWN','NOT_ATTEMPTED','SESSION_RETURNED'):
+            with self.subTest(observed=observed):
+                held=self.call('orbit_task_release',task_key='frontend',
+                    expected_revision=2,reason_code='HOST_PERMISSION_DENIED',
+                    host_invocation_outcome=observed,
+                    reason='No prompt was presented but a native session returned',
+                    confirm_write=True)
+                self.assertEqual(held['status'],'HOLD_HOST_RECONCILIATION')
+                self.assertFalse(held['state_written'])
+        old=self.call('orbit_task_list')['tasks'][0]
+        self.assertEqual((old['status'],old['revision']),('RESERVED',2))
+        self.assertEqual(self.db.execute(
+            "SELECT disposition FROM orbit_task_attempts WHERE task_key='frontend'"
+        ).fetchone()['disposition'],'RESERVED')
+        self.call('orbit_task_started',task_key='frontend',expected_revision=2,
+                  host_session='real-native-session-stage3',confirm_write=True)
+        reported=self.call('orbit_task_report',task_key='frontend',
+            expected_revision=3,outcome='BLOCKED',
+            evidence='Native host completed but objective was not delivered',
+            observed_host_session='real-native-session-stage3',
+            host_state='COMPLETED',objective_completed=False,
+            changed_paths=[],confirm_write=True)
+        self.assertEqual(reported['status'],'BLOCKED')
+        self.assertEqual(self.db.execute(
+            "SELECT disposition FROM orbit_task_attempts WHERE task_key='frontend'"
+        ).fetchone()['disposition'],'HOST_REPORTED_BLOCKED')
+
+    def test_issue72_unstarted_cancellation_requires_explicit_observation(self):
+        self.register()
+        self.reserve()
+        for extra in ({},{'host_invocation_outcome':'UNKNOWN'},
+                      {'host_invocation_outcome':'DENIED_BEFORE_SESSION'},
+                      {'host_invocation_outcome':'SESSION_RETURNED'}):
+            held=self.call('orbit_task_release',task_key='frontend',
+                expected_revision=2,reason_code='USER_CANCELLED',
+                reason='Cancel before actual native host invocation',
+                confirm_write=True,**extra)
+            self.assertEqual(held['status'],'HOLD_HOST_RECONCILIATION')
+        released=self.call('orbit_task_release',task_key='frontend',
+            expected_revision=2,reason_code='USER_CANCELLED',
+            host_invocation_outcome='NOT_ATTEMPTED',
+            reason='Owner confirmed native agent never started',
+            confirm_write=True)
+        self.assertEqual(released['status'],'CANCELLED')
+        self.assertFalse(released['host_invocation_observation_verified'])
 
     def running_for_recovery(self, *, key="frontend"):
         self.register(key=key)
@@ -388,7 +656,7 @@ class HostHandoffTests(unittest.TestCase):
     def test_m3_attempt_budget_counts_retries_of_same_task(self):
         self.register()
         for attempt in (1,2,3):
-            reservation=self.reserve()
+            reservation=self.reserve(approval_reference=f'host-approved-retry-{attempt}-123')
             self.assertEqual(reservation['status'],'RESERVED')
             self.assertEqual(reservation['attempt_number'],attempt)
             self.assertEqual(reservation['attempt_budget']['step_used'],attempt)
@@ -403,7 +671,7 @@ class HostHandoffTests(unittest.TestCase):
                 confirm_write=True)
             self.assertEqual(failed['status'],'FAILED')
         with self.assertRaisesRegex(ValueError,'Per-step agent budget exhausted'):
-            self.reserve()
+            self.reserve(approval_reference='host-approved-fourth-attempt-123')
         records=self.db.execute(
             'SELECT attempt_number,disposition FROM orbit_task_attempts WHERE task_key=? ORDER BY attempt_number',
             ('frontend',)).fetchall()
@@ -451,7 +719,7 @@ class HostHandoffTests(unittest.TestCase):
             self.assertEqual(reservation['attempt_budget']['step_used'],1)
             released=self.call('orbit_task_release',task_key=key,
                 expected_revision=reservation['task']['revision'],
-                reason='No native host agent was started; user cancelled the slot',
+                reason='No native host agent was started; user cancelled the slot',host_invocation_outcome='NOT_ATTEMPTED',
                 confirm_write=True)
             self.assertEqual(released['status'],'CANCELLED')
         rows=self.db.execute('SELECT disposition FROM orbit_task_attempts').fetchall()
@@ -511,7 +779,7 @@ class HostHandoffTests(unittest.TestCase):
         self.assertEqual(retry['task']['host_session'],'')
         release=self.call('orbit_task_release',task_key='frontend',
             expected_revision=retry['task']['revision'],
-            reason='Second attempt never launched a host agent, release it',
+            reason='Second attempt never launched a host agent, release it',host_invocation_outcome='NOT_ATTEMPTED',
             confirm_write=True)
         self.assertEqual(release['status'],'CANCELLED')
         rows=self.db.execute(
@@ -580,7 +848,7 @@ class HostHandoffTests(unittest.TestCase):
         reserved=self.reserve()
         self.assertEqual(reserved['attempt_number'],1)
         refused=self.call('orbit_task_release',task_key='frontend',expected_revision=2,
-            reason_code='HOST_PERMISSION_DENIED',
+            reason_code='HOST_PERMISSION_DENIED',host_invocation_outcome='DENIED_BEFORE_SESSION',
             reason='Native host explicitly refused this delegated task',
             confirm_write=True)
         self.assertEqual(refused['status'],'BLOCKED')

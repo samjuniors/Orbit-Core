@@ -2,6 +2,8 @@
 import json
 import os
 import sys
+import threading
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,7 +20,7 @@ import installer
 
 def release(version, prerelease=True, complete=True, draft=False):
     name = "ORBIT-Universal-Setup-v" + version + ".zip"
-    base = "https://github.com/samjuniors/Orbit-Core-MCP/releases/download/v" + version + "/"
+    base = "https://github.com/samjuniors/Orbit-Core/releases/download/v" + version + "/"
     assets = [{"name": name, "browser_download_url": base + name},
               {"name": name + ".sha256",
                "browser_download_url": base + name + ".sha256"}] if complete else [
@@ -35,6 +37,10 @@ class UpdateNotificationsTests(unittest.TestCase):
         self.cache = Path(self.temp.name) / "update.json"
         with patch.dict(os.environ, {"ORBIT_UPDATE_CHECK": "1", "ORBIT_UPDATE_CHANNEL": "candidate"}):
             pass
+
+    def test_default_auto_notice_channel_follows_published_stable(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(orbit_updates.channel(), "stable")
 
     def test_only_published_complete_release_is_offered(self):
         options = [release("0.25.1"), release("0.25.2", complete=False),
@@ -79,7 +85,7 @@ class UpdateNotificationsTests(unittest.TestCase):
     def test_older_versions_command_never_downloads_or_downgrades(self):
         self.assertEqual(
             orbit_cli.RELEASE_ARCHIVE_URL,
-            "https://github.com/samjuniors/Orbit-Core-MCP/releases")
+            "https://github.com/samjuniors/Orbit-Core/releases")
         with patch.object(orbit_cli, "download", side_effect=AssertionError("download forbidden")):
             self.assertEqual(orbit_cli.main(["versions"]), 0)
 
@@ -112,6 +118,18 @@ class UpdateNotificationsTests(unittest.TestCase):
             self.assertFalse(orbit_updates.start_background_check())
             self.assertFalse(self.cache.exists())
 
+    def test_auto_check_opt_out_preserves_explicit_refresh(self):
+        with patch.dict(os.environ, {"ORBIT_UPDATE_CHECK": "1",
+                                     "ORBIT_UPDATE_AUTO_CHECK": "0",
+                                     "ORBIT_UPDATE_CHANNEL": "candidate"}):
+            self.assertTrue(orbit_updates.enabled())
+            self.assertFalse(orbit_updates.auto_check_enabled())
+            self.assertFalse(orbit_updates.start_background_check())
+            with patch.object(orbit_updates, "_fetch", return_value=[release("0.25.2")]):
+                state = orbit_updates.check_now(self.cache, now=100)
+            self.assertEqual(state["status"], "OK")
+            self.assertEqual(state["latest"]["version"], "0.25.2")
+
     def test_cache_missing_invalid_symlink_is_not_trusted(self):
         self.cache.write_text("{invalid")
         self.assertEqual(orbit_updates._read(self.cache), {})
@@ -139,6 +157,7 @@ class UpdateNotificationsTests(unittest.TestCase):
     def test_mcp_tool_is_read_only_status_and_no_workspace_argument(self):
         entry = next(x for x in orbit_mcp.TOOLS if x["name"] == "orbit_update_status")
         self.assertTrue(entry["annotations"]["readOnlyHint"])
+        self.assertTrue(entry["annotations"]["openWorldHint"])
         with patch.object(orbit_mcp.orbit_updates, "notice",
                           return_value={"status": "UP_TO_DATE"}) as notice:
             self.assertEqual(orbit_mcp.execute(None, "orbit_update_status", {}),
@@ -159,6 +178,103 @@ class UpdateNotificationsTests(unittest.TestCase):
         with patch("orbit_update_gui.launch") as launch:
             self.assertEqual(orbit_cli.main(["manager"]), 0)
             launch.assert_called_once_with()
+
+    def test_stalled_cache_write_does_not_block_shutdown(self):
+        target_home = Path(self.temp.name) / "stalled-user"
+        in_save = threading.Event()
+        release_save = threading.Event()
+        real_save = orbit_updates._save
+
+        def stalled_save(location, result):
+            in_save.set()
+            release_save.wait(5)
+            return real_save(location, result)
+
+        with patch.dict(os.environ, {"ORBIT_UPDATE_HOME": str(target_home),
+                                     "ORBIT_UPDATE_CHECK": "1",
+                                     "ORBIT_UPDATE_CHANNEL": "candidate"}):
+            with patch.object(orbit_updates, "_fetch", return_value=[release("0.25.2")]), \
+                    patch.object(orbit_updates, "_save", side_effect=stalled_save):
+                try:
+                    self.assertTrue(orbit_updates.start_background_check())
+                    self.assertTrue(in_save.wait(2), "cache write did not start")
+                    started = time.monotonic()
+                    # The write is stalled on the filesystem; shutdown must still
+                    # return at its own deadline instead of waiting on a lock.
+                    self.assertFalse(orbit_updates.shutdown_background_check(timeout=0.2))
+                    self.assertLess(time.monotonic() - started, 2.0)
+                finally:
+                    release_save.set()
+                    worker = orbit_updates._BACKGROUND_THREAD
+                    if worker is not None:
+                        worker.join(5)
+                    orbit_updates.shutdown_background_check(timeout=0.01)
+
+    def test_background_check_shutdown_cancels_late_cache_write(self):
+        target_home = Path(self.temp.name) / "background-user"
+        cache = target_home / ".orbit-universal" / "update-status.json"
+        entered = threading.Event()
+        release_fetch = threading.Event()
+
+        def blocked_fetch():
+            entered.set()
+            release_fetch.wait(2)
+            return [release("0.25.2")]
+
+        with patch.dict(os.environ, {"ORBIT_UPDATE_HOME": str(target_home),
+                                     "ORBIT_UPDATE_CHECK": "1",
+                                     "ORBIT_UPDATE_CHANNEL": "candidate"}):
+            with patch.object(orbit_updates, "_fetch", side_effect=blocked_fetch):
+                try:
+                    self.assertTrue(orbit_updates.start_background_check())
+                    self.assertTrue(entered.wait(2), "background fetch did not start")
+                    # Simulate a network read that does not stop immediately. Shutdown
+                    # must return at its deadline and mark the worker cancelled.
+                    self.assertFalse(orbit_updates.shutdown_background_check(timeout=0.01))
+                    worker = orbit_updates._BACKGROUND_THREAD
+                    self.assertIsNotNone(worker)
+                    self.assertTrue(worker.is_alive())
+                finally:
+                    release_fetch.set()
+                    worker = orbit_updates._BACKGROUND_THREAD
+                    if worker is not None:
+                        worker.join(2)
+                    self.assertTrue(orbit_updates.shutdown_background_check(timeout=0.01))
+                self.assertFalse(worker.is_alive())
+                self.assertFalse(cache.exists(), "cancelled worker wrote cache after shutdown began")
+
+    def test_mcp_skips_finalization_only_when_updater_outlives_clean_shutdown(self):
+        # #188: a worker stuck in native DNS/TLS must not be alive during finalization.
+        class Conn:
+            closed = False
+            def close(self):
+                self.closed = True
+        for stopped, expected_exits in ((False, [0]), (True, [])):
+            conn, exits = Conn(), []
+            stdin = type("In", (), {"buffer": __import__("io").BytesIO(b"")})()
+            with patch.object(orbit_mcp, "db_connect", return_value=conn), \
+                    patch.object(orbit_mcp.orbit_updates, "start_background_check"), \
+                    patch.object(orbit_mcp.orbit_updates, "shutdown_background_check",
+                                 return_value=stopped), \
+                    patch.object(orbit_mcp.orbit_preview, "shutdown_all") as previews, \
+                    patch.object(orbit_mcp.sys, "stdin", stdin), \
+                    patch.object(orbit_mcp.os, "_exit", side_effect=exits.append):
+                orbit_mcp.main()
+            self.assertEqual(exits, expected_exits)
+            self.assertTrue(conn.closed)
+            previews.assert_called_once_with()
+
+    def test_mcp_does_not_mask_errors_when_updater_is_still_running(self):
+        stdin = type("In", (), {"buffer": None})()
+        with patch.object(orbit_mcp, "db_connect", return_value=type("C", (), {"close": lambda self: None})()), \
+                patch.object(orbit_mcp.orbit_updates, "start_background_check"), \
+                patch.object(orbit_mcp.orbit_updates, "shutdown_background_check", return_value=False), \
+                patch.object(orbit_mcp.orbit_preview, "shutdown_all"), \
+                patch.object(orbit_mcp.sys, "stdin", stdin), \
+                patch.object(orbit_mcp.os, "_exit") as hard_exit:
+            with self.assertRaises(AttributeError):
+                orbit_mcp.main()
+        hard_exit.assert_not_called()
 
     def test_cached_daily_check_does_not_spawn_background_network_worker(self):
         target_home = Path(self.temp.name) / "user"

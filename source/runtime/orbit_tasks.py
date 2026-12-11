@@ -7,21 +7,35 @@ with the host, and review requires separate actual source/test inspection.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-import sqlite3
 import unicodedata
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 ROLES = {'frontend','backend','architect','data','devops','qa','security','ux',
-         'research','reviewer','writer','integrator'}
+         'research','reviewer','writer','integrator','project-manager',
+         'creative-director','software-engineer'}
 ACTIVE = ('RESERVED','RUNNING')
 RETRYABLE = ('PLANNED','REWORK','FAILED','BLOCKED')
 # Before native invocation, preserve actionable host refusals as BLOCKED rather
 # than implying the user permanently cancelled an approved work item.
 RELEASE_REASONS = {'USER_CANCELLED','HOST_PERMISSION_DENIED','HOST_TOOL_UNAVAILABLE',
                    'HOST_INVOCATION_FAILED','OTHER'}
+# Caller-reported facts cannot authenticate native host permission.
+# Fail closed on unknown invocation status or a returned native session.
+HOST_INVOCATION_OUTCOMES = {
+    'NOT_ATTEMPTED', 'DENIED_BEFORE_SESSION', 'UNAVAILABLE_BEFORE_SESSION',
+    'FAILED_BEFORE_SESSION', 'SESSION_RETURNED', 'UNKNOWN',
+}
+RELEASE_OBSERVATIONS = {
+    'USER_CANCELLED': 'NOT_ATTEMPTED',
+    'OTHER': 'NOT_ATTEMPTED',
+    'HOST_PERMISSION_DENIED': 'DENIED_BEFORE_SESSION',
+    'HOST_TOOL_UNAVAILABLE': 'UNAVAILABLE_BEFORE_SESSION',
+    'HOST_INVOCATION_FAILED': 'FAILED_BEFORE_SESSION',
+}
 # Agent/host control files are persistence vectors for prompt injection; humans edit them directly.
 PROTECTED_SEGMENTS = {'.git','.orbit','.agents','.env','id_rsa','id_ed25519','credentials.json',
                       '.claude','.codex','.gemini','.cursor','.vscode','.mcp.json',
@@ -58,6 +72,10 @@ def setup(conn):
         PRIMARY KEY(project,project_root,task_key,attempt_number))''')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_orbit_attempt_step ON orbit_task_attempts(project,project_root,step,disposition)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_orbit_attempt_day ON orbit_task_attempts(project_root,reserved_at,disposition)')
+    conn.execute('''CREATE TABLE IF NOT EXISTS orbit_task_approval_refs (
+        project TEXT NOT NULL, project_root TEXT NOT NULL, task_key TEXT NOT NULL,
+        approval_sha256 TEXT NOT NULL,
+        PRIMARY KEY(project,project_root,task_key,approval_sha256))''')
     conn.commit()
 
 
@@ -91,6 +109,11 @@ def _scopes(items, *, limit=24, allow_protected=False):
         segments=bare.split('/')
         if any(s in ('','.','..') for s in segments) or bare.startswith('/') or ':' in bare:
             raise ValueError('Absolute, traversal and empty path segments are forbidden')
+        # Windows strips trailing spaces and dots from ordinary path components.
+        # Refuse ambiguous aliases in every writable scope, not only in
+        # protected-path checks: file.py. and file.py may be the same file.
+        if any(segment.rstrip(' .') != segment for segment in segments):
+            raise ValueError('Trailing dots or spaces in path segments are forbidden (Windows alias)')
         # Windows ignores trailing dots/spaces, so '.git ' addresses '.git'.
         guarded=[unicodedata.normalize('NFC',s).rstrip(' .').casefold() for s in segments]
         if not allow_protected and any(g in PROTECTED_SEGMENTS or g.startswith('.env.') for g in guarded):
@@ -109,6 +132,33 @@ def _overlaps(x,y):
 
 def _collisions(a,b):
     return [(x,y) for x in a for y in b if _overlaps(x,y)]
+
+
+def _resolved_scopes(root, paths):
+    """Conservatively resolve current filesystem aliases before native writes.
+
+    A source checkout may already contain symlinks that redirect a seemingly
+    safe relative path outside the selected project, into a protected control
+    directory, or onto another task's write scope. Recheck at reservation
+    time because symlinks may change after a task was planned. This is a
+    point-in-time guard, NOT a substitute for host sandbox enforcement.
+    """
+    if not paths:
+        return []
+    try:
+        base = Path(root).resolve(strict=True)
+        resolved = []
+        for item in paths:
+            target = (base / item.rstrip('/')).resolve(strict=False)
+            relative = target.relative_to(base).as_posix()
+            if relative in ('', '.'):
+                raise ValueError('Scope aliases the project root')
+            resolved.extend(_scopes([relative + ('/' if item.endswith('/') else '')]))
+        return sorted(set(resolved))
+    except (OSError, RuntimeError, ValueError):
+        # Do not reveal symlink targets; those may point into another user's
+        # data or a differently scoped workspace.
+        raise ValueError('Unsafe resolved writable scope; inspect project symlinks and path ownership') from None
 
 
 def _row(conn, a, root):
@@ -167,6 +217,7 @@ def _serialize(x):
 
 def plan(conn,a,root):
     project,step,role,goal,reason,paths,deps=spec(a)
+    _resolved_scopes(root,paths)
     current=conn.execute('SELECT * FROM orbit_agent_tasks WHERE project=? AND project_root=? AND task_key=?',
                          (project,str(root),key(a))).fetchone()
     payload={'project':project,'project_root':str(root),'task_key':key(a),'step':step,'role':role,
@@ -315,6 +366,21 @@ def _mark_latest_attempt(conn, old, disposition, *, host_session=None):
          old['project'],old['project_root'],old['task_key']))
 
 
+def _record_reservation_approval(conn, old, approval):
+    scope = (old['project'], old['project_root'], old['task_key'])
+    insert = '''INSERT INTO orbit_task_approval_refs
+        (project,project_root,task_key,approval_sha256) VALUES(?,?,?,?)
+        ON CONFLICT(project,project_root,task_key,approval_sha256) DO NOTHING'''
+    # Preserve the last known reference for databases from earlier versions.
+    previous = old['approval_reference']
+    if previous:
+        conn.execute(insert, (*scope, hashlib.sha256(previous.encode('utf-8')).hexdigest()))
+    fingerprint = hashlib.sha256(approval.encode('utf-8')).hexdigest()
+    if conn.execute(insert, (*scope, fingerprint)).rowcount != 1:
+        raise ValueError('Retry requires fresh host/user approval; do not reuse an '
+                         'earlier task reservation approval reference')
+
+
 def reserve(conn,a,root):
     if a.get('confirm_write') is not True:
         return {'status':'PREVIEW_ONLY','message':'Reservation requires explicit approved write, no native agent is launched'}
@@ -325,9 +391,9 @@ def reserve(conn,a,root):
         conflict=_revision(a,old)
         if conflict: conn.rollback();return conflict
         if old['status'] not in RETRYABLE: raise ValueError('Only PLANNED, REWORK, FAILED or BLOCKED tasks can reserve')
-        if (old['status']=='BLOCKED' and old.get('note','').startswith('HOST_PERMISSION_DENIED:')
-                and approval==old.get('approval_reference')):
-            raise ValueError('Host permission was denied: obtain fresh host/user approval; do not reuse the denied reference')
+        # Record the reference under the same lock as the reservation.
+        # This guards against replay of caller references. The host owns consent.
+        _record_reservation_approval(conn, old, approval)
         for dep in json.loads(old['depends_on']):
             item=conn.execute('SELECT status FROM orbit_agent_tasks WHERE project=? AND project_root=? AND task_key=?',
                               (old['project'],old['project_root'],dep)).fetchone()
@@ -335,9 +401,23 @@ def reserve(conn,a,root):
                 raise ValueError('Dependency is not review-accepted: '+dep)
         active=[dict(x) for x in conn.execute('SELECT * FROM orbit_agent_tasks WHERE project_root=? AND status IN (\'RESERVED\',\'RUNNING\')',(str(root),))]
         if len(active)>=MAX_CONCURRENT: raise ValueError('Active native-agent reservations reached the cap of 2')
+        own_paths=json.loads(old['write_paths'])
+        own_resolved=_resolved_scopes(root,own_paths)
         for other in active:
-            conflicts=_collisions(json.loads(old['write_paths']),json.loads(other['write_paths']))
-            if conflicts: raise ValueError(f'Overlapping writable scopes with {other["task_key"]}: {conflicts}')
+            other_paths=json.loads(other['write_paths'])
+            other_resolved=_resolved_scopes(root,other_paths)
+            conflicts=(_collisions(own_paths,other_paths) or
+                       _collisions(own_resolved,other_resolved))
+            if conflicts:
+                # A different project key may share this workspace root. It must
+                # block an unsafe reservation, but its task identity and file
+                # ownership must not be disclosed to the current project.
+                if other['project'] != old['project']:
+                    raise ValueError(
+                        'Overlapping writable scopes with an active reservation '
+                        'in this workspace; reconcile authorized host sessions')
+                raise ValueError(
+                    f'Overlapping writable scopes with {other["task_key"]}: {conflicts}')
         today=utc_now()
         stepcount,daycount=_attempt_usage(conn,old['project'],root,old['step'],today[:10])
         if stepcount>=MAX_PER_STEP: raise ValueError('Per-step agent budget exhausted (3 attempts)')
@@ -382,10 +462,16 @@ def release(conn,a,root):
     if code not in RELEASE_REASONS:
         raise ValueError('Unknown host release reason_code')
     why=text(a,'reason',500,10)
+    observed=a.get('host_invocation_outcome','UNKNOWN')
+    if observed not in HOST_INVOCATION_OUTCOMES:
+        raise ValueError('Unknown host_invocation_outcome')
+    expected=RELEASE_OBSERVATIONS[code]
     target=('BLOCKED' if code in {'HOST_PERMISSION_DENIED','HOST_TOOL_UNAVAILABLE',
                                   'HOST_INVOCATION_FAILED'} else 'CANCELLED')
     if a.get('confirm_write') is not True:
         return {'status':'PREVIEW_ONLY','proposed_status':target,'reason_code':code,
+                'host_invocation_outcome_reported':observed,
+                'release_eligible_after_host_review':observed==expected,
                 'agent_stopped_by_mcp':False,'host_permission_verified':False}
     with conn:
         old=_row(conn,a,root)
@@ -395,10 +481,27 @@ def release(conn,a,root):
             raise ValueError('Only unstarted PLANNED or RESERVED tasks can release; running tasks must be stopped in the host')
         if old['host_session']:
             raise ValueError('A task with a host session cannot be released as unstarted; reconcile with the host first')
-        out=_update(conn,old,target,note=code+': '+why)
+        if observed!=expected:
+            return {
+                'status':'HOLD_HOST_RECONCILIATION',
+                'reason':('Unstarted release needs an explicit matching host '
+                          'invocation outcome. A returned native session must '
+                          'be started/reported, not claimed denied or unused. '
+                          'No prompt is not evidence of permission denial.'),
+                'required_host_invocation_outcome':expected,
+                'host_invocation_outcome_reported':observed,
+                'task_revision':old['revision'],
+                'agent_stopped_by_mcp':False,
+                'host_permission_verified':False,
+                'state_written':False,
+            }
+        out=_update(conn,old,target,
+                    note=code+': '+why+'; HOST_INVOCATION_OUTCOME_REPORTED:'+observed)
         if old['status']=='RESERVED':
             _mark_latest_attempt(conn,old,'RELEASED_UNUSED')
     return {'status':target,'task':public(out),'reason_code':code,
+            'host_invocation_outcome_reported':observed,
+            'host_invocation_observation_verified':False,
             'agent_stopped_by_mcp':False,'host_permission_verified':False,
             'next':('Request new host/user approval before any retry; otherwise stop safely or work serially within existing permissions.'
                     if target=='BLOCKED' else 'No host agent was started or stopped by Orbit.')}
@@ -421,7 +524,10 @@ def scope_check(conn,a,root):
 HOST_TERMINAL_STATES = {
     'REPORTED_DONE': {'COMPLETED'},
     'FAILED': {'FAILED'},
-    'BLOCKED': {'FAILED','CANCELLED','STOPPED'},
+    # A native agent can terminate normally after *refusing or failing its*
+    # assigned objective. This is not REPORTED_DONE; allow it only via
+    # the explicit incomplete-objective and no-changed-files guard below.
+    'BLOCKED': {'FAILED','CANCELLED','STOPPED','COMPLETED'},
     'CANCELLED': {'CANCELLED','STOPPED'},
 }
 HOST_STATES = {'COMPLETED','FAILED','CANCELLED','STOPPED','RUNNING','UNKNOWN'}
@@ -451,6 +557,15 @@ def reported(conn,a,root):
             return {'status':'HOLD_HOST_RECONCILIATION','reason':'Host has not reported a matching terminal state; inspect or stop the real agent before releasing its scope.',
                     'host_state_reported':state,'task_revision':old['revision'],
                     'host_status_verified':False}
+        completed_but_blocked = outcome == 'BLOCKED' and state == 'COMPLETED'
+        if completed_but_blocked and (a.get('objective_completed') is not False or paths):
+            # Exit status and work outcome are different. Never release a scope
+            # from an ordinary completed native agent without an explicit,
+            # separately inspected failed objective and no reported writes.
+            return {'status':'HOLD_HOST_RECONCILIATION',
+                    'reason':'COMPLETED host + BLOCKED task needs objective_completed=false, independent evidence, and empty changed_paths.',
+                    'host_state_reported':state,'task_revision':old['revision'],
+                    'host_status_verified':False,'agent_stopped_by_mcp':False}
         if a.get('confirm_write') is not True:
             return {'status':'PREVIEW_ONLY','proposed_status':outcome,
                     'host_state_reported':state,'host_status_verified':False,
@@ -459,6 +574,8 @@ def reported(conn,a,root):
         # accepted task/checkpoint history. The observation remains untrusted.
         previous=old['note'] or ''
         marker='HOST_TERMINAL_REPORTED:'+state
+        if completed_but_blocked:
+            marker+='; TASK_OBJECTIVE_REPORTED_INCOMPLETE'
         note=previous+('; ' if previous else '')+marker
         out=_update(conn,old,outcome,evidence=evidence,
                     changed_paths=_serialize(paths),note=note)

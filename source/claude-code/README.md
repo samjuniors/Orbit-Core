@@ -1,0 +1,68 @@
+﻿# Orbit Core for Claude Code
+
+Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit workflow skill to Claude Code. It is designed to help with project discovery, bounded codebase audits, source-review signals, task planning, evidence tracking and project-scoped workflow coordination.
+
+## What is included
+
+- The orbit-core-mcp stdio MCP server, launched from this plugin's runtime directory.
+- Orbit specialist-agent definitions and the Orbit skill with supporting workflow references.
+- The `/orbit-core:orbit <task>` command: you start it to have Orbit recover project state, register a bounded plan for a multi-step task, check changed files against it and save a checkpoint. Claude does not start it on its own.
+- Read-only discovery and audit tools, plus explicitly guarded task and workflow actions.
+- Optional lifecycle-hook configuration kept separate from the default plugin hooks.
+
+## Example prompts
+
+- "Use Orbit Core to resume and scan this project. Summarize its structure and the highest-priority structural gaps. Do not read source contents or modify files."
+- "Use Orbit Core to preview a bounded task plan for [feature]. Include acceptance tests, dependencies, and exact write paths. Do not register tasks or edit files until I approve."
+- "Prepare an Orbit checkpoint for this milestone: [changes], [tests and evidence], [blockers], and [next step]. Show me the preview and wait for my confirmation before saving."
+
+## Requirements
+
+- Claude Code with plugin support.
+- Node.js 18 or later available on PATH for the plugin launcher.
+- Python 3.10-3.13 installed. The Node launcher discovers supported Python installations on Windows, macOS and Linux and rejects the Microsoft Store execution alias. ORBIT_PYTHON remains an optional override: use an absolute executable path or a path relative to the host's current working directory; bare command names are resolved through PATH.
+
+The MCP manifest starts runtime/orbit-launcher.js, which selects the Python interpreter and starts runtime/orbit_mcp.py. The server runs locally as a standard input/output MCP process.
+
+## Installation and validation
+
+In Claude Code, install the marketplace plugin with:
+
+    /plugin install orbit-core --marketplace samjuniors/Orbit-Core
+
+Install Orbit Core through the Orbit Core marketplace entry in Claude Code. Review the permissions and tools exposed by the plugin before using write-capable actions.
+
+Validate the plugin directory from the repository root:
+
+    claude plugin validate plugins/claude-code/orbit-core
+
+The marketplace manifest is at .claude-plugin/marketplace.json.
+
+## Reduce permission prompts
+
+Claude Code asks before each Orbit MCP tool call until you allow it. A plugin cannot grant itself permissions. To allow every Orbit tool, add this rule to `permissions.allow` in your own `~/.claude/settings.json` or the project's `.claude/settings.json`:
+
+    "mcp__plugin_orbit-core_orbit-core-mcp__*"
+
+Orbit's write tools still need `confirm_write=true`, so this rule does not skip Orbit's own preview-then-confirm step. File edits and shell commands by Orbit specialist agents follow your session's permission mode.
+
+## Safe-use notes
+
+- A local MCP server does not mean the language model is offline. Model requests follow the provider and account configuration of the Claude Code host.
+- Write-capable Orbit actions require their documented confirmation and revision checks. Do not remove those checks or grant broad host permissions to bypass a denial.
+- The optional lifecycle-hook file under hooks/optional/ is not automatically activated. Review it and explicitly opt in only if lifecycle event recording is wanted.
+- Project audit results are evidence and review signals, not automatic proof that a defect exists or that a project is secure.
+- Model recommendations do not switch the active Claude model, infer account quota, or grant tools.
+- Orbit does not automatically merge, publish, deploy, change host permissions, or expand a task's approved write scope.
+
+## Data and privacy
+
+Orbit Core stores its project/workflow records locally and does not send project data to a Samjuniors-hosted backend. The Claude Code plugin disables automatic startup update checks; a user-requested refresh contacts api.github.com for public release metadata only. Model prompts and project context sent through Claude Code remain subject to the configured model provider's data handling. Read the [Orbit Core Privacy Policy](https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md) before using the plugin with sensitive repositories.
+
+## Support
+
+Report reproducible defects and security concerns in the Orbit Core GitHub repository. Include the Orbit version, Claude Code version, operating system, relevant tool name and a minimal reproduction. Do not attach secrets, access tokens or private source files unless they are necessary and safe to disclose.
+
+Orbit Core is licensed under the MIT License.
+
+

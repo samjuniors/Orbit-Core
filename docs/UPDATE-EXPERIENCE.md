@@ -1,10 +1,10 @@
 # Orbit install-once update experience
 
-**Status:** source implementation merged into `main` in PR #14, but public installers do not gain this feature until the owner approves and publishes a newer release and installations upgrade to that version once. This document is not evidence of real IDE UI integration.
+**Status:** Source implementation was merged in PR #14 and shipped in later public prereleases, including [v0.26.0](https://github.com/samjuniors/Orbit-Core/releases/tag/v0.26.0). This does **not** establish authentic IDE UI integration or installed-user rollback acceptance.
 
 ## What an installed user sees
 
-1. Orbit's local stdio server starts without waiting for the internet. At most once every 24 hours, an **asynchronous metadata-only check** looks up published GitHub releases on the chosen channel (default `candidate`). It does not download installer code, open project files or apply changes.
+1. Orbit's local stdio server starts without waiting for the internet. At most once every 24 hours, an **asynchronous metadata-only check** looks up published GitHub releases on the chosen channel (default `stable`). It does not download installer code, open project files or apply changes.
 2. On `orbit_project_resume`, if the cache says a newer **published** version exists, the server adds a structured `update_notice` with version, official release page and `orbit manager` action. The coding host can show **Update / Later** if that host has real interaction controls; otherwise it should show the notice in plain chat and not invent UI.
 3. Users can ask **“Orbit, check for updates”**: `orbit_update_status(refresh=true)` only fetches public metadata; it never runs an installer. The host can show a suggestion but must not execute updates automatically as part of MCP handling.
 4. The user opens the persistent launcher: **`orbit manager`** (or uses the **Manage updates** button in Orbit Universal Setup). Without PATH configuration, Windows users can double-click `%USERPROFILE%\\.orbit-universal\\bin\\Orbit Update Manager.cmd`; macOS/Linux users can launch `~/.orbit-universal/bin/orbit-manager`. This launcher is installed in the current user's home and survives disposal of the original ZIP. The manager checks the release channel, lists the installed version, permits selection of machine scope vs one approved project, and shows supported hosts. It has **Check for updates** and **Install update** buttons.
@@ -29,7 +29,7 @@
 ## Channels and preferences
 
 - `ORBIT_UPDATE_CHECK=0` disables automatic MCP update metadata checks and notices. The user can still open the manager manually.
-- `ORBIT_UPDATE_CHANNEL=stable` shows stable-only releases in MCP notices; `candidate` is the default while Orbit is at v0.x.
+- `ORBIT_UPDATE_CHANNEL=stable` shows stable-only releases in MCP notices; `stable` is now the default for released CLI/manager notices; `candidate` must be explicitly selected.
 - The cache at `~/.orbit-universal/update-status.json` contains only the last check time, release version/channel/link and failure status; never model chats, project memory, secrets or credentials.
 - No automatic scheduled service, cron job, web sockets or external notifications. **Checks happen while Orbit is running**; no promises when the app is closed or offline.
 - A release advertised by GitHub is not necessarily safe: SHA256 verifies bytes against release-published digest but does not authenticate the publisher. Before broad rollout, Issue #9 still requires trusted provenance/signing, real-host and upgrade acceptance.
