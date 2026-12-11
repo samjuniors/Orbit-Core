@@ -5,10 +5,17 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 ## What is included
 
 - The orbit-core-mcp stdio MCP server, launched from this plugin's runtime directory.
+- A default `UserPromptSubmit` router that adds project-scoped Orbit context for multi-step or multi-file software requests.
 - Orbit specialist-agent definitions and the Orbit skill with supporting workflow references.
 - The `/orbit-core:orbit <task>` command: you start it to have Orbit recover project state, register a bounded plan for a multi-step task, check changed files against it and save a checkpoint. Claude does not start it on its own.
 - Read-only discovery and audit tools, plus explicitly guarded task and workflow actions.
-- Optional lifecycle-hook configuration kept separate from the default plugin hooks.
+- Optional lifecycle-hook configuration kept separate from the default prompt router.
+
+## Automatic routing
+
+The default hook runs on submitted prompts but emits context only when the prompt and current project markers indicate multi-step or multi-file software work. It skips one-file/one-step edits, quick factual questions and subagent prompts. It checks prompt text and project-marker metadata only; it does not read source files, call MCP tools, write files or approve actions.
+
+For a matching request, the hook supplies the project root and a stable project key. Claude Code is then expected to discover and call `orbit_project_resume` followed by `orbit_project_scan` before native file inspection or planning. For a proposed multi-step plan, `orbit_task_plan` with `confirm_write=false` returns a read-only `PREVIEW_ONLY` proposal; `confirm_write=true` remains gated on explicit user approval. Actual tool use still depends on the host's available tools and permission mode.
 
 ## Example prompts
 
@@ -38,6 +45,8 @@ Validate the plugin directory from the repository root:
 
 The marketplace manifest is at .claude-plugin/marketplace.json.
 
+For headless `claude -p` runs, use `--permission-mode auto` when safe read-only Orbit MCP calls should proceed without prompts. The default permission mode can deny MCP calls when prompts are disabled. This does not grant write approval; write-capable actions retain their explicit confirmation and revision checks.
+
 ## Reduce permission prompts
 
 Claude Code asks before each Orbit MCP tool call until you allow it. A plugin cannot grant itself permissions. To allow every Orbit tool, add this rule to `permissions.allow` in your own `~/.claude/settings.json` or the project's `.claude/settings.json`:
@@ -50,7 +59,7 @@ Orbit's write tools still need `confirm_write=true`, so this rule does not skip 
 
 - A local MCP server does not mean the language model is offline. Model requests follow the provider and account configuration of the Claude Code host.
 - Write-capable Orbit actions require their documented confirmation and revision checks. Do not remove those checks or grant broad host permissions to bypass a denial.
-- The optional lifecycle-hook file under hooks/optional/ is not automatically activated. Review it and explicitly opt in only if lifecycle event recording is wanted.
+- The default prompt router only injects context; it does not execute tools or alter files. The optional lifecycle-hook file under hooks/optional/ is not automatically activated. Review it and explicitly opt in only if lifecycle event recording is wanted.
 - Project audit results are evidence and review signals, not automatic proof that a defect exists or that a project is secure.
 - Model recommendations do not switch the active Claude model, infer account quota, or grant tools.
 - Orbit does not automatically merge, publish, deploy, change host permissions, or expand a task's approved write scope.

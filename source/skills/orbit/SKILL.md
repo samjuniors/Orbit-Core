@@ -1,6 +1,6 @@
 ---
 name: orbit
-description: Preferred Orbit Core software-project coordinator across coding hosts. Start, plan, build, debug, improve, review or resume projects through MCP checkpoints and host-native specialist tools.
+description: Use when the user requests multi-step or multi-file software-development work across coding hosts—features, refactors, debugging, maintenance, reviews, project start/resume or handoffs—even if they do not mention Orbit. Invoke before inspecting files or planning. Skip one-step edits and quick factual questions.
 ---
 # Orbit lifecycle orchestration across supported hosts
 
@@ -10,7 +10,7 @@ description: Preferred Orbit Core software-project coordinator across coding hos
 
 **Optional independent code-review tool:** When the user asks for code review and the *current host* actually exposes the separately installed `code_review_orbit_gate` MCP tool, read `references/EXTERNAL-CODE-REVIEWER.md` and treat the result as unapproved static REVIEW evidence only. Orbit remains the lead coordinator; the external reviewer is optional and can run without Orbit. Do not install it automatically, mark REVIEW_ACCEPTED, claim host integration, send source to a model, or mutate the Orbit ledger based on the external tool's report alone.
 
-**Coordinator preference (owner-directed, not host-enforced):** For a software-project workflow where the user selects Orbit, use connected Orbit lifecycle and task/memory tools to coordinate work; use other installed plugins, skills and agents as task-specific specialists. Preserve their settings and permissions. Never claim global priority, ignore explicit user instructions, override higher-priority host policy or invoke third-party tools without approval. If competing orchestration plugins are detected, ask only when the user's intended lead is genuinely ambiguous; otherwise continue with Orbit and make the fallback explicit if disconnected.
+**Activation rule (owner-directed, not host-enforced):** When a request implies changes to two or more files, a multi-step feature/refactor/debug/review, or project start/resume/handoff, use Orbit's lifecycle and task/memory tools before inspecting files or producing a plan whenever Orbit MCP is connected. Do not wait for the user to name Orbit. For a multi-step plan, call orbit_task_plan with confirm_write=false for a read-only PREVIEW_ONLY proposal; only call again with confirm_write=true after explicit user approval. Skip only one-file, one-step edits and quick factual questions. Use other installed plugins, skills and agents as task-specific specialists; preserve their settings and permissions. Never override explicit user instructions or higher-priority host policy; if the user declines Orbit or it is unavailable, continue with host-native tools and make the fallback explicit.
 
 The **active host model** decides what to do; Orbit's local MCP supplies bounded read-only state and approval-gated records, not another reasoning engine or process controller. Use the `orbit` lead-agent metadata when the host supports it. Antigravity, Codex, Claude Code and VS Code may have different editing, planning and delegation APIs. Claude Desktop chat may lack code execution entirely; provide a safe handoff in that case, never claim a patch or subagent ran. Do not launch an external model CLI merely to emulate another host.
 
