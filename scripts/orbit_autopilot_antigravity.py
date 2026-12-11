@@ -13,10 +13,11 @@ terminal commands follow `toolPermission`. The worker is edit-only: it pins
 saved), so headless agy denies every terminal command that is not pre-approved,
 and it still forces `--sandbox`. The live probe showed `proceed-in-sandbox`
 letting a command write outside the workspace, so Orbit does not rely on it.
-Orbit refuses to launch when either settings file agy reads holds pre-approved
-rules or other settings that could act without review, or when this OS cannot
-provide Antigravity's terminal sandbox at all. It never writes the user's
-settings and never passes a permission-bypass flag.
+Orbit pins the session to agy's default CLI project with `--project` and
+refuses to launch when either settings file agy reads, or that project's own
+grant layer, holds pre-approved rules or other settings that could act without
+review, or when this OS cannot provide Antigravity's terminal sandbox at all.
+It never writes the user's settings and never passes a permission-bypass flag.
 """
 from __future__ import annotations
 
@@ -38,6 +39,11 @@ SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
 # Shared Antigravity config. agy also applies its userSettings (global permission
 # grants) to headless runs ("stored shared config permissions" in agy's log).
 SHARED_CONFIG_PATH = Path.home() / ".gemini" / "config" / "config.json"
+# Headless agy sessions run in this CLI project. Orbit names it with --project so
+# the project whose grants it checked is the one agy uses. Read only.
+CLI_PROJECT_ID = "default-cli-project"
+PROJECT_CONFIG_PATH = (Path.home() / ".gemini" / "config" / "projects"
+                       / (CLI_PROJECT_ID + ".json"))
 # Session-only override (agy --settings is "never saved"): every terminal command
 # that is not pre-approved needs review, which headless mode denies.
 SESSION_SETTINGS = {"toolPermission": "request-review"}
@@ -102,6 +108,44 @@ def _shared_config_hold(path=None):
     return None
 
 
+def _project_hold(path=None):
+    """Refuse grants and settings stored on the CLI project this session runs in.
+
+    agy keeps a separate grant layer per project (permissionGrants in
+    ~/.gemini/config/projects/<id>.json), and explicit rules there take
+    precedence over toolPermission. Any stored grant, or a shape Orbit does not
+    recognise, fails closed. A missing file means agy has not created the
+    project yet, so it holds no grants. Read only; Orbit never edits it.
+    """
+    path = PROJECT_CONFIG_PATH if path is None else Path(path)
+    if not path.exists():
+        return None
+    try:
+        project = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        project = None
+    layer = project.get("permissionGrants", {}) if isinstance(project, dict) else None
+    settings = project.get("settings", {}) if isinstance(project, dict) else None
+    if not isinstance(layer, dict) or not isinstance(settings, dict):
+        return "HOLD_ANTIGRAVITY_SETTINGS_UNREADABLE: cannot verify CLI project grants"
+    for key, value in layer.items():
+        if key == "v2Migrated" and isinstance(value, bool):
+            continue
+        if key == "permissionGrants" and value == {}:
+            continue
+        return ("HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: Antigravity CLI project "
+                + CLI_PROJECT_ID + " has stored permission grants; remove them "
+                "for an unattended worker")
+    if settings.get("toolPermission", "request-review") not in SAFE_TOOL_PERMISSIONS:
+        return ("HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: CLI project toolPermission "
+                "must be request-review, proceed-in-sandbox or strict")
+    policy = settings.get("nonWorkspaceFileAccessPolicy")
+    if policy is not None and (not isinstance(policy, str) or "ALLOW" in policy.upper()):
+        return ("HOLD_ANTIGRAVITY_NON_WORKSPACE_ACCESS_ALLOWED: set the CLI project's "
+                "access to files outside the workspace to require review")
+    return None
+
+
 def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
                    proc_sys=Path("/proc/sys"), sandbox_exec=Path("/usr/bin/sandbox-exec")):
     """Refuse hosts where Antigravity's documented terminal sandbox cannot exist."""
@@ -158,14 +202,17 @@ def _platform_hold(platform=None, windows_build=None, windows_ubr=None,
 def _antigravity_command(agy_path, prompt):
     # --sandbox forces the terminal sandbox for this session only; settings.json is untouched.
     # --settings pins toolPermission for this session only; nothing is saved.
+    # --project names the CLI project whose grants _project_hold checked.
     return [agy_path, "-p", prompt, "--output-format", "json",
             "--mode", "accept-edits", "--sandbox",
-            "--settings", json.dumps(SESSION_SETTINGS, separators=(",", ":"))]
+            "--settings", json.dumps(SESSION_SETTINGS, separators=(",", ":")),
+            "--project", CLI_PROJECT_ID]
 
 
 def _antigravity_process(work, prompt, log_dir, agy_path):
     # Fail closed before any log or process exists; the runner records BLOCKED with this reason.
-    hold = _platform_hold() or _settings_hold() or _shared_config_hold()
+    hold = (_platform_hold() or _settings_hold() or _shared_config_hold()
+            or _project_hold())
     if hold:
         raise RuntimeError(hold)
     stdout = open(log_dir / "antigravity-events.jsonl", "xb")

@@ -614,6 +614,7 @@ class AutopilotRunnerTests(unittest.TestCase):
             with patch.object(agy, "_platform_hold", return_value=None), \
                     patch.object(agy, "_settings_hold", return_value=None), \
                     patch.object(agy, "_shared_config_hold", return_value=None), \
+                    patch.object(agy, "_project_hold", return_value=None), \
                     patch.object(agy.subprocess, "Popen") as spawn:
                 spawn.return_value = FakeExited()
                 agy._antigravity_process(work, "Fixture task", logdir, "agy")
@@ -621,7 +622,8 @@ class AutopilotRunnerTests(unittest.TestCase):
                 self.assertEqual(spawn.call_args.kwargs["cwd"], str(work))
             self.assertEqual(argv, ["agy", "-p", "Fixture task", "--output-format", "json",
                                     "--mode", "accept-edits", "--sandbox",
-                                    "--settings", '{"toolPermission":"request-review"}'])
+                                    "--settings", '{"toolPermission":"request-review"}',
+                                    "--project", "default-cli-project"])
             # Session-only pin: every unapproved terminal command needs review, which
             # headless agy denies. proceed-in-sandbox is never requested (#219 live probe).
             self.assertEqual(json.loads(argv[argv.index("--settings") + 1]),
@@ -633,17 +635,23 @@ class AutopilotRunnerTests(unittest.TestCase):
 
     def test_antigravity_refuses_before_logs_or_spawn_when_sandbox_unsafe(self):
         for hold in ({"_platform_hold": "HOLD_ANTIGRAVITY_SANDBOX_UNAVAILABLE: x",
-                      "_settings_hold": None, "_shared_config_hold": None},
+                      "_settings_hold": None, "_shared_config_hold": None,
+                      "_project_hold": None},
                      {"_platform_hold": None,
                       "_settings_hold": "HOLD_ANTIGRAVITY_TOOL_PERMISSION_TOO_BROAD: x",
-                      "_shared_config_hold": None},
+                      "_shared_config_hold": None, "_project_hold": None},
                      {"_platform_hold": None, "_settings_hold": None,
-                      "_shared_config_hold": "HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: x"}):
+                      "_shared_config_hold": "HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: x",
+                      "_project_hold": None},
+                     {"_platform_hold": None, "_settings_hold": None,
+                      "_shared_config_hold": None,
+                      "_project_hold": "HOLD_ANTIGRAVITY_ALLOW_RULES_PRESENT: x"}):
             with tempfile.TemporaryDirectory() as folder, \
                     patch.object(agy, "_platform_hold", return_value=hold["_platform_hold"]), \
                     patch.object(agy, "_settings_hold", return_value=hold["_settings_hold"]), \
                     patch.object(agy, "_shared_config_hold",
                                  return_value=hold["_shared_config_hold"]), \
+                    patch.object(agy, "_project_hold", return_value=hold["_project_hold"]), \
                     patch.object(agy.subprocess, "Popen") as spawn:
                 with self.assertRaisesRegex(RuntimeError, "^HOLD_ANTIGRAVITY_"):
                     agy._antigravity_process(Path(folder), "Fixture task", Path(folder), "agy")
@@ -703,6 +711,42 @@ class AutopilotRunnerTests(unittest.TestCase):
                 before = path.read_bytes()
                 self.assertIn(reason, agy._shared_config_hold(path) or "", body)
                 self.assertEqual(path.read_bytes(), before)  # never rewritten
+
+    def test_antigravity_cli_project_grants_are_refused(self):
+        # Shapes of ~/.gemini/config/projects/*.json seen on a live Windows host (#219,
+        # Codex review on #224): each project keeps its own permissionGrants layer.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "default-cli-project.json")
+            self.assertIsNone(agy._project_hold(path))  # absent: not created yet, no grants
+            for body in ({"id": "default-cli-project", "name": "CLI Project",
+                          "projectResources": {}},
+                         {"permissionGrants": {"v2Migrated": True}, "settings": {}},
+                         {"permissionGrants": {"permissionGrants": {}, "v2Migrated": True},
+                          "settings": {"artifactReviewMode": "x",
+                                       "toolPermission": "proceed-in-sandbox"}}):
+                path.write_text(json.dumps(body))
+                self.assertIsNone(agy._project_hold(path), body)
+            for body, reason in (
+                    (json.dumps({"permissionGrants": {"permissionGrants": {
+                        "allow": ["command(git)"]}}}), "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"permissionGrants": {"x": {}}}}),
+                     "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"allow": []}}), "ALLOW_RULES"),
+                    (json.dumps({"permissionGrants": {"v2Migrated": "yes"}}), "ALLOW_RULES"),
+                    (json.dumps({"settings": {"toolPermission": "always-proceed"}}),
+                     "TOO_BROAD"),
+                    (json.dumps({"settings": {
+                        "nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW"}}),
+                     "NON_WORKSPACE_ACCESS_ALLOWED"),
+                    (json.dumps({"permissionGrants": ["command(*)"]}), "UNREADABLE"),
+                    (json.dumps({"settings": []}), "UNREADABLE"),
+                    (json.dumps([]), "UNREADABLE"),
+                    ("{not json", "UNREADABLE")):
+                path.write_text(body)
+                before = path.read_bytes()
+                self.assertIn(reason, agy._project_hold(path) or "", body)
+                self.assertEqual(path.read_bytes(), before)  # never rewritten
+        self.assertEqual(agy.PROJECT_CONFIG_PATH.name, agy.CLI_PROJECT_ID + ".json")
 
     def test_antigravity_fails_closed_where_os_sandbox_is_unavailable_or_unknown(self):
         with tempfile.TemporaryDirectory() as folder:
