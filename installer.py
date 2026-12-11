@@ -14,18 +14,126 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
-VERSION = '0.29.0'
+VERSION = '0.35.0'
 SERVER = "orbit-core-native"
 HOSTS = ("antigravity", "codex", "claude-code", "vscode")
 SCOPES = ("machine", "project")
 # Hashes of exact vendor-packed v0.22.0 stock files ONLY: safe upgrade after backup.
 OLD_STOCK_SHA256 = {
+    # Unmodified v0.32.0-v0.34.0 agent files emitted by those immutable installers
+    # (all hosts), replaced in v0.34.1 when implementer agents gained write tools.
+    # Exact SHA256 only; owner edits still block.
+    '0ff56233040a1f9d8bca4271d9698e45958faefa0bdfd2ca31b9b7d7ad57d6cb',  # v0.32.0-v0.34.0 backend, CRLF
+    '21b910ddf2535e92b221103c13799680459b862617b09d5d24ef0f8fe4929413',  # v0.32.0-v0.34.0 backend, CRLF
+    '2615ed5e1671369e1a3d02566b6a36215274b5c2c37638aed09202ae03fd996f',  # v0.32.0-v0.34.0 backend, LF
+    'f205d9c0a80917dba777c70944e7d46f48eab68923cfaf5d7546a26e1b0c852b',  # v0.32.0-v0.34.0 data, CRLF
+    'b9ab293b170306a9565335c0fb8f437b096234ba85dafbb7f810bc0be4391a20',  # v0.32.0-v0.34.0 data, CRLF
+    '0f2009067b0d3f895584fefb7386864c57fa520d2640f1a94e7d3b70c1964411',  # v0.32.0-v0.34.0 data, LF
+    '56a9463e7a59dc19844f7753c5fb3bfca2f75b3dc23546529e4cda3407dbb7f9',  # v0.32.0-v0.34.0 devops, CRLF
+    '27fb3e8aeb9da3a3ab229b69357745b2b07ff7a7f7b1e7ffd7b4fc5c48e90860',  # v0.32.0-v0.34.0 devops, CRLF
+    'f86f9903f78daf9ec52c3b395e57cbca6dd7b5eb42c5c80472f1ca408bc261f4',  # v0.32.0-v0.34.0 devops, LF
+    '328c8a793fe1b2ca028897acaff411c0e5b6ad67688df762d7e6e718816b67de',  # v0.32.0-v0.34.0 frontend, CRLF
+    'cafe93509776eb8b408c12e1a2a169f3cb5ccb4d09b2669b3725ec608ac536cf',  # v0.32.0-v0.34.0 frontend, CRLF
+    'a6b8fcf101e0dae3ed2e09bfe525fc2d71f179fe5f12aa7fb1348ceeb4797bff',  # v0.32.0-v0.34.0 frontend, CRLF
+    '79fe1272c63635761535a71e76c68727ee99b0d3032057ffe5b65b40ed878119',  # v0.32.0-v0.34.0 frontend, LF
+    '3829a46740850778b3eaf2612fd9042bd93ec7876f9acccae5a3ede2d107ffeb',  # v0.32.0-v0.34.0 frontend, LF
+    'd8a66a2b70fdad3cc487087445e8e9be8d05f49584099657ef52b725e80a802e',  # v0.32.0-v0.34.0 frontend, LF
+    'ee772bed74aa6cbad8ecd4e63552cd78037e4bef58f3d6a534b91847b9db93eb',  # v0.32.0-v0.34.0 integrator, CRLF
+    '7c467d10e1061c6eded0312d074ae21f67ae7deb26f08eddd7305eaab07a48be',  # v0.32.0-v0.34.0 integrator, CRLF
+    '743f56d0b509de4f54fd7429be7e1b97b344605281338446fb9deb77436e6f6d',  # v0.32.0-v0.34.0 integrator, LF
+    'f6b8a64bbf77b82bb94d1d57e0977a29a51a2f81daedc05f64df2078aa591ed5',  # v0.32.0-v0.34.0 qa, CRLF
+    'c2bb982aae0f7100f43ba582b9ec480fe16261425d5876fcafa639273be29243',  # v0.32.0-v0.34.0 qa, CRLF
+    '95d897674736cdc4c7ccf11a45e170655cf6c2d895ed7b90202332f3d0a311a1',  # v0.32.0-v0.34.0 qa, CRLF
+    '7e290ffd7e1931d86be68b079d524e577d133882194520131a0dadabaa3dd060',  # v0.32.0-v0.34.0 qa, LF
+    '4aa0faa5ef8c698e06617fa1bd6345db36e95728cca809f6ed74146a4c433b05',  # v0.32.0-v0.34.0 qa, LF
+    '6c6a9555d78206717575f3bbd25d6fd1864e6f4b19de539ea86fc95547447bd0',  # v0.32.0-v0.34.0 qa, LF
+    '182eae11fd3ecba679a75efe0c272cf16f0d4b6b5927c24640cba0969eabc3fd',  # v0.32.0-v0.34.0 software-engineer, CRLF
+    '41c22c8c055c7ff48671afd0f93864818dcc78353c9b4c02e67880c54b45feb1',  # v0.32.0-v0.34.0 software-engineer, CRLF
+    '290d1bdc80791308f27c590ea0c06725467664144d7d83c372be22242d94d7bc',  # v0.32.0-v0.34.0 software-engineer, LF
+    'ef4de54cbf0a2718f88eba20b0e3e50c029fe8018b07104236b3493ef55fde13',  # v0.32.0-v0.34.0 software-engineer, LF
+    # Exact preceding stock agents from v0.31.0 and candidate a3a3fa7.
+    '898bb2227baa37e6b8b0c4dbde7cd54ac34cb2957afbe9e9b7bac3e65f9df184',  # v0.31.0 architect, native, CRLF
+    '28018a8ae9df42abe76e9cfc073795090b85bc7a5cb4fcec8ed658582fdc55d6',  # v0.31.0 architect, Claude, LF
+    '35341a579928d2516fb71ed5640ab13fb490d1601cc80b65020e2685a295704b',  # v0.31.0 architect, Claude, CRLF
+    '0ae0ce4fa9f5f82d18485e1d6e4302e4a39397605744a4cbcf2844fcdba80062',  # v0.31.0 project-manager, native, LF
+    'ab30e01b73dfa4a4899e0eaeb4dc38430499f2a507cc128722de7c23cc7b0631',  # v0.31.0 project-manager, native, CRLF
+    '7b257ab7340b7704c49388d5ac8e2c5adeafae265b8ff22fd23f582f782f3d72',  # v0.31.0 project-manager, Claude, LF
+    'ff57bcbc5a05ee51dc2525552bee5656feeb67f88acf60e4443a4c19e961de9d',  # v0.31.0 project-manager, Claude, CRLF
+    '590b2e4838465c0157b918c44f6dd890006e8d5e60505f98d12b868f4fad27d3',  # v0.31.0 software-engineer, native, LF
+    '5a3dcd57f95c59b772c071dbe94a18d531efd0b731135647e7a3d61d11f895dc',  # v0.31.0 software-engineer, native, CRLF
+    '8c981a4fdbd702a6057766f035e8c3024551c2191ebaa6272581df8494f55a5d',  # v0.31.0 software-engineer, Claude, LF
+    '0f5cef7ff7c06e7a0df7a8b59fe2263027db3ec53b2aa0c78c986a4e3705c43e',  # v0.31.0 software-engineer, Claude, CRLF
+    '0c6b4531b99b551c6f81c942aa6862d1c15eb96e631f9584b481b6cf0e578430',  # v0.31.0 qa, native, LF
+    '23caf8f59ddf8f2f70572f6ba9058ba2cc144d833d9ade9f03d34d989dbed7ab',  # v0.31.0 qa, native, CRLF
+    '3c0f6cbcdd7c745243fbeb7efaa616036d7190ae9a92e0cf40fe6a83ef64ba37',  # v0.31.0 qa, Claude, LF
+    'fa6374cad3b7ff40aa0ef4cb6f68c3fa1d2059b27ba63355237151e69460b2c9',  # v0.31.0 qa, Claude, CRLF
+    '24458c2d56542a86aaa79e4587dd1e946c4eedd466605196fe509e5a9608710e',  # v0.31.0 reviewer, native, CRLF
+    'ae2ac83210c557d280897628e9dc203f4dd044ddb364d4f2291e825cc5d78f8b',  # v0.31.0 reviewer, Claude, LF
+    'a05736d4ecc17891175552625aa66ec50324b1c1f39a032bd518d5dd28f4c789',  # v0.31.0 reviewer, Claude, CRLF
+    '33f1fa46988aa026819674025d6411fa7072fdac4e6bbd3565e4d66d2c40f032',  # v0.32 candidate qa, native, LF
+    '005e5b2c8fa2b089399b468dfc9062d5da0fbfbdc4a2d4ae8f19a620b3a6b6f8',  # v0.32 candidate qa, native, CRLF
+    '5073319abf607db7f69eeeac9c6bdb53863ec422d4def6be43b6c3db7a7f119d',  # v0.32 candidate qa, Claude, LF
+    '49ccba9445d6860bf4705d9734111c97346fa8e7df39e0d665fe81a0442f301d',  # v0.32 candidate qa, Claude, CRLF
+    # Exactly verified installed stock bytes from immutable published v0.31.0 tag.
+    # Upgrade only after backup; any owner modification still blocks.
+    'b6879ab36e338af7d9a3292da1a02ab806a79d851ce35a7179930178563f8cf8',  # v0.31.0 project host stock COMPONENT-REUSE.md
+    'db68b4ed437d8ebe5373201368b270939d0f96381fd9e926a6c60257c212f48f',  # v0.31.0 project host stock INTELLIGENCE-AND-ROLE-SELECTION.md
+    '337a829f64008ddb4faf6981ea454219fc57f8e35075d4ef11a4b6ba02e10e9e',  # v0.31.0 project host stock NATIVE-COORDINATION.md
+    '5cc37b7f2c5bb3360383ec6889cb0159f290694f88dbc6bbc9a8fe61d863e6b1',  # v0.31.0 project host stock SKILL.md
+    '693f90e5cdf0c05b04210f0cbbb17e8ae478105c03c309a57bc4933addec97cb',  # v0.31.0 project host stock SOFTWARE-DELIVERY.md
+    '962e4b027553811e93a0669889f26f84b18d15020dfd7c40604b01a6e1a2ae1b',  # v0.31.0 project host stock TASK-LIFECYCLE.md
+    'e402a46c24937b2a15476275cc4799fde9da85f7ea7bc3e94a2eae282433c2ff',  # v0.31.0 project host stock orbit_cli.py
+    # v0.31.0 official unmodified Antigravity agent bytes (Issue #130).
+    # Exact SHA256 only, verified against immutable v0.31.0 source. Owner edits
+    # remain unrecognized and must still block before any file modification.
+    'cb22cb9021995e7814fdf82da38539065b759ec885c21ffb0e392d3dd4bbe600',  # v0.31.0 native orbit-creative-director.md, LF
+    '7ffa5061f3192ee8156ef4bee44ed65bbf72e5219363034b4338816216bb59e4',  # v0.31.0 native orbit.md, LF
+    # Unmodified v0.32.0 Antigravity templates replaced in v0.33.0. Verified
+    # against the published Universal Setup ZIP and its checksum.
+    '1e7c35791fc861969caefcc6ef5976f89e4a459c930f816fd64350cdf0c8a55b',  # creative-director, LF
+    '3747cc7e7676bf4ef705a37e9b6f7fc0a890f2c5875e4593f98f842cd941eee9',  # creative-director, CRLF
+    '98fc649d1747e7d4dff04697ec82d1b061a83ab1b1ce3bd300dcf190e8357b2e',  # frontend, LF
+    'bdc655181cab355f3269f1691b2c492b124dd42261c19dce53413b10c091483f',  # frontend, CRLF
+    '08c46fda5443aa0a8a92c334bc8a3ca2fa23ad618f3c55391f86aa2905f8a3c9',  # qa, LF
+    '5c0295bb6ed7c7ec33ce2d352323d2d4133a20e71568be30e2dc635b09379403',  # qa, CRLF
+    # Published v0.26.0-v0.30.0 immutable release updater/GUI stock bytes.
+    # Include official ZIP LF and exact Windows CRLF forms. Only full SHA256
+    # matches permit backup-first replacement; any owner edit still blocks.
+    'b82796f88aeac5eff826573d43389af16a4c4aff20bf794c8052e82f80fa789f',  # published v0.30.0 Antigravity orbit.md LF (verified against installed file)
+    '228da78ad32c36d15de0152ae8385d6db25221c695f40755e3f1b27ad024c698',  # published v0.30.0 Antigravity orbit.md CRLF
+    '1e704136cf1cc7a7635c70a47f031b8920de585335e5037440ab6c436b4b5319',  # v0.26.0 orbit_cli.py CRLF (also exact prior tag forms)
+    'e0cc8d6962fe8c6d8b06900d237bd51437aa0af5a6254ef6e22343d4dd289e99',  # v0.30.0 orbit_update_gui.py LF (also exact prior tag forms)
+    'c9c9ac90e2eb60e7cd91b975786deb9a06270deca5f28186c412a37f77775f0b',  # v0.30.0 orbit_update_gui.py CRLF (also exact prior tag forms)
+    'bde59e3bbe62976c1d1d6904459ffe3798946678311b1399eba2bb189448d524',  # v0.30.0 orbit_cli.py LF (also exact prior tag forms)
+    'de6e74a86bb3d7cd5909aa9143a11b3b57680e48360f7400d1deef60bdd6d075',  # v0.30.0 stock Claude orbit-lead.md
+    # Byte-identical Antigravity agent definitions from the immutable
+    # published v0.25.1 tag, verified against the actual Windows install.
+    # Accept these stock hashes only for backup-first upgrades; unknown
+    # user edits remain blocked without any wildcard or prefix matching.
+    'eecf1296589f28bbe760f604d8a13fdb63edb53175825232698e768627e60883',  # v0.25.1 orbit-architect.md
+    'f89ada629e70e5faef0e4b4c3be2d2fb9b08293f924a3930137c8997f92d6e5a',  # v0.25.1 orbit-backend.md
+    'c8e228b918063e16d0234086a0a784bf9e5d8f776cb494fcf824796cefd82f36',  # v0.25.1 orbit-data.md
+    '1f053826ef91a896af356a019ebf3a37e6cd0e41a73ac6c01f45504f5b43f241',  # v0.25.1 orbit-devops.md
+    '86483bedaeeafe01ad00f504c3717b986a9c20635108db12575ac41f145774e9',  # v0.25.1 orbit-frontend.md
+    '2c2708932582b658b9a81aa39f3aee600e3e359a359395648ab474b3fb20d8b9',  # v0.25.1 orbit-integrator.md
+    '5e281544c7bcd1a6ae5aa2d606e4be380fe63df8a77fb7bd9385827d8d9f70a5',  # v0.25.1 orbit-qa.md
+    'cca00c050ede41d92b6ac9ce15c4db749d57b8081a92025414621b46bca530be',  # v0.25.1 orbit-research.md
+    '6d1ffd5da18d6a896d4a4bd9afcb7397d639b370544e369faa63e639b353661d',  # v0.25.1 orbit-reviewer.md
+    '67c46598dd13a0c4a522365fd9729bc2558778ecba75865f29b9fcd7366630eb',  # v0.25.1 orbit-security.md
+    'aeb948fbef1da6c9beb64a8d9328c444b9f8212505c238ca1b16cc7e2aea086f',  # v0.25.1 orbit-ux.md
+    '937ba9abd1e042640d5694748a2222edbc8436443ac79288f5d2030f2a83f8a4',  # v0.25.1 orbit-writer.md
+    '93850f3fc0a5bb5067cd00a68da5c7bfaa6b8dd3b1078d30046ab1b62643349e',  # v0.25.1 orbit.md
+    # Exact byte-for-byte v0.25.1 Windows CLI after the repository rename
+    # Orbit-Core-MCP -> Orbit-Core and CRLF normalization. Proven against
+    # immutable v0.25.1 tag (2026-11-05). This exception retains backup-first
+    # upgrade behavior; it is not wildcard approval for customized files.
+    'a0c7748caa60b49c5af99ace391011798a3c64c7d7b851d8aaa1bf63516d984c',  # renamed v0.25.1 orbit_cli.py, CRLF
     # Exact unmodified reference bytes emitted by the immutable v0.27.0
     # installer, independently observed in the disposable CI tag-upgrade
     # fixture. No wildcard file names or digest prefixes: any owner edit
     # remains unrecognized and blocks the entire upgrade before writing.
     'f3fb5178201dd0d7ea73f1897756624eb387d4ce8b767ceebd1630636a6bae4d',  # v0.27.0 DOCS-AND-CONTEXT.md
-    'f5c9a5933b95a4b12c54a9ce0dff491c1f7261c451dc75f291fc2049',  # v0.27.0 HANDOFF.md
+    'f5c9a5933b95a4b12c54a9b00541a9ce0dff491c1f7261c451dc75f291fc2049',  # v0.27.0 HANDOFF.md
     'a3a4d91df21f4b6bdc694e7586c6e058be01134b8f84c8c47445cfd49fdfa128',  # v0.27.0 TASK-LIFECYCLE.md
     '183dd19ed5f35ea4bc7c4e01e1c57274ed062203fbed8a7815608bb6de9dbfaa',  # pre-portability source/runtime/orbit_mcp.py
     '67ee9124509c2ac854a22649dbb5c690ee69f78f79754f7e06377336f34029e6',  # pre-portability source/runtime/orbit_tasks.py
@@ -174,6 +282,9 @@ OLD_STOCK_SHA256 = {
     'eb98bde2a77696dbcdd9541f890ae5993017de4bab42acb979e1948c46ccbfc0',
     'f151a221c0a282a2a79cc3dcbfffe75aa9dbb635e3c7195c03bfdb025c41ca47',
     'f19689b6d352ef5a34f165a99c8b4ac624a279e7c39ef5b3cb33f92122888b03',
+    # Legacy Windows batch launchers that invoked `py -3` directly.
+    '835aeebbd58110b9476ac77a83f7de907a3fa840a24386f45837a82f6c9779b2',
+    '58b821a9ba9bb32f66c4cf09a800b5f87fe1392b26e7973c90f04b9ccf302df1',
 }
 
 
@@ -185,6 +296,8 @@ def python_binary() -> str:
     p = Path(sys.executable).resolve()
     if os.name == 'nt' and p.name.lower() == 'pythonw.exe':
         p = p.with_name('python.exe')
+    if os.name == 'nt' and any(part.lower() == 'windowsapps' for part in p.parts):
+        raise SetupError('Microsoft Store WindowsApps Python alias is unsupported; use Python 3.10-3.13 from python.org or set ORBIT_PYTHON.')
     if not p.is_file(): raise SetupError('Python interpreter not found')
     return str(p)
 
@@ -236,11 +349,13 @@ def agent_claude(content: str) -> str:
 
 ORBIT_SKILL = '''---
 name: orbit
-description: Coordinate a software project through Orbit: inspect project, plan milestones, use authorized specialist subagents, report evidence, and save bounded SQLite project state via Orbit MCP. Use for new apps, debugging, review, handoffs and resume.
+description: Prefer Orbit Core for software project lifecycle coordination: plan, implement, debug, review, resume, delegate specialists and checkpoint. Other MCP tools remain available for approved specialized tasks. Use for new apps, debugging, review, handoffs and resume.
 ---
 # ORBIT — universal host adapter
 
 You are the lead project orchestrator, using this host's current model and native tools. The Orbit MCP is a task/memory service; it does NOT spawn models or execute app code. Respect the host's permissions, sandbox and user approvals.
+
+**Orbit-first project coordination:** For a software project lifecycle request, start with Orbit's connected project context, planning, task ledger and checkpoint tools when available. Other installed agents, MCP servers and skills are *specialist capabilities*, not automatic replacements for the owner's selected coordinator. Use them when a task needs them and permission is granted. The user's explicit choice of another agent or tool wins; never suppress, uninstall or override other plugins, change the host's model, claim global tool priority, or bypass host policies. If Orbit is disconnected, report this and continue with native host tools rather than pretending Orbit recorded work.
 
 For new platform, stack and UI decisions offer recommended answer **or Custom / type own words**, then record exact user wording with orbit_intake_answer and ask only necessary conditional followups. Use orbit_decision_route to compare existing platform components, audited prebuilt libraries or custom design for the actual product type and accepted stack. Use orbit_model_route with real host-reported model names before significant delegated roles when supported; this MCP does not change models, install skills, spend quota or verify entitlements. New type-specific workflows skip irrelevant browser-only checks for native apps, SDKs and OS platforms. Load references/DECISION-ROUTING.md only on a relevant decision.
 
@@ -249,6 +364,11 @@ On each resume call orbit_project_resume once and read recovery.status/next/pend
 **Orbit is the product, not the demo app.** In a fresh product, offer Scope first or user-delegated sensible defaults; ask the highest-impact question and adapt the next question to the user's last answer. Begin RESEARCH only after accepted intake, then show an editable, task-based PLAN for approval before IMPLEMENT. New build PLAN passes only with evidence containing title, summary, tasks, approval_method and an actual user approval/delegation reference (caller-reported). Existing build stage records stay valid. Show real task-ledger progress and next step; do not claim a new visual builder UI in an MCP host.
 
 **Fast, selective context:** read the small project brief/checkpoint, relevant latest decisions and only the reference/source files needed for this request. Do not load every Orbit instruction/reference/ADR or regenerate the full plan on each turn. Deeper research is for material new requirements, unfamiliar dependencies and high-risk architectural/security changes; trivial changes need targeted code inspection and tests. Skills are optional, checked for availability/permissions, never automatically installed.
+
+
+**Adaptive engineering and reviewed learning (v0.31 source preview):** Infer routine security, privacy, functional QA, accessibility, compatibility and recovery requirements from the actual product rather than waiting for the user to say those words. For nontrivial development, review orbit_software_delivery_preview.implicit_quality_baseline and orbit_capability_select.specialist_assembly; use a small team and existing approved tools/skills before proposing a new profile or third-party resource. Real host support, permissions and actual testing remain separate. After meaningful independently inspected task acceptance, orbit_practice_suggest can identify repeated project-scoped practices. Once an existing practice is explicitly approved and fresh, orbit_practice_review(action=draft_skill, expected_revision=N) returns a preview; separate confirm_write=true creates a versioned, uninstalled project-local SKILL.md candidate. It is not model training, automatic activation, a native agent spawn or cross-project memory sync. Do not overwrite owner customizations, execute untrusted external resources, grant permissions or publish without approval.
+
+**Bounded autonomy:** Under an owner-approved milestone and the project's actual guided/assisted/trusted setting, continue safe next steps, verify real output and checkpoint progress without asking routine questions over and over. Halt on material scope change, host denial, secrets/permissions, unreviewed external installs, failed verification, or merge/deploy/release. A planned step is not an executed tool; a preview does not spawn native agents. Never claim background activity after the host stops.
 
 1. Confirm the selected project folder and stable project key. Before planning, inspect current Git status and existing docs/source. Do not invent an existing implementation. **For new nontrivial products**, load `references/PROJECT-INTAKE.md`: interpret everyday prompts, propose project category, complexity and maturity, ask one highest-impact question first, record each choice with orbit_intake_answer, branch with orbit_intake_followup when prior answers justify it (normally 2-5 total), and offer **Use recommendations**; await choices unless user explicitly authorizes defaults. Skip repeat interviews for established/resumed projects.
 2. Call `orbit_project_resume` or `orbit_memory_recall` on `orbit-core-native` when connected; if disconnected, say memory is unavailable, never claim persistence.
@@ -274,19 +394,19 @@ For a Todo Lab test, develop the app through milestones and explicitly report na
 
 ORBIT_LEAD_CLAUDE = '''---
 name: orbit-lead
-description: Lead software project orchestrator. Inspect code and docs, coordinate scoped specialist agents, verify tests and checkpoints. Use for project planning, development and resumptions.
+description: Preferred lead for software-project lifecycle orchestration. Coordinate planning, debugging, features, specialist handoffs, validation and checkpoints when the user chooses Orbit.
 ---
 You are Orbit, the main orchestrator. Follow `.claude/skills/orbit/SKILL.md`. Do not create competing project documentation or spawn external agent CLIs. Use host-native subagents only where available and authorized, and the local Orbit MCP for SQLite memory and task ledger. Never claim a tool ran without its result.
 '''
 
 AGENTS_GUIDE = '''# ORBIT project guidance
 
-This project uses the repository skill `.agents/skills/orbit/SKILL.md`. When asked to work as Orbit, invoke `$orbit` or read that skill, then use connected `orbit-core-native` MCP tools for checkpoints, task ledger and memory. The model and native subagent executor belong to the active host (Codex, Antigravity or Claude Code), not MCP. Do not invoke a separate AI CLI; use approved native delegation. Verify outputs; do not invent test runs or saved state. Never stage/commit/merge/deploy without authorization.
+This project prefers Orbit as the coordinator for software development, debugging, feature work and resume when the owner chooses Orbit. Use `.agents/skills/orbit/SKILL.md` when available, then connected `orbit-core-native` MCP tools for checkpoints, task ledger and memory. Existing task-specific plugins remain available as specialists, and explicit owner/host tool choices take precedence. The model and native subagent executor belong to the active host (Codex, Antigravity or Claude Code), not MCP. Do not invoke a separate AI CLI; use approved native delegation. Verify outputs; do not invent test runs or saved state. Never stage/commit/merge/deploy without authorization.
 '''
 
 CLAUDE_GUIDE = '''# ORBIT project guidance
 
-For Orbit workflows load `.claude/skills/orbit/SKILL.md`. Choose `orbit-lead` as lead when appropriate; delegate frontend/backend/QA work using Claude Code's native agents when supported. Use the connected `orbit-core-native` MCP tools for local persistent memory and ledger. Do not invoke external model CLIs or modify unrelated projects. Validate evidence before accepting work.
+For owner-selected Orbit software-project workflows, prefer `.claude/skills/orbit/SKILL.md` and use `orbit-lead` as the coordinator when supported. Keep other plugins/agents available for specialized work; follow explicit owner tool choices and host permissions. Delegate frontend/backend/QA work using Claude Code's native agents when supported. Use the connected `orbit-core-native` MCP tools for local persistent memory and ledger. Do not invoke external model CLIs or modify unrelated projects. Validate evidence before accepting work.
 '''
 
 
@@ -305,11 +425,11 @@ def same_or_create(changes: list[Change], dest: Path, data: bytes, root: Path|No
         current=dest.read_bytes()
         if current != data:
             oldhash=hashlib.sha256(current).hexdigest()
-            if oldhash in OLD_STOCK_SHA256:
-                changes.append(Change(dest,data,'UPGRADE',desc+' (recognized stock file; backup made)'))
-            elif dest.name in {'AGENTS.md','CLAUDE.md'}:
-                # Existing owner guidance is authoritative; Orbit's skill remains available.
+            if dest.name in {'AGENTS.md','CLAUDE.md'}:
+                # Owner guidance wins over any matching stock-agent digest.
                 changes.append(Change(dest,current,'PRESERVE','Existing owner guidance retained'))
+            elif oldhash in OLD_STOCK_SHA256:
+                changes.append(Change(dest,data,'UPGRADE',desc+' (recognized stock file; backup made)'))
             else:
                 raise SetupError('Existing file differs from recognized Orbit versions; no overwrite.\n\nReview this file (it may be customized or from an unrecognized build):\n'+str(dest))
         else:
@@ -359,14 +479,27 @@ def merge_json(changes: list[Change], dest: Path, entry: dict, root: Path, desc:
 
 
 def stock_codex_body(body,python_cmd,runtime):
-    """Accept only an exact existing stock TOML definition; reject custom fields."""
-    matched=re.fullmatch(r'(?ms)\s*command\s*=\s*("(?:\\\\.|[^"\\\\])*")\s*\nargs\s*=\s*\[\s*("(?:\\\\.|[^"\\\\])*")\s*\]\s*',body)
-    if not matched:return False
-    try:
-        return (json.loads(matched.group(1))==python_cmd and
-                stock_runtime_path(json.loads(matched.group(2)),str(runtime)))
-    except ValueError:
-        return False
+    """Recognize only two-field stock Codex TOML, including v0.25.1 literals.
+
+    The old Windows installation used single-quoted TOML literal strings;
+    newer source uses JSON-compatible double-quoted strings. Both forms must
+    refer to the exact Python executable and existing versioned Orbit runtime.
+    Unknown env, timeout, or extra fields remain refused.
+    """
+    json_quoted=r'"(?:\\.|[^"\\])*"'
+    matched=re.fullmatch(
+        r'(?ms)\s*command\s*=\s*('+json_quoted+
+        r')\s*\nargs\s*=\s*\[\s*('+json_quoted+r')\s*\]\s*',body)
+    if matched:
+        try:
+            return (json.loads(matched.group(1))==python_cmd and
+                    stock_runtime_path(json.loads(matched.group(2)),str(runtime)))
+        except ValueError:
+            return False
+    literal=re.fullmatch(
+        r"(?ms)\s*command\s*=\s*'([^'\r\n]*)'\s*\nargs\s*=\s*\[\s*'([^'\r\n]*)'\s*\]\s*",body)
+    return (literal is not None and literal.group(1)==python_cmd and
+            stock_runtime_path(literal.group(2),str(runtime)))
 
 
 def merge_toml(changes: list[Change], dest: Path, python_cmd: str, runtime: Path, root: Path):
@@ -401,7 +534,7 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
     runtime=runtime_folder()
     if any(p.is_symlink() for p in [runtime,runtime.parent]):raise SetupError('Runtime directory is a symlink')
     changes=[]
-    for name in ['orbit_mcp.py','orbit_tasks.py','orbit_capabilities.py','orbit_skill_plan.py','orbit_preview.py','orbit_browser.py','orbit_browser_cdp.py','orbit_build.py','orbit_intake.py','orbit_decisions.py','orbit_updates.py','orbit_evidence.py','orbit_delegation.py','orbit_portable.py','orbit_swarm.py','orbit_swarm_draft.py','orbit_delivery.py','orbit_swarm_host.py','orbit_swarm_integrity.py','orbit_pulse.py']:
+    for name in ['orbit_mcp.py','orbit_tasks.py','orbit_project_audit.py','orbit_source_audit.py','orbit_source_key.py','orbit_windows_key.py','orbit_findings.py','orbit_readiness.py','orbit_capabilities.py','orbit_skill_plan.py','orbit_preview.py','orbit_browser.py','orbit_browser_cdp.py','orbit_build.py','orbit_intake.py','orbit_decisions.py','orbit_updates.py','orbit_evidence.py','orbit_delegation.py','orbit_portable.py','orbit_swarm.py','orbit_swarm_draft.py','orbit_delivery.py','orbit_swarm_host.py','orbit_native_coordination.py','orbit_swarm_integrity.py','orbit_pulse.py','orbit_learning.py','orbit_specialists.py','orbit_improvement.py','orbit_agent_factory.py','orbit_team_builder.py','orbit_team_events.py','orbit_security_review.py','orbit_autopilot.py','orbit_autopilot_runner.py','orbit_claude_lifecycle.py','orbit_claude_hook.py','orbit_windows_fs.py','orbit_posix_fs.py']:
         p=src/'runtime'/name
         same_or_create(changes,runtime/name,p.read_bytes(),None,'Shared Orbit stdio MCP runtime')
     def add_references(dest: Path, boundary: Path) -> None:
@@ -410,10 +543,20 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
                            'Orbit guided workflow reference '+ref.name)
     # Stable installer-independent update launcher. Does not alter PATH automatically.
     same_or_create(changes,home/'.orbit-universal/orbit_cli.py',(PACKAGE/'orbit_cli.py').read_bytes(),None,'Orbit command-line updater and host detection')
+    same_or_create(changes,home/'.orbit-universal/orbit_priority.py',(PACKAGE/'orbit_priority.py').read_bytes(),None,'Read-only Orbit host coordination conflict report')
     same_or_create(changes,home/'.orbit-universal/orbit_update_gui.py',(PACKAGE/'orbit_update_gui.py').read_bytes(),None,'Optional local update manager (no auto-install)')
+    cmd=python_binary()
     if os.name=='nt':
+        cmd_bat=cmd.replace('%','%%')
         launcher=home/'.orbit-universal/bin/orbit.cmd'
-        body=b'@echo off\r\npy -3 "%~dp0..\\orbit_cli.py" %*\r\n'
+        body=(
+            '@echo off\r\n'
+            'if not defined ORBIT_PYTHON goto :orbit_default\r\n'
+            '"%ORBIT_PYTHON:"=%" "%~dp0..\\orbit_cli.py" %*\r\n'
+            'exit /b %ERRORLEVEL%\r\n'
+            ':orbit_default\r\n'
+            f'"{cmd_bat}" "%~dp0..\\orbit_cli.py" %*\r\n'
+        ).encode('utf-8')
     else:
         launcher=home/'.orbit-universal/bin/orbit'
         body=b'#!/bin/sh\nexec python3 "$(dirname "$0")/../orbit_cli.py" "$@"\n'
@@ -422,13 +565,19 @@ def plan(project: str|Path|None=None, hosts=HOSTS, scope='project') -> list[Chan
     # hunting for the original extracted setup ZIP.
     if os.name=='nt':
         manager_launcher=home/'.orbit-universal/bin/Orbit Update Manager.cmd'
-        manager_body=b'@echo off\r\npy -3 "%~dp0..\\orbit_cli.py" manager\r\n'
+        manager_body=(
+            '@echo off\r\n'
+            'if not defined ORBIT_PYTHON goto :orbit_default\r\n'
+            '"%ORBIT_PYTHON:"=%" "%~dp0..\\orbit_cli.py" manager\r\n'
+            'exit /b %ERRORLEVEL%\r\n'
+            ':orbit_default\r\n'
+            f'"{cmd_bat}" "%~dp0..\\orbit_cli.py" manager\r\n'
+        ).encode('utf-8')
     else:
         manager_launcher=home/'.orbit-universal/bin/orbit-manager'
         manager_body=b'#!/bin/sh\nexec python3 "$(dirname "$0")/../orbit_cli.py" manager\n'
     same_or_create(changes,manager_launcher,manager_body,None,
                    'Stable local Orbit Update Manager launcher; no PATH mutation')
-    cmd=python_binary()
     script=runtime/'orbit_mcp.py'
     common={'command':cmd,'args':[str(script)]}
     if 'antigravity' in hosts:

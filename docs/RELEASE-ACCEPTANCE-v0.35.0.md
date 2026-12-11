@@ -1,0 +1,89 @@
+# Orbit Core v0.35.0 — Release Acceptance (NOT READY)
+
+**Prepared:** 2026-12-08
+**Current main:** `752668c7863338b689b3cacf05b998ee5e7c50d7`
+**Current `VERSION`:** `0.34.1`
+**`NEXT_VERSION`:** `0.35.0`
+**Decision:** HOLD — no release workflow, tag or publication authorized.
+
+## Release scope under consideration
+
+- [x] #213 Autopilot Phases D/E merged to main; not present in published v0.34.1.
+- [x] #215 Windows Setup consent prompt merged to main; not present in published v0.34.1.
+- [x] #216 MCP shutdown hardening merged to main; not present in published v0.34.1. Original crash remains unreproduced; issue #188 stays open.
+- [x] #217 Windows clean-reset SQLite sidecar fix merged to main; issue #85 closed.
+- [ ] #195 Claude Code automatic adoption hook: optional v0.35 scope candidate only. Draft branch requires rebase/reconciliation, exact-head CI and renewed host acceptance; not currently integrated.
+
+## Hosted and local verification
+
+- [x] PR #217 exact-head CI: 7/7 PASS.
+- [x] Post-#217 main CI [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465): 7/7 PASS.
+- [x] Windows reset regression: 12/12 PASS; compileall and diff check PASS.
+- [x] Windows disposable-home locked SQLite refusal, clean and recovery: PASS; 177 entries restored, committed SQLite row preserved.
+- [x] Windows current-main regression batch: 144 tests, 10 skipped, 0 failures.
+- [x] Windows junction/reparse regression suite: 40/40 PASS, including actual junction fixtures.
+- [x] Windows mission mutex interop suite: 7/7 PASS.
+- [x] Disposable `ORBIT_SETUP_HOME` install for Antigravity + Codex and installed MCP initialize/tools/list: 59 tools, exit 0.
+- [x] `tests.test_release_workflow_assets`: 9/9 PASS; `check_release_readiness.py`: PASS for version/public-note/install/extension metadata; `git diff --check`: PASS.
+- [ ] Current-main `scripts/check_version.py --strict-bundle`: **FAIL** because the committed `ORBIT-Claude-Desktop-v0.34.0.mcpb` runtime copy of `orbit_mcp.py` is stale relative to current main. This is expected for the old v0.34.0 binary after later main changes, but the v0.35.0 candidate must rebuild the MCPB and pass strict bundle parity before release.
+
+## Live host and security acceptance — remaining
+
+| Gate | Status | Evidence / limitation |
+| --- | --- | --- |
+| #85 clean reset with locked SQLite and recovery | PASS / CLOSED | Windows disposable-home acceptance plus PR #217 CI and 12/12 tests |
+| #183 real Windows junction regression | PASS (automated fixtures) | 40/40 Windows tests; separate manual attack against a real user project NOT RUN |
+| #189 two-user/admin-vs-standard/UAC concurrent mission | NOT VERIFIED | 7/7 mutex interop tests; only one active console session and Medium token |
+| #72 false-denial inside signed-in Antigravity GUI | NOT RUN | 43/43 source tests; GUI probe still required |
+| #90 learning live Codex + Antigravity | NOT RUN | 6/6 Windows source tests |
+| #91 resource-first specialists live Codex + Antigravity | NOT RUN | 16/16 Windows source tests |
+| #92 security specialist live Codex + Antigravity | NOT RUN | 9/9 Windows source tests |
+| Codex planner/worker/reviewer Autopilot mission | BLOCKED | `codex` and `claude` CLI absent on connected Windows profile |
+| Antigravity worker Autopilot mission | BLOCKED | `agy` 1.5.26 exists, but Orbit requires a local planner CLI and interactive typed approval; no bypass attempted |
+| Fresh Windows account/profile install | NOT VERIFIED | Isolated `ORBIT_SETUP_HOME` install passed; separate OS account not used |
+| #188 original native crash root cause | OPEN / NOT ESTABLISHED | Mitigation/stress passes; original crash not reproduced |
+| #138 OS isolation | HOLD | RAD P2 PRs #136–#147 remain draft per `CLAUDE.md` |
+
+## Pull request and directory decisions
+
+- #195 retained as a draft candidate; current base is stale and rebase conflicts were observed in runtime, generated MCPB, plugin skill, build script, tests and docs. No PR branch update was made.
+- #48 retained as draft; release templates are useful but workflow/process changes need current-main reconciliation.
+- #126, #127, #141 and #78 retained as drafts for deferred optional work; none is part of the v0.35.0 cutline without a separate decision.
+- #105 closed as stale documentation.
+- Anthropic Claude plugin directory packet is prepared in Notion but not submitted. Strict CLI validation, portal validation/security scan, account eligibility and name uniqueness remain unverified.
+
+## Go/no-go criteria
+
+1. Complete the interactive Codex and Antigravity Autopilot missions without bypassing Orbit's local approval gates.
+2. Complete the signed-in Antigravity GUI false-denial probe and live specialist-host acceptance for #90–#92.
+3. Complete real spare-profile, cross-user and UAC Windows acceptance for #189 and fresh-profile install; preserve all existing user data.
+4. Keep #188 open until root-cause evidence or an explicit, documented owner disposition exists.
+5. Reconcile #195 or explicitly exclude it; review all included diffs, run full cross-platform tests and exact-head CI.
+6. Build and verify all versioned packages, strict bundle parity, clean install/upgrade/rollback, checksums and provenance on the exact reviewed commit.
+7. Obtain explicit owner approval before merging release-scope PRs or dispatching the versioned release workflow.
+
+**No v0.35.0 release is ready.** This document is a release-acceptance record, not authorization to merge, tag, publish, install or deploy.
+
+## 2026-12-09 update — Antigravity worker security gate
+
+A new release-blocking issue, [#219](https://github.com/samjuniors/Orbit-Core/issues/219), identifies that the main-branch Antigravity worker uses `--mode accept-edits` without explicit terminal sandbox enforcement. The current adapter comment's assumption that headless mode automatically denies shell/MCP actions is not a valid security boundary.
+
+Google's primary documentation confirms:
+- `accept-edits` automatically approves workspace file edits but leaves terminal commands governed by `toolPermission`.
+- `--sandbox` enables the terminal sandbox for the current session.
+- `proceed-in-sandbox` runs sandboxed terminal commands without prompting and requires review for commands outside the sandbox.
+- If sandbox support is unavailable, `--sandbox` has no effect and `proceed-in-sandbox` falls back to `request-review`; on Windows, documented support requires Windows 11 24H2 with the August 2026 update or later.
+
+Sources: [Google Antigravity terminal sandbox](https://antigravity.google/docs/cli-sandbox/), [CLI settings](https://antigravity.google/docs/cli-settings/), [agent permissions](https://antigravity.google/docs/agent-permissions/).
+
+**Implementation remains NOT DONE.** Public Google docs do not currently specify the exact `--settings` command-line syntax requested in #219. Verify the installed CLI's `--help`, version and session override syntax in a disposable environment before relying on it; a third-party reference is not sufficient. Required acceptance: exact safe flags/settings unit tests, no dangerous bypass flags or persistent settings mutation, sandbox-unavailable fail-closed behavior, and one live disposable-worktree mission with a separate temporary SQLite DB after Orbit's local approval. Verify only the task worktree changed and no user settings, credentials, project files or remote branches were touched.
+
+PR #218 exact-head CI [#48034897024](https://github.com/samjuniors/Orbit-Core/actions/runs/48034897024) passed 7/7; this validates docs only. `check_version.py --strict-bundle` still fails against the stale tracked v0.34.0 MCPB; rebuild a separate v0.35.0 candidate package and prove strict parity before release. v0.35.0 remains NOT READY.
+
+## 2026-12-10 update — candidate branch and #219 fix (still NOT READY)
+
+- **#219 code:** [PR #220](https://github.com/samjuniors/Orbit-Core/pull/220) merged to `main` as `3e42366` (exact-head CI 14/14 incl. Windows). The worker passes `--sandbox`, never passes a bypass flag, and refuses before launch when the OS sandbox cannot exist or inherited `toolPermission`/`permissions.allow` could run unreviewed commands. It does **not** use `--settings`: Google's current CLI flag reference lists no such flag. Unit tests PASS (`tests.test_autopilot_runner`, 50/50, Linux). Live disposable-worktree mission: **NOT RUN**. Google's headless docs do not list the `denied_actions` field the result parser requires; a live run may HOLD for that reason.
+- **Candidate branch:** `release/v0.35.0-candidate`, now merged with `main` (after #218 and #220). `VERSION=0.35.0`, `NEXT_VERSION=0.36.0`, installer/runtime/plugin versions synced, `## [0.35.0]` CHANGELOG section (Prerelease), CI upgrade rehearsal from v0.34.1 added.
+- **Bundle:** `ORBIT-Claude-Desktop-v0.35.0.mcpb` rebuilt from source; `check_version.py --strict-bundle` **PASS**. Must be rebuilt if #195 or any other runtime change is added.
+- **Local checks on the candidate (Linux, Python 3.13):** full unit suite 1070 tests, 93 skipped, 0 failures; `check_release_readiness.py` PASS; `build_release.py --verify` PASS; `smoke_release_zip.py` PASS (59 tools, disposable install); upgrade rehearsal from v0.34.0 and v0.34.1 PASS. Exact-head Linux/Windows CI: see the candidate PR.
+- Live host, Windows account, #188 and owner gates in the table above are unchanged.

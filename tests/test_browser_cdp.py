@@ -83,7 +83,7 @@ class NativeBrowserGuards(unittest.TestCase):
         browser = orbit_mcp.TOOL_MAP['orbit_browser_qa']
         self.assertEqual(browser['properties']['engine']['enum'],
                          ['playwright','isolated-cdp'])
-        self.assertEqual(len(orbit_mcp.TOOLS),47)
+        self.assertEqual(len(orbit_mcp.TOOLS),59)  # engine is a parameter, not a new tool
 
     def test_avoid_project_local_chrome_executable_in_host_path(self):
         # A browser named chrome.exe in a project-controlled PATH is ignored.
