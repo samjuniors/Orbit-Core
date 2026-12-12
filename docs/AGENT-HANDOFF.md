@@ -1,3 +1,14 @@
+## 2026-12-12 — v0.35.0 prerelease published & post-publish verified
+
+- **Canonical main & tag:** `main` @ `094d3d924017c535decca6baa9573617d3a8ba35` (PR #230 merged); immutable tag `v0.35.0` points to `094d3d924017c535decca6baa9573617d3a8ba35`.
+- **Release status:** **PUBLISHED (Prerelease)** — https://github.com/samjuniors/Orbit-Core/releases/tag/v0.35.0 (`publishedAt: 2026-12-12T10:56:13Z`, `isPrerelease: true`, `isDraft: false`). `v0.34.0` remains the latest `stable` release; `VERSION=0.35.0`, `NEXT_VERSION=0.36.0`.
+- **CI & publication runs:** `main` CI [#48964967726](https://github.com/samjuniors/Orbit-Core/actions/runs/48964967726) **7/7 PASS**; `Publish versioned release` [#48965707756](https://github.com/samjuniors/Orbit-Core/actions/runs/48965707756) **PASS**.
+- **Post-publish verification (Windows):** all `8` downloaded release assets (`4` ZIP/MCPB packages + `4` `.sha256` sidecars) verified; downloaded `ORBIT-Universal-Setup-v0.35.0.zip` disposable install (`78` files) + `orbit_mcp.py` smoke (`59` tools, exit `0`) **PASS**; live updater `--channel candidate` returns `0.35.0` and `--channel stable` returns `0.34.0`; local `v0.34.0 → v0.35.0` and `v0.34.1 → v0.35.0` upgrade rehearsals **PASS**.
+- **Production / `stable` host gates still open:** `#219` interactive signed-in Antigravity Autopilot mission (`agy` preflight currently blocked by user `.gemini` `permissions.allow` + `2` global grants), `#72` Antigravity IDE GUI probe, `#90–#92` & `#195` live Codex/Antigravity/Claude Code runs (`claude` CLI absent on this Windows PC), `#189` multi-user/UAC + fresh Windows account install, `#188` root-cause disposition, and `#138` RAD `#136–#147` (`HOLD`).
+- **Next safe action:** review/merge the `docs/record-v035-prerelease` PR, update the Orbit Core Notion hub with `v0.35.0` prerelease links, and complete the remaining live host/Windows checks before cutting a future `stable` SemVer release.
+
+---
+
 ## 2026-12-12 — v0.35.0 repo sync, cleanup & release-doc reconciliation
 
 - **Canonical main before cleanup PR:** `0187022` (PR #229 merged; `VERSION=0.35.0`, `NEXT_VERSION=0.36.0`). Published latest remains `v0.34.1` prerelease / `v0.34.0` stable; `v0.35.0` is NOT tagged or published.

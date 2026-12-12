@@ -1,10 +1,24 @@
-# Orbit Core v0.35.0 — Release Acceptance (NOT READY)
+# Orbit Core v0.35.0 — Release Acceptance (`PUBLISHED` Prerelease / `PRODUCTION HOST QA NOT VERIFIED`)
 
-**Prepared:** 2026-12-08 (reconciled 2026-12-12)
-**Current main:** `0187022` (synced through PR #229)
+**Prepared:** 2026-12-08 (updated 2026-12-12 after `v0.35.0` prerelease publication)
+**Published commit (`main` & tag `v0.35.0`):** `094d3d924017c535decca6baa9573617d3a8ba35`
 **Current `VERSION`:** `0.35.0`
 **`NEXT_VERSION`:** `0.36.0`
-**Decision:** HOLD — no release workflow, tag or publication authorized until live host/security gates and explicit owner approval are complete.
+**Release status:** **PUBLISHED (Prerelease)** — https://github.com/samjuniors/Orbit-Core/releases/tag/v0.35.0 (`publishedAt: 2026-12-12T10:56:13Z`; `isPrerelease: true`; `isDraft: false`). **Production / `stable` host certification remains HOLD** until the live host/security gates below are verified or waived for a future SemVer release.
+
+## Post-publication evidence (2026-12-12)
+
+- **Main CI (`094d3d9`):** [#48964967726](https://github.com/samjuniors/Orbit-Core/actions/runs/48964967726) — **7/7 PASS** (`Tests ubuntu-latest / Python 3.10–3.13`, `Tests windows-latest / Python 3.12`, `MCP subprocess stress / Python 3.10 & 3.13`).
+- **Release workflow (`Publish versioned release`):** [#48965707756](https://github.com/samjuniors/Orbit-Core/actions/runs/48965707756) — **PASS** (`Verify repository owner release authorization` + `Test, tag and publish`).
+- **Tag integrity:** immutable tag `v0.35.0` peels to exact tested `main` commit `094d3d924017c535decca6baa9573617d3a8ba35`.
+- **Downloaded asset & SHA-256 verification (`8/8` assets):**
+  - `ORBIT-Universal-Setup-v0.35.0.zip` (`1,518,363` B): `2510e5bf8985649ec9d6aae58c186bfaef5bb2cc0ce05e965955b97cd2ee41aa` + `.sha256` **OK**
+  - `Orbit-Antigravity-Plugin-v0.35.0.zip` (`387,969` B): `f44cbb8cc1c3e858845336fec86a39d0f1508906a3e6486e85d48cef23944dcb` + `.sha256` **OK**
+  - `Orbit-Core-Plugin-Suite-v0.35.0.zip` (`1,689,051` B): `85fd46762f6d69dde48e8a48ce18e39dd5ad693e57022e4324e58d89be5863a5` + `.sha256` **OK**
+  - `ORBIT-Claude-Desktop-v0.35.0.mcpb` (`275,458` B): `fc3bdeab3c73402c975faedd8c6bd6348244a61d339a8354efa60f0d28e856d5` + `.sha256` **OK**
+- **Post-publish disposable install & MCP smoke (from downloaded `ORBIT-Universal-Setup-v0.35.0.zip`):** installed `78` files (`codex`, `antigravity`) into isolated `%TEMP%`; `orbit_mcp.py` `initialize` + `tools/list` returned **`59` tools** and exited `0` (no real IDE or desktop UI tested).
+- **Live updater discovery:** `--channel candidate` reports `0.35.0` (`v0.35.0`); `--channel stable` continues to report `0.34.0`.
+- **Local Windows upgrade rehearsals (`094d3d9`, `codex` + `antigravity`):** `v0.34.0 → v0.35.0` and `v0.34.1 → v0.35.0` both returned `DISPOSABLE_STOCK_UPGRADE_PASS`.
 
 ## Release scope under consideration
 
