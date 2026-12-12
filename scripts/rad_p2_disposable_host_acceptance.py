@@ -196,6 +196,13 @@ def stage_python(destination, *, ipc=False):
         # are copied into the disposable tree, not installed or published.
         shutil.copytree(base / "DLLs", destination / "DLLs",
                         ignore=shutil.ignore_patterns("__pycache__", "test"))
+        # An LPAC token cannot read the side-by-side activation registry
+        # data that an embedded manifest triggers, so loading _ctypes.pyd
+        # (and its libffi DLL) fails with "Access is denied". Neutralize the
+        # manifest in the staged copies only, exactly as for the core DLL.
+        for native in sorted((destination / "DLLs").iterdir()):
+            if native.suffix.lower() in (".pyd", ".dll"):
+                _neutralize_pe_manifest(native)
     (destination / (abi + "._pth")).write_text(
         "Lib\nDLLs\n" if ipc else "Lib\n", encoding="ascii")
     _neutralize_pe_manifest(destination / (abi + ".dll"))

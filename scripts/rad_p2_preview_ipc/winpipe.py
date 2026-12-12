@@ -58,6 +58,9 @@ if os.name == "nt":
         (_win.CloseHandle, (wintypes.HANDLE,), wintypes.BOOL),
         (_win.DisconnectNamedPipe, (wintypes.HANDLE,), wintypes.BOOL),
         (_win.GetCurrentProcess, (), wintypes.HANDLE),
+        (_win.GetCurrentProcessId, (), wintypes.DWORD),
+        (_win.ProcessIdToSessionId, (wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)),
+         wintypes.BOOL),
         (_adv.OpenProcessToken, (wintypes.HANDLE, wintypes.DWORD,
                                  ctypes.POINTER(wintypes.HANDLE)), wintypes.BOOL),
         (_adv.GetTokenInformation, (wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p,
@@ -141,6 +144,32 @@ def _trusted_profile_sid(profile):
             app._adv.FreeSid(pointer)
 
 
+def _appcontainer_pipe_path(session_id, package_sid, leaf):
+    r"""Host-side NPFS name that an LPAC client reaches as ``\\.\pipe\LOCAL\<leaf>``.
+
+    Windows redirects an AppContainer process's ``\\.\pipe\LOCAL\`` opens
+    to ``Sessions\<session>\AppContainerNamedObjects\<package SID>\``. A
+    non-AppContainer host that creates ``\\.\pipe\LOCAL\<leaf>`` gets no
+    redirection, so the child would wait on a different pipe. Create the
+    pipe in the exact package's own namespace instead.
+    """
+    if (type(session_id) is not int or not 0 <= session_id < 2 ** 32
+            or not isinstance(package_sid, str)
+            or not re.fullmatch(r"S-1-15-2(?:-[0-9]+){7}", package_sid)
+            or not isinstance(leaf, str)
+            or not re.fullmatch(r"orbit-rad-p2-[0-9a-f]{32}", leaf)):
+        raise IPCSecurityHold("Invalid AppContainer pipe namespace")
+    return ("\\\\.\\pipe\\Sessions\\" + str(session_id)
+            + "\\AppContainerNamedObjects\\" + package_sid + "\\" + leaf)
+
+
+def _current_session_id():
+    session = wintypes.DWORD()
+    if not _win.ProcessIdToSessionId(_win.GetCurrentProcessId(), ctypes.byref(session)):
+        raise IPCSecurityHold("Cannot read host Windows session for LPAC pipe")
+    return int(session.value)
+
+
 def _pipe_descriptor(user_sid, package_sid):
     """Host user + exact LPAC SID; no Everyone/Authenticated Users ACE.
 
@@ -173,15 +202,21 @@ class DisposableLPACPipe:
         self.profile = profile
         self.handle = None
         self.name = None
+        self.server_name = None
         package_sid = _trusted_profile_sid(profile)
         user_sid = _current_user_sid()
         descriptor = _pipe_descriptor(user_sid, package_sid)
         try:
-            self.name = "\\\\.\\pipe\\LOCAL\\orbit-rad-p2-" + secrets.token_hex(16)
+            leaf = "orbit-rad-p2-" + secrets.token_hex(16)
+            # The child opens the LOCAL alias; the host creates the pipe at
+            # the package-scoped path Windows maps that alias to.
+            self.name = "\\\\.\\pipe\\LOCAL\\" + leaf
+            self.server_name = _appcontainer_pipe_path(
+                _current_session_id(), package_sid, leaf)
             attributes = SECURITY_ATTRIBUTES(
                 ctypes.sizeof(SECURITY_ATTRIBUTES), descriptor.value, False)
             handle = _win.CreateNamedPipeW(
-                self.name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED
+                self.server_name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED
                 | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_REJECT_REMOTE_CLIENTS,
                 1, 4096, 4096, 0, ctypes.byref(attributes))
             if not handle or handle == INVALID_HANDLE:

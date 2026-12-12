@@ -32,6 +32,26 @@ class TestLPACPipeFailClosed(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ipc.IPCSecurityHold):
                 native._pipe_descriptor(bad, "S-1-15-2-123")
 
+    def test_host_pipe_is_created_in_the_package_namespace(self):
+        sid = "S-1-15-2-1-2-3-4-5-6-7"
+        leaf = "orbit-rad-p2-" + "a" * 32
+        self.assertEqual(
+            native._appcontainer_pipe_path(1, sid, leaf),
+            "\\\\.\\pipe\\Sessions\\1\\AppContainerNamedObjects\\"
+            + sid + "\\" + leaf)
+
+    def test_package_namespace_rejects_untrusted_parts(self):
+        sid = "S-1-15-2-1-2-3-4-5-6-7"
+        leaf = "orbit-rad-p2-" + "a" * 32
+        for args in (
+            (-1, sid, leaf), (2 ** 32, sid, leaf), ("1", sid, leaf), (True, sid, leaf),
+            (1, "S-1-15-3-1-2-3-4-5-6-7", leaf), (1, sid + "\\..", leaf),
+            (1, "S-1-15-2-1-2-3", leaf), (1, sid, "orbit-rad-p2-xyz"),
+            (1, sid, "..\\" + leaf), (1, sid, leaf + "\n"), (1, None, leaf),
+        ):
+            with self.subTest(args=args), self.assertRaises(ipc.IPCSecurityHold):
+                native._appcontainer_pipe_path(*args)
+
     def test_untrusted_profile_is_rejected_before_native_effects(self):
         for name in ("", "other-profile", "../orbit-rad-a", None):
             with self.subTest(name=name), self.assertRaises(ipc.IPCSecurityHold):
