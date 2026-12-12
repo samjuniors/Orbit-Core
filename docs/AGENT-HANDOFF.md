@@ -1,3 +1,15 @@
+## 2026-12-12 — v0.35.0 repo sync, cleanup & release-doc reconciliation
+
+- **Canonical main before cleanup PR:** `0187022` (PR #229 merged; `VERSION=0.35.0`, `NEXT_VERSION=0.36.0`). Published latest remains `v0.34.1` prerelease / `v0.34.0` stable; `v0.35.0` is NOT tagged or published.
+- **Merged to main since 2026-12-09:** `#48`, `#78`, `#126`, `#127`, `#141`, `#195`, `#218`, `#220`, `#221`, `#222`, `#223`, `#224`, `#225`, `#226`, `#227`, `#228`, `#229`.
+- **Open PRs (`9` total, all draft):** RAD P0–P2 security isolation stack `#136`, `#137`, `#139`, `#140`, `#143`, `#144`, `#145`, `#146`, `#147` (remains HOLD outside v0.35.0).
+- **Verified on `0187022` (Windows):** full unit suite `1,121` tests / `75` skipped / `0` failed; `check_release_readiness.py` PASS; `check_version.py --strict-bundle` PASS; `build_release.py --verify` PASS; `build_plugin_suite.py --check` PASS; `smoke_release_zip.py` PASS (`59` tools); `check_repo.py . --strict` `0` errors / `0` warnings; `git diff --check` PASS.
+- **Cleanup applied on branch `docs/repo-cleanup-v035-sync`:** removed duplicate `#217` entry under `CHANGELOG.md` `[Unreleased]`, added `.worktree/` to `.gitignore`, and reconciled `docs/RELEASE-ACCEPTANCE-v0.35.0.md` and `docs/NEXT-VERSION.md` with current `main`. Locally removed 15 stale `.worktree/` folders and old `dist/` backups/`v0.34.0` ZIPs while retaining `dist/*v0.35.0*`.
+- **Remaining gates before any `v0.35.0` release:** interactive signed-in Antigravity Autopilot mission (`#219`), renewed Codex/Antigravity/Claude Code multi-step host acceptance (`#195`), `#72` Antigravity GUI probe, `#90–#92` live specialist runs, `#189` multi-user/UAC + fresh Windows profile install, `#188` root-cause disposition, and explicit owner approval.
+- **Next safe action:** review and merge the `docs/repo-cleanup-v035-sync` PR once CI passes, then complete the remaining live host/security gates before any `v0.35.0` tag or publication.
+
+---
+
 ## 2026-12-09 — v0.35.0 reconciliation and Antigravity sandbox gate
 
 - **Canonical main:** `752668c7863338b689b3cacf05b998ee5e7c50d7`; PR #217 is merged. Main CI [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465) completed successfully (7/7). Published latest is v0.34.1 **prerelease**; v0.34.0 remains stable. `VERSION=0.34.1`, `NEXT_VERSION=0.35.0`.

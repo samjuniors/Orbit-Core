@@ -1,43 +1,44 @@
-# Orbit Core v0.35.0 — Release readiness (2026-12-08; NOT READY)
+# Orbit Core v0.35.0 — Release readiness (2026-12-12; NOT READY)
 
 ## Current baseline
 
-- Canonical repository: `samjuniors/Orbit-Core`; current `main` is `752668c7863338b689b3cacf05b998ee5e7c50d7` (PR #217 merge). `VERSION=0.34.1`; `NEXT_VERSION=0.35.0`.
-- Published v0.34.1 is a prerelease tagged before PR #213, #215, #216 and #217. Those changes are now on main and belong to the next release cut only after the gates below.
-- Post-#217 main CI [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465): **7/7 PASS**. No v0.35.0 release workflow or tag has been started.
+- Canonical repository: `samjuniors/Orbit-Core`; `main` synced to `0187022` (PR #229). `VERSION=0.35.0`; `NEXT_VERSION=0.36.0`.
+- Published latest releases remain `v0.34.1` (prerelease) and `v0.34.0` (stable). No `v0.35.0` release workflow or tag has been started.
+- `main` CI [#48933411909](https://github.com/samjuniors/Orbit-Core/actions/runs/48933411909) passed.
 
-## Intended v0.35.0 scope
+## Integrated v0.35.0 scope (merged to `main`)
 
 - #213: Autopilot Phases D/E (goal-to-draft-PR factory and Antigravity worker).
 - #215: Windows setup consent prompt before process-only PowerShell policy override.
-- #216: MCP clean-shutdown hardening for the updater-thread teardown crash hypothesis.
-- #217: Windows clean-reset SQLite WAL/SHM refresh and fail-closed access-error handling; merged as `752668c`.
-- #195 is **not included yet**: retain as a draft adoption candidate pending a careful rebase/review. Its current branch is based on the old v0.34 stack; a local rebase onto current main conflicted in the MCP runtime, generated MCPB, plugin skill, build script, protocol tests and docs. The attempt was aborted without changing the PR branch.
+- #216 / #223: MCP clean-shutdown hardening and CI `faulthandler` diagnostics (`#188` remains open).
+- #217: Windows clean-reset SQLite WAL/SHM refresh and fail-closed access-error handling (`#85` closed).
+- #219 / #220 / #222 / #224: Antigravity worker terminal sandbox, session `--settings` pin, and shared/project-grant preflight.
+- #48, #78, #126, #127, #141, #195, #218, #221, #225, #226, #227, #228, #229: release templates, isolated CDP browser QA (experimental), optional external reviewer, research-first gate, adaptive execution advice, default multi-step Orbit routing (`UserPromptSubmit` hook + launcher), candidate packaging, and test/timing fixes.
 
 ## Acceptance evidence already available
 
-- #217 targeted Windows reset tests: **12/12 PASS**; compilation and `git diff --check` PASS. Disposable Windows-home acceptance verified locked-database refusal, unlocked clean, and recovery of 177 entries while preserving the committed SQLite row.
-- Current-main Windows regression batch: **144 tests, 10 skipped, 0 failures**.
-- Windows filesystem/junction tests: **40/40 PASS**, including reparse-junction rejection and a junction swapped after enumeration.
-- Windows mission mutex interop tests: **7/7 PASS**. Host-handoff 43/43; learning 6/6; resource-first/specialist assembly 16/16; security-review plan 9/9.
-- Disposable `ORBIT_SETUP_HOME` fresh-install simulation for Antigravity + Codex: install/readback PASS; installed MCP initialize/tools-list returned **59 tools** and exited 0. This is not a separate Windows account or real IDE activation.
-- `tests.test_release_workflow_assets`: **9/9 PASS**; `check_release_readiness.py`: PASS for metadata only. Current-main `check_version.py --strict-bundle` **FAILS** because the tracked v0.34.0 MCPB contains a stale `orbit_mcp.py` copy; the v0.35.0 candidate must rebuild the MCPB and pass strict parity.
+- Windows full unit suite on `0187022` (`python -m unittest discover -s tests -q`): **1,121 tests, 75 skipped, 0 failures**.
+- `python scripts/check_release_readiness.py`: **PASS** (`RELEASE_READINESS_PASS`).
+- `python scripts/check_version.py --strict-bundle`: **PASS** (`Version manifest OK: 0.35.0`).
+- `python scripts/build_release.py --verify` and `python scripts/build_plugin_suite.py --check`: **PASS** (Universal Setup ZIP, Antigravity Plugin ZIP, Plugin Suite ZIP).
+- `python scripts/smoke_release_zip.py`: **PASS** (`DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools).
+- `python scripts/check_repo.py . --strict`: **0 errors, 0 warnings**.
+- Previous Windows targeted suites: #217 reset (12/12 PASS), disposable locked SQLite recovery (177 entries), junction/reparse (40/40 PASS), mission mutex interop (7/7 PASS), disposable `ORBIT_SETUP_HOME` install (59 tools).
 
 ## Remaining release blockers
 
+- #219 full interactive signed-in **Antigravity Autopilot mission** on a local terminal: **NOT RUN** (direct `agy -p` probes passed; full Orbit mission still required), plus renewed signed-in Codex/Claude Code/Antigravity multi-step host acceptance after #195.
 - #189 cross-user/admin-vs-standard and UAC split-token live mission test: **NOT VERIFIED** (only one active Windows console session; current token Medium integrity).
-- #72 signed-in Antigravity GUI false-denial probe: **NOT RUN**. Its Windows source tests are 43/43 PASS.
-- #90/#91/#92 live Codex and Antigravity specialist acceptance: **NOT RUN**; source tests pass (6/6, 16/16, 9/9).
-- Codex planner/worker/reviewer mission and Antigravity-provider mission: **BLOCKED** because neither `codex` nor `claude` CLI is installed on the connected Windows profile. `agy` 1.5.26 is available; no mission or approval gate was bypassed.
-- #188 remains OPEN: stress/mitigation evidence passes, but the original native crash has not been reproduced and root cause is not established.
-- #183 Windows junction regression fixtures pass; a separate manual attacker-controlled reproduction was not run.
-- A real fresh Windows user profile is still NOT VERIFIED; only the isolated `ORBIT_SETUP_HOME` simulation passed.
-- #138 and RAD P2 PRs #136–#147 remain HOLD per `CLAUDE.md`.
-- Anthropic plugin directory submission is prepared for review but **NOT SUBMITTED**; strict CLI validation and portal Validate/security scan remain NOT RUN.
+- #72 signed-in Antigravity GUI false-denial probe: **NOT RUN**.
+- #90/#91/#92 live Codex and Antigravity specialist acceptance: **NOT RUN**.
+- #188 remains OPEN: mitigation/stress passes, but the original native crash has not been reproduced and root cause is not established.
+- A real fresh Windows user profile install is still NOT VERIFIED; only isolated `ORBIT_SETUP_HOME` and disposable ZIP smoke tests ran.
+- #138 and RAD P0–P2 draft PRs #136–#147 remain OPEN / HOLD per `CLAUDE.md`.
+- Anthropic plugin directory submission is prepared in Notion but **NOT SUBMITTED**; strict CLI validation and portal Validate/security scan remain NOT RUN.
 
 ## Release decision
 
-**v0.35.0 is NOT READY.** Do not dispatch the release workflow, create a tag, publish assets or install this source into the real user profile until the live host/security gates are completed, #195 is reconciled or explicitly excluded, exact-head CI and package parity are green, and the owner approves publication.
+**v0.35.0 is NOT READY.** Do not dispatch the release workflow, create a tag, publish assets or install this source into the real user profile until the remaining live host/security gates are completed (or explicitly waived by the owner), exact-head CI and package parity pass on the final commit, and the owner approves publication. See [RELEASE-ACCEPTANCE-v0.35.0.md](RELEASE-ACCEPTANCE-v0.35.0.md) and [AGENT-HANDOFF.md](AGENT-HANDOFF.md).
 
 ---
 
