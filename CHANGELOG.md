@@ -8,6 +8,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 - Fix Windows clean reset refusing its own refreshed plan when SQLite preflight checkpoints the database and removes transient `-wal` / `-shm` files. Validate the original preview first, then refresh only the already-approved SQLite database/sidecar group while preserving non-SQLite target identity and fail-closed behavior for Windows access errors. Issue #85 is resolved by merged PR #217; the original database-lock and recovery protections remain in place.
 
+### Test diagnostics
+
+- The cold-resume mission test now prints the full mission result when it fails, so a rare Windows failure that ends `BLOCKED` names the gate that stopped it (worker run, task report, review handoff or scheduler). Test-only; no runtime change.
+
 Proposed future changes require separate owner review.
 
 ### Funding (2026-11-08)

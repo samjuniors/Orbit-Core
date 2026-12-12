@@ -187,7 +187,9 @@ class MissionSupervisorTests(unittest.TestCase):
             operator_confirmed=True, codex_path=str(self.codex),
             max_seconds=2, review_wait_seconds=1, poll_seconds=0.05,
             launch=self.launch, sleep=lambda _seconds: None)
-        self.assertEqual(first["status"], "WAITING_REVIEW")
+        # On failure, show the whole result: a resumed run that ends BLOCKED
+        # names the failing gate (runner, task_report, handoff or scheduler).
+        self.assertEqual(first["status"], "WAITING_REVIEW", first)
         self.reviewer_and_commit()
 
         second = mission.run_mission(
@@ -195,7 +197,7 @@ class MissionSupervisorTests(unittest.TestCase):
             operator_confirmed=True, codex_path=str(self.codex),
             max_seconds=30, review_wait_seconds=5, poll_seconds=0.05,
             launch=self.launch, sleep=lambda _seconds: self.reviewer_and_commit())
-        self.assertEqual(second["status"], "COMPLETED")
+        self.assertEqual(second["status"], "COMPLETED", second)
         self.assertEqual(second["completed_tasks"], 3)
 
     def test_budget_expiring_during_worker_still_records_report(self):
