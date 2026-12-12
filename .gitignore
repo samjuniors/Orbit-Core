@@ -27,6 +27,7 @@ venv/
 Thumbs.db
 build/
 dist/
+.worktree/
 .coverage
 *.log
 # Avoid storing local host overrides from user's home

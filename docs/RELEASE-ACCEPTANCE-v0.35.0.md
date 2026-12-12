@@ -1,10 +1,10 @@
 # Orbit Core v0.35.0 — Release Acceptance (NOT READY)
 
-**Prepared:** 2026-12-08
-**Current main:** `752668c7863338b689b3cacf05b998ee5e7c50d7`
-**Current `VERSION`:** `0.34.1`
-**`NEXT_VERSION`:** `0.35.0`
-**Decision:** HOLD — no release workflow, tag or publication authorized.
+**Prepared:** 2026-12-08 (reconciled 2026-12-12)
+**Current main:** `0187022` (synced through PR #229)
+**Current `VERSION`:** `0.35.0`
+**`NEXT_VERSION`:** `0.36.0`
+**Decision:** HOLD — no release workflow, tag or publication authorized until live host/security gates and explicit owner approval are complete.
 
 ## Release scope under consideration
 
@@ -12,20 +12,25 @@
 - [x] #215 Windows Setup consent prompt merged to main; not present in published v0.34.1.
 - [x] #216 MCP shutdown hardening merged to main; not present in published v0.34.1. Original crash remains unreproduced; issue #188 stays open.
 - [x] #217 Windows clean-reset SQLite sidecar fix merged to main; issue #85 closed.
-- [ ] #195 Claude Code automatic adoption hook: optional v0.35 scope candidate only. Draft branch requires rebase/reconciliation, exact-head CI and renewed host acceptance; not currently integrated.
+- [x] #219 / #220 / #224 Antigravity worker terminal sandbox & preflight merged to main; full live Autopilot mission still NOT RUN.
+- [x] #221 / #225 Release candidate preparation (`VERSION=0.35.0`, `NEXT_VERSION=0.36.0`, `CHANGELOG.md`, `ORBIT-Claude-Desktop-v0.35.0.mcpb`) merged to main.
+- [x] #48, #78, #126, #127, #141, #195, #222, #223, #226, #227, #228, #229 merged to main.
+- [ ] #136–#147 RAD P0–P2 security isolation stack: remains OPEN / DRAFT / HOLD outside v0.35.0.
 
 ## Hosted and local verification
 
-- [x] PR #217 exact-head CI: 7/7 PASS.
-- [x] Post-#217 main CI [#48032821465](https://github.com/samjuniors/Orbit-Core/actions/runs/48032821465): 7/7 PASS.
+- [x] `main` @ `0187022` GitHub Actions CI [#48933411909](https://github.com/samjuniors/Orbit-Core/actions/runs/48933411909): PASS.
+- [x] Local Windows full unit suite (`python -m unittest discover -s tests -q` on `0187022`): 1,121 tests, 75 skipped, 0 failures.
+- [x] `python scripts/check_release_readiness.py`: PASS (`RELEASE_READINESS_PASS`).
+- [x] `python scripts/check_version.py --strict-bundle`: PASS (`Version manifest OK: 0.35.0`).
+- [x] `python scripts/build_release.py --verify` and `python scripts/build_plugin_suite.py --check`: PASS (`ORBIT-Universal-Setup-v0.35.0.zip`, `Orbit-Antigravity-Plugin-v0.35.0.zip`, `Orbit-Core-Plugin-Suite-v0.35.0.zip`).
+- [x] `python scripts/smoke_release_zip.py`: PASS (`DISPOSABLE_INSTALL_AND_STDIO_SMOKE_PASS`, 59 tools).
 - [x] Windows reset regression: 12/12 PASS; compileall and diff check PASS.
 - [x] Windows disposable-home locked SQLite refusal, clean and recovery: PASS; 177 entries restored, committed SQLite row preserved.
-- [x] Windows current-main regression batch: 144 tests, 10 skipped, 0 failures.
 - [x] Windows junction/reparse regression suite: 40/40 PASS, including actual junction fixtures.
 - [x] Windows mission mutex interop suite: 7/7 PASS.
 - [x] Disposable `ORBIT_SETUP_HOME` install for Antigravity + Codex and installed MCP initialize/tools/list: 59 tools, exit 0.
-- [x] `tests.test_release_workflow_assets`: 9/9 PASS; `check_release_readiness.py`: PASS for version/public-note/install/extension metadata; `git diff --check`: PASS.
-- [ ] Current-main `scripts/check_version.py --strict-bundle`: **FAIL** because the committed `ORBIT-Claude-Desktop-v0.34.0.mcpb` runtime copy of `orbit_mcp.py` is stale relative to current main. This is expected for the old v0.34.0 binary after later main changes, but the v0.35.0 candidate must rebuild the MCPB and pass strict bundle parity before release.
+- [x] `tests.test_release_workflow_assets`: 9/9 PASS; `git diff --check`: PASS.
 
 ## Live host and security acceptance — remaining
 
