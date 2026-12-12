@@ -1,10 +1,10 @@
-# Orbit Core v0.35.0 — Release readiness (2026-12-12; NOT READY)
+# Orbit Core v0.35.0 — Release readiness (2026-12-12; Prerelease Published / `stable` HOLD)
 
 ## Current baseline
 
-- Canonical repository: `samjuniors/Orbit-Core`; `main` synced to `0187022` (PR #229). `VERSION=0.35.0`; `NEXT_VERSION=0.36.0`.
-- Published latest releases remain `v0.34.1` (prerelease) and `v0.34.0` (stable). No `v0.35.0` release workflow or tag has been started.
-- `main` CI [#48933411909](https://github.com/samjuniors/Orbit-Core/actions/runs/48933411909) passed.
+- Canonical repository: `samjuniors/Orbit-Core`; `main` & tag `v0.35.0` are at `094d3d924017c535decca6baa9573617d3a8ba35`. `VERSION=0.35.0`; `NEXT_VERSION=0.36.0`.
+- **`v0.35.0` is published as a prerelease** (https://github.com/samjuniors/Orbit-Core/releases/tag/v0.35.0, workflow [#48965707756](https://github.com/samjuniors/Orbit-Core/actions/runs/48965707756)). `v0.34.0` remains the latest `stable` release.
+- `main` CI [#48964967726](https://github.com/samjuniors/Orbit-Core/actions/runs/48964967726) passed 7/7.
 
 ## Integrated v0.35.0 scope (merged to `main`)
 
