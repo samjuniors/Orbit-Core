@@ -24,8 +24,10 @@ with zipfile.ZipFile(root/f'ORBIT-Claude-Desktop-v{version}.mcpb') as bundle:
  # ahead of that release; tagged releases and --strict-bundle require parity.
  strict='--strict-bundle' in sys.argv or __import__('os').environ.get('GITHUB_REF_TYPE')=='tag'
  changed=[]
+ packed=set(bundle.namelist())
  for source in (root/'source/runtime').glob('*.py'):
-  if bundle.read('server/'+source.name)!=source.read_bytes():
+  # A runtime module added after the release is unreleased drift, not a crash.
+  if 'server/'+source.name not in packed or bundle.read('server/'+source.name)!=source.read_bytes():
    changed.append(source.name)
  if changed and strict:
   sys.exit('Desktop runtime source mismatch (release gate): '+', '.join(changed))

@@ -4,6 +4,13 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 ## [Unreleased] - future development
 
+### Write guard (v0.36 draft)
+
+- **Protected control paths.** Tasks can no longer be given `.github/workflows/`, `.husky/`, `.devcontainer/` or `.pre-commit-config.yaml` as write scope, along with the existing `.git`, `.orbit`, agent settings and credential paths. A directory scope such as `.github/` is refused because it would include the workflows; other `.github` files such as issue templates can still be assigned.
+- **Optional edit hook for Claude Code.** `hooks/optional/orbit-write-guard.hooks.json` adds a `PreToolUse` hook for `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. While an Orbit task is reserved or running for the project, it denies edits outside the task's write scope, outside the project, or on protected paths, including through symlinks. With no active task it does nothing. It reads the Orbit database read-only and never creates it. It is not loaded unless you opt in.
+- **File check when a task is reported done.** `orbit_task_report` (for `REPORTED_DONE`) and `orbit_task_scope_check` now add a `file_check` that looks at the real files: reported paths that are symlinks, hardlinks or leave the project, and protected files that git shows as changed even when nobody reported them. `orbit_task_review` refuses `ACCEPT` until that check is clean.
+- **Limits.** This guards file-edit tools only. Shell commands, package scripts (for example npm `postinstall`) and other processes can still write files; it is a mistake guard, not a sandbox. The edit hook makes no decision when it hits an internal error, and the done-time check still runs. A Codex hook is not included yet.
+
 ### Test diagnostics
 
 - The cold-resume mission test now prints the full mission result when it fails, so a rare Windows failure that ends `BLOCKED` names the gate that stopped it (worker run, task report, review handoff or scheduler). Test-only; no runtime change. ([#229](https://github.com/samjuniors/Orbit-Core/pull/229))
