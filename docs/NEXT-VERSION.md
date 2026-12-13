@@ -1,3 +1,11 @@
+# Orbit Core v0.35.1 — next patch (2026-12-13; PROPOSED)
+
+- Every bug and unrun check left open by the v0.35.0 prerelease moves to **v0.35.1** (milestone [v0.35.1](https://github.com/samjuniors/Orbit-Core/milestone/1)). Scope, exclusions and gates: [RELEASE-PLAN-v0.35.1.md](RELEASE-PLAN-v0.35.1.md).
+- RAD OS-isolation work (#138, #136–#147) stays held for **v0.36.0** (milestone [v0.36.0](https://github.com/samjuniors/Orbit-Core/milestone/2)). Further v0.36 scope is set after competitor research.
+- No release is authorized by this plan.
+
+---
+
 # Orbit Core v0.35.0 — Release readiness (2026-12-12; Prerelease Published / `stable` HOLD)
 
 ## Current baseline
