@@ -64,11 +64,13 @@ class ScratchTests(unittest.TestCase):
         old = dict(os.environ)
         os.environ.update(CLAUDECODE="1", ANTHROPIC_BASE_URL="http://gateway.invalid", ORBIT_TRUSTED_ROOTS="/x")
         try:
-            env = m.child_env(Path("/tmp/db.sqlite3"), keep_env=False)
+            db_file = Path("/tmp/db.sqlite3")
+            env = m.child_env(db_file, keep_env=False)
         finally:
             os.environ.clear()
             os.environ.update(old)
-        self.assertEqual(env["ORBIT_LOCAL_DB"], "/tmp/db.sqlite3")
+        # str(Path) uses the platform's separator, so compare against it.
+        self.assertEqual(env["ORBIT_LOCAL_DB"], str(db_file))
         self.assertNotIn("CLAUDECODE", env)
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertNotIn("ORBIT_TRUSTED_ROOTS", env)
