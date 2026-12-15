@@ -642,6 +642,9 @@ def review(conn,a,root):
             raise ValueError('Cannot accept scope violations; inspect, revert or explicitly re-plan first')
         if verdict=='ACCEPT':
             files=_with_file_check(scope,root,changed)['file_check']
+            if files['git_problem']:
+                raise ValueError('Cannot accept: the git check of the project could not complete ('+files['git_problem']+
+                                 '); run the review in a git worktree with git available, then try again')
             if not files['clean']:
                 raise ValueError('Cannot accept: protected or unsafe files changed (see the write guard file check); '
                                  'inspect and revert them, or commit an owner-made change first')

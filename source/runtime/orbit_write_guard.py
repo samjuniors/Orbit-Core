@@ -26,6 +26,7 @@ import orbit_tasks
 
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 MAX_GIT_OUTPUT = 256 * 1024
+GIT_TIMEOUT = 20
 
 
 def active_scopes(conn):
@@ -113,22 +114,31 @@ def decide_write(conn, cwd, target):
 
 
 def _git_changed(root):
-    """Paths git reports as changed or untracked, or None when git is unavailable."""
+    """Changed and untracked paths as (paths, None), or (None, reason) when git could not tell.
+
+    Repository config is not trusted to run code during the check: fsmonitor
+    and the untracked cache are switched off for this one command.
+    """
     try:
         done = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain=v1", "-z",
+            ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+             "-C", str(root), "status", "--porcelain=v1", "-z",
              "--untracked-files=all", "--no-renames"],
-            stdin=subprocess.DEVNULL, capture_output=True, timeout=20, check=False,
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_TIMEOUT, check=False,
         )
+    except subprocess.TimeoutExpired:
+        return None, "GIT_TIMEOUT"
     except (OSError, subprocess.SubprocessError):
-        return None
-    if done.returncode != 0 or len(done.stdout) > MAX_GIT_OUTPUT:
-        return None
+        return None, "GIT_UNAVAILABLE"
+    if done.returncode != 0:
+        return None, "GIT_STATUS_FAILED"
+    if len(done.stdout) > MAX_GIT_OUTPUT:
+        return None, "GIT_OUTPUT_TOO_LARGE"
     paths = []
     for entry in done.stdout.split(b"\0"):
         if len(entry) > 3:
             paths.append(os.fsdecode(entry[3:]))
-    return paths
+    return paths, None
 
 
 def observe_changes(root, changed_paths):
@@ -136,6 +146,8 @@ def observe_changes(root, changed_paths):
 
     Returns which reported paths are protected or unsafe on disk, and which
     protected paths git shows as changed even if nobody reported them.
+    ``clean`` is true only when git inspection completed; otherwise
+    ``git_problem`` names why and acceptance must hold.
     """
     root = Path(root)
     protected = [p for p in changed_paths if orbit_tasks.is_protected(p)]
@@ -154,16 +166,21 @@ def observe_changes(root, changed_paths):
                 unsafe.append(p)
         except OSError:
             unsafe.append(p)
-    git_paths = _git_changed(root)
+    git_paths, git_problem = _git_changed(root)
     git_protected = sorted({p for p in (git_paths or []) if orbit_tasks.is_protected(p)})[:20]
-    clean = not protected and not unsafe and not git_protected
+    # Acceptance needs a completed git inspection. Missing git, a failed or
+    # timed-out status, oversized output or a folder that is not a git
+    # worktree all leave unreported changes unknown, so they are never clean.
+    # (The optional edit hook is separate and makes no decision on errors.)
+    clean = git_problem is None and not protected and not unsafe and not git_protected
     return {
         "clean": clean,
+        "git_problem": git_problem,
         "protected_paths": sorted(protected)[:20],
         "unsafe_paths": sorted(unsafe)[:20],
         "unreported_protected_changes": [p for p in git_protected if p not in changed_paths],
         "git_protected_changes": git_protected,
-        "git_checked": git_paths is not None,
+        "git_checked": git_problem is None,
         "note": ("Point-in-time file check. Symlinks, hardlinks, paths leaving the project "
                  "and changed protected control files are flagged; it does not prove who "
                  "made a change."),

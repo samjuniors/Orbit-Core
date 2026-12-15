@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RUNTIME = Path(__file__).resolve().parents[1] / "source" / "runtime"
 sys.path.insert(0, str(RUNTIME))
@@ -192,10 +193,35 @@ class DoneTimeFileCheckTests(TaskFixture):
                        env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                                 GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid"))
 
-    def running(self, paths=("src/",)):
+    def running(self, paths=("src/",), git=True):
+        if git:
+            self.init_git()
         self.plan(paths=paths)
         self.reserve()
         self.start()
+
+    def init_git(self):
+        if shutil.which("git") is None:
+            self.skipTest("git unavailable")
+        self.git("init", "-q")
+        (self.root / "src" / "base.py").write_text("base\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+
+    def current(self):
+        return self.call("orbit_task_list")["tasks"][0]
+
+    def assert_accept_refused_for_git(self, problem):
+        (self.root / "src" / "a.py").write_text("x\n", encoding="utf-8")
+        out = self.report_done(["src/a.py"])
+        check = out["scope_report"]["file_check"]
+        self.assertEqual(check["git_problem"], problem)
+        self.assertFalse(check["git_checked"])
+        self.assertFalse(check["clean"])
+        self.assertFalse(out["scope_report"]["allowed"])
+        with self.assertRaisesRegex(ValueError, "git check"):
+            self.review()
+        self.assertEqual(self.current()["status"], "REPORTED_DONE")
 
     def review(self, revision=4):
         return self.call("orbit_task_review", task_key="alpha", expected_revision=revision,
@@ -225,12 +251,6 @@ class DoneTimeFileCheckTests(TaskFixture):
             self.review()
 
     def test_unreported_workflow_change_is_found_through_git(self):
-        if shutil.which("git") is None:
-            self.skipTest("git unavailable")
-        self.git("init", "-q")
-        (self.root / "src" / "a.py").write_text("x\n", encoding="utf-8")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "base")
         self.running()
         (self.root / "src" / "a.py").write_text("y\n", encoding="utf-8")
         workflows = self.root / ".github" / "workflows"
@@ -245,6 +265,55 @@ class DoneTimeFileCheckTests(TaskFixture):
             self.review()
         (workflows / "ci.yml").unlink()
         self.assertEqual(self.review()["status"], "REVIEW_ACCEPTED")
+
+    def test_folder_that_is_not_a_git_worktree_cannot_be_accepted(self):
+        if shutil.which("git") is None:
+            self.skipTest("git unavailable")
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(self.root.parent))
+        with mock.patch.dict(os.environ, env):
+            self.running(git=False)
+            self.assert_accept_refused_for_git("GIT_STATUS_FAILED")
+
+    def test_missing_git_cannot_be_accepted(self):
+        self.running()
+        with mock.patch.object(orbit_write_guard.subprocess, "run",
+                               side_effect=FileNotFoundError("git")):
+            self.assert_accept_refused_for_git("GIT_UNAVAILABLE")
+
+    def test_non_zero_git_exit_cannot_be_accepted(self):
+        self.running()
+        failed = subprocess.CompletedProcess(["git"], 128, b"", b"fatal")
+        with mock.patch.object(orbit_write_guard.subprocess, "run", return_value=failed):
+            self.assert_accept_refused_for_git("GIT_STATUS_FAILED")
+
+    def test_git_timeout_cannot_be_accepted(self):
+        self.running()
+        with mock.patch.object(orbit_write_guard.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired(["git"], 20)):
+            self.assert_accept_refused_for_git("GIT_TIMEOUT")
+
+    def test_oversized_git_output_cannot_be_accepted(self):
+        self.running()
+        with mock.patch.object(orbit_write_guard, "MAX_GIT_OUTPUT", 4):
+            self.assert_accept_refused_for_git("GIT_OUTPUT_TOO_LARGE")
+
+    def test_git_check_does_not_run_repository_fsmonitor(self):
+        self.running()
+        marker = Path(self.tmp.name) / "fsmonitor-ran"
+        script = Path(self.tmp.name) / "fsmonitor.py"
+        script.write_text("import pathlib\npathlib.Path(%r).write_text('x')\n" % str(marker),
+                          encoding="utf-8")
+        self.git("config", "core.fsmonitor", f"{sys.executable} {script}")
+        files = orbit_write_guard.observe_changes(self.root, [])
+        self.assertTrue(files["git_checked"])
+        self.assertFalse(marker.exists())
+
+    def test_edit_hook_still_makes_no_decision_on_error(self):
+        broken = sqlite3.connect(":memory:")
+        self.addCleanup(broken.close)
+        payload = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": str(self.root),
+                   "tool_input": {"file_path": str(self.root / "README.md")}}
+        self.assertIsNone(orbit_write_guard_hook.decision(payload, broken))
 
     def test_scope_check_tool_includes_file_check(self):
         self.running()
