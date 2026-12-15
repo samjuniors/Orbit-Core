@@ -229,7 +229,7 @@ class DoneTimeFileCheckTests(TaskFixture):
 
     def test_accept_refuses_when_git_inspection_is_unavailable(self):
         self.running()
-        (self.root / "src" / "a.py").write_text("x\\n", encoding="utf-8")
+        (self.root / "src" / "a.py").write_text("x\n", encoding="utf-8")
         with mock.patch("orbit_write_guard._git_changed", return_value=None):
             out = self.report_done(["src/a.py"])
             self.assertFalse(out["scope_report"]["allowed"])
