@@ -643,8 +643,8 @@ def review(conn,a,root):
         if verdict=='ACCEPT':
             files=_with_file_check(scope,root,changed)['file_check']
             if not files['clean']:
-                raise ValueError('Cannot accept: protected or unsafe files changed (see the write guard file check); '
-                                 'inspect and revert them, or commit an owner-made change first')
+                raise ValueError('Cannot accept: the task file check is not clean or Git inspection was unavailable; '
+                                 'inspect and resolve the file check before accepting')
         out=_update(conn,old,'REVIEW_ACCEPTED' if verdict=='ACCEPT' else 'REWORK',review_evidence=evidence)
     return {'status':out['status'],'task':public(out),'verification':'REVIEWER_REPORTED_ONLY',
             'git_merge_performed':False,'warning':'Human/host confirmation and real diff/test inspection are required; the MCP does not attest to evidence.'}
