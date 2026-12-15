@@ -9,12 +9,14 @@ RUNNING with no reported outcome. It adds context only and never blocks.
 
 Every function here reads; none writes the database or the project. Task keys,
 mission IDs and statuses are slugs or enums. Free text from the checkpoint is
-quoted, stripped of control characters and labelled unverified, because a
-repository checkout can contain attacker-written text.
+quoted, cut short, stripped of hidden characters and of anything that could
+close its quotes, and labelled unverified, because a repository checkout can
+contain attacker-written text. The label is not a security boundary.
 """
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 
 import orbit_mcp
@@ -89,9 +91,25 @@ def find_root(conn, cwd):
     return None
 
 
+# Characters that could hide text, fake a line break or reorder what a reader
+# sees: controls (Cc), format characters such as zero-width and bidi overrides
+# (Cf), unassigned code points (Cn), and line or paragraph separators (Zl, Zp).
+_HIDDEN_CATEGORIES = ('Cc', 'Cf', 'Cn', 'Co', 'Cs', 'Zl', 'Zp')
+# Characters that would let checkpoint text close the quotes it is shown in or
+# look like markup tags or code fences in the agent's context.
+_NEUTRAL = str.maketrans({'"': "'", '<': '(', '>': ')', '`': "'"})
+
+
 def _clean(value, limit):
-    text = re.sub(r'[\x00-\x1f\x7f  ]+', ' ', str(value)).strip()
-    text = text.replace('"', "'")
+    """Make checkpoint or path text safe to quote as data on one line.
+
+    This is defence in depth, not a security boundary: the text stays
+    attacker-controllable words. It is shown only inside quotes, capped in
+    length, and followed by the unverified note.
+    """
+    text = ''.join(' ' if unicodedata.category(ch) in _HIDDEN_CATEGORIES else ch
+                   for ch in str(value))
+    text = re.sub(r'\s+', ' ', text.translate(_NEUTRAL)).strip()
     return text[:limit - 3] + '...' if len(text) > limit else text
 
 
