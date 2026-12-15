@@ -280,6 +280,21 @@ class DoneTimeFileCheckTests(TaskFixture):
         with self.assertRaises(ValueError):
             self.review()
 
+    def test_reported_symlink_alias_into_protected_path_is_unsafe(self):
+        self.running()
+        workflows = self.root / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        target = workflows / "ci.yml"
+        target.write_text("on: push\\n", encoding="utf-8")
+        alias = self.root / "src" / "workflow-alias"
+        try:
+            os.symlink(workflows, alias, target_is_directory=True)
+        except OSError:
+            self.skipTest("directory symlink creation not permitted")
+        check = orbit_write_guard.observe_changes(self.root, ["src/workflow-alias/ci.yml"])
+        self.assertIn("src/workflow-alias/ci.yml", check["unsafe_paths"])
+        self.assertFalse(check["clean"])
+
     def test_unreported_workflow_change_is_found_through_git(self):
         self.running()
         (self.root / "src" / "a.py").write_text("y\n", encoding="utf-8")
