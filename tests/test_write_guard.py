@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from unittest import mock
 
@@ -235,6 +236,35 @@ class DoneTimeFileCheckTests(TaskFixture):
         self.assertTrue(out["scope_report"]["allowed"])
         self.assertTrue(out["scope_report"]["file_check"]["clean"])
         self.assertEqual(self.review()["status"], "REVIEW_ACCEPTED")
+
+    def test_git_inspection_failures_are_not_clean(self):
+        cases = [
+            ("missing_git", FileNotFoundError("git")),
+            ("nonzero_exit", subprocess.CompletedProcess(["git"], 128, stdout=b"", stderr=b"fatal")),
+            ("timeout", subprocess.TimeoutExpired(["git"], 20)),
+            ("output_limit", subprocess.CompletedProcess(
+                ["git"], 0, stdout=b"x" * (orbit_write_guard.MAX_GIT_OUTPUT + 1), stderr=b"")),
+        ]
+        for name, failure in cases:
+            # A CompletedProcess is what subprocess.run returns; exceptions are raised.
+            outcome = ({"side_effect": failure} if isinstance(failure, BaseException)
+                       else {"return_value": failure})
+            with self.subTest(name=name), mock.patch(
+                "orbit_write_guard.subprocess.run", **outcome
+            ):
+                check = orbit_write_guard.observe_changes(self.root, [])
+                self.assertFalse(check["git_checked"])
+                self.assertFalse(check["clean"])
+
+    def test_accept_refuses_when_git_inspection_is_unavailable(self):
+        self.running()
+        (self.root / "src" / "a.py").write_text("x\n", encoding="utf-8")
+        with mock.patch("orbit_write_guard._git_changed", return_value=(None, "GIT_UNAVAILABLE")):
+            out = self.report_done(["src/a.py"])
+            self.assertFalse(out["scope_report"]["allowed"])
+            self.assertFalse(out["scope_report"]["file_check"]["git_checked"])
+            with self.assertRaisesRegex(ValueError, "Cannot accept"):
+                self.review()
 
     def test_hardlinked_change_blocks_acceptance(self):
         self.running()

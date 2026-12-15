@@ -168,10 +168,11 @@ def observe_changes(root, changed_paths):
             unsafe.append(p)
     git_paths, git_problem = _git_changed(root)
     git_protected = sorted({p for p in (git_paths or []) if orbit_tasks.is_protected(p)})[:20]
-    # Acceptance needs a completed git inspection. Missing git, a failed or
-    # timed-out status, oversized output or a folder that is not a git
-    # worktree all leave unreported changes unknown, so they are never clean.
-    # (The optional edit hook is separate and makes no decision on errors.)
+    # An unavailable or incomplete Git inspection cannot prove the worktree clean:
+    # missing git, a failed or timed-out status, oversized output or a folder
+    # that is not a git worktree all leave unreported changes unknown. Keep the
+    # acceptance path fail-closed even though the optional edit hook is
+    # deliberately allowed to make no decision when its own inputs are unavailable.
     clean = git_problem is None and not protected and not unsafe and not git_protected
     return {
         "clean": clean,
