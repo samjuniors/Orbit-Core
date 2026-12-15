@@ -2,7 +2,7 @@
 
 ## Current baseline
 
-- Canonical repository: `samjuniors/Orbit-Core`; `main` & tag `v0.35.0` are at `094d3d924017c535decca6baa9573617d3a8ba35`. `VERSION=0.35.0`; `NEXT_VERSION=0.36.0`.
+- Canonical repository: `samjuniors/Orbit-Core`; current `main` is `4c0cdb3a9e2c64aa3d240f194dd7948374eecfa5`. Immutable tag `v0.35.0` remains at publication commit `094d3d924017c535decca6baa9573617d3a8ba35` (post-release documentation synchronization does not move the tag). `VERSION=0.35.0`; `NEXT_VERSION=0.36.0`.
 - **`v0.35.0` is published as a prerelease** (https://github.com/samjuniors/Orbit-Core/releases/tag/v0.35.0, workflow [#48965707756](https://github.com/samjuniors/Orbit-Core/actions/runs/48965707756)). `v0.34.0` remains the latest `stable` release.
 - `main` CI [#48964967726](https://github.com/samjuniors/Orbit-Core/actions/runs/48964967726) passed 7/7.
 
