@@ -160,7 +160,12 @@ def observe_changes(root, changed_paths):
                 continue
             if not candidate.exists():
                 continue  # a deletion; scope_report already covers where it was
-            if _relative(candidate, root) is None:
+            resolved_paths = _relative(candidate, root)
+            if resolved_paths is None:
+                unsafe.append(p)
+            elif any(orbit_tasks.is_protected(rel) for rel in resolved_paths):
+                # A path may be lexically ordinary while a parent symlink
+                # redirects it into a protected control directory.
                 unsafe.append(p)
             elif candidate.is_file() and candidate.stat().st_nlink > 1:
                 unsafe.append(p)
