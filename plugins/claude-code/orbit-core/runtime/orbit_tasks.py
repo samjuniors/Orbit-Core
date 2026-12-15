@@ -39,7 +39,12 @@ RELEASE_OBSERVATIONS = {
 # Agent/host control files are persistence vectors for prompt injection; humans edit them directly.
 PROTECTED_SEGMENTS = {'.git','.orbit','.agents','.env','id_rsa','id_ed25519','credentials.json',
                       '.claude','.codex','.gemini','.cursor','.vscode','.mcp.json',
-                      'claude.md','agents.md','gemini.md'}
+                      'claude.md','agents.md','gemini.md',
+                      # Files that run code on a later commit, push or container start.
+                      '.husky','.devcontainer','.pre-commit-config.yaml'}
+# Multi-segment control paths. CI workflows run with repository secrets on push,
+# so a worker must not edit them even though the rest of .github is ordinary.
+PROTECTED_PREFIXES = ('.github/workflows/',)
 MAX_CONCURRENT = 2
 MAX_PER_STEP = 3
 MAX_PER_DAY = 12
@@ -97,6 +102,27 @@ def _norm(path):
     return unicodedata.normalize('NFC',path).casefold()
 
 
+def is_protected(path):
+    """True when a repository-relative path is, contains or lies under a control path.
+
+    Compares NFC-casefolded segments with trailing dots/spaces removed, because
+    Windows treats '.git ' and '.GIT' as '.git'. A directory scope such as
+    '.github/' is protected when it would contain a protected prefix.
+    """
+    directory=path.endswith('/')
+    segments=[s for s in path.rstrip('/').split('/') if s]
+    guarded=[unicodedata.normalize('NFC',s).rstrip(' .').casefold() for s in segments]
+    if any(g in PROTECTED_SEGMENTS or g.startswith('.env.') for g in guarded):
+        return True
+    joined='/'.join(guarded)+'/'
+    for prefix in PROTECTED_PREFIXES:
+        if joined.startswith(prefix):
+            return True
+        if directory and prefix.startswith(joined):
+            return True
+    return False
+
+
 def _scopes(items, *, limit=24, allow_protected=False):
     if not isinstance(items,list) or len(items)>limit:
         raise ValueError('Paths must be a bounded array')
@@ -115,8 +141,7 @@ def _scopes(items, *, limit=24, allow_protected=False):
         if any(segment.rstrip(' .') != segment for segment in segments):
             raise ValueError('Trailing dots or spaces in path segments are forbidden (Windows alias)')
         # Windows ignores trailing dots/spaces, so '.git ' addresses '.git'.
-        guarded=[unicodedata.normalize('NFC',s).rstrip(' .').casefold() for s in segments]
-        if not allow_protected and any(g in PROTECTED_SEGMENTS or g.startswith('.env.') for g in guarded):
+        if not allow_protected and is_protected(item):
             raise ValueError('Cannot assign protected repository/control/credential paths')
         canonical='/'.join(segments) + ('/' if directory else '')
         if canonical not in result: result.append(canonical)
@@ -514,9 +539,21 @@ def scope_report(assigned,changed):
             'note':'Caller-supplied changed_paths; inspect the actual Git diff independently.'}
 
 
+def _with_file_check(report,root,paths):
+    """Add the write guard's independent file check to a caller-path scope report."""
+    import orbit_write_guard  # local import: orbit_write_guard imports this module
+    files=orbit_write_guard.observe_changes(root,paths)
+    out=dict(report)
+    out['file_check']=files
+    out['allowed']=bool(report['allowed']) and files['clean']
+    return out
+
+
 def scope_check(conn,a,root):
     old=_row(conn,a,root)
-    return {'task_key':old['task_key'],**scope_report(json.loads(old['write_paths']),a.get('changed_paths',[]))}
+    paths=a.get('changed_paths',[])
+    report=scope_report(json.loads(old['write_paths']),paths)
+    return {'task_key':old['task_key'],**_with_file_check(report,root,report['changed_paths'])}
 
 
 # A host-reported terminal observation is not independent proof; it is enough
@@ -581,6 +618,8 @@ def reported(conn,a,root):
                     changed_paths=_serialize(paths),note=note)
         _mark_latest_attempt(conn,old,'HOST_REPORTED_'+outcome)
     check=scope_report(json.loads(old['write_paths']),paths)
+    if outcome=='REPORTED_DONE':
+        check=_with_file_check(check,root,paths)
     return {'status':outcome,'task':public(out),'scope_report':check,
             'host_state_reported':state,'host_status_verified':False,
             'agent_stopped_by_mcp':False,'verification':'HOST_REPORTED_NOT_ATTESTED',
@@ -597,9 +636,18 @@ def review(conn,a,root):
         conflict=_revision(a,old)
         if conflict:return conflict
         if old['status']!='REPORTED_DONE': raise ValueError('Only reported completed work may be reviewed')
-        scope=scope_report(json.loads(old['write_paths']),json.loads(old['changed_paths']))
+        changed=json.loads(old['changed_paths'])
+        scope=scope_report(json.loads(old['write_paths']),changed)
         if verdict=='ACCEPT' and not scope['allowed']:
             raise ValueError('Cannot accept scope violations; inspect, revert or explicitly re-plan first')
+        if verdict=='ACCEPT':
+            files=_with_file_check(scope,root,changed)['file_check']
+            if files['git_problem']:
+                raise ValueError('Cannot accept: the git check of the project could not complete ('+files['git_problem']+
+                                 '); run the review in a git worktree with git available, then try again')
+            if not files['clean']:
+                raise ValueError('Cannot accept: the task file check is not clean or Git inspection was unavailable; '
+                                 'inspect and resolve the file check before accepting')
         out=_update(conn,old,'REVIEW_ACCEPTED' if verdict=='ACCEPT' else 'REWORK',review_evidence=evidence)
     return {'status':out['status'],'task':public(out),'verification':'REVIEWER_REPORTED_ONLY',
             'git_merge_performed':False,'warning':'Human/host confirmation and real diff/test inspection are required; the MCP does not attest to evidence.'}

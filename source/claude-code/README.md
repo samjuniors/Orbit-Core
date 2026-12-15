@@ -60,6 +60,7 @@ Orbit's write tools still need `confirm_write=true`, so this rule does not skip 
 - A local MCP server does not mean the language model is offline. Model requests follow the provider and account configuration of the Claude Code host.
 - Write-capable Orbit actions require their documented confirmation and revision checks. Do not remove those checks or grant broad host permissions to bypass a denial.
 - The default prompt router only injects context; it does not execute tools or alter files. The optional lifecycle-hook file under hooks/optional/ is not automatically activated. Review it and explicitly opt in only if lifecycle event recording is wanted.
+- The optional write guard (hooks/optional/orbit-write-guard.hooks.json) is also not activated by default. When you merge its PreToolUse entry into hooks/hooks.json, Claude Code's Write, Edit, MultiEdit and NotebookEdit are denied outside the write scope of any Orbit task that is reserved or running for the project, and on protected control paths such as .github/workflows/, .husky/, .claude/ and .env files. With no active task it does nothing. It does not cover Bash or package scripts, so it is a mistake guard, not a sandbox.
 - Project audit results are evidence and review signals, not automatic proof that a defect exists or that a project is secure.
 - Model recommendations do not switch the active Claude model, infer account quota, or grant tools.
 - Orbit does not automatically merge, publish, deploy, change host permissions, or expand a task's approved write scope.
