@@ -155,15 +155,19 @@ def observe_changes(root, changed_paths):
         except OSError:
             unsafe.append(p)
     git_paths = _git_changed(root)
+    git_checked = git_paths is not None
     git_protected = sorted({p for p in (git_paths or []) if orbit_tasks.is_protected(p)})[:20]
-    clean = not protected and not unsafe and not git_protected
+    # An unavailable or incomplete Git inspection cannot prove the worktree clean.
+    # Keep the acceptance path fail-closed even though the optional edit hook is
+    # deliberately allowed to make no decision when its own inputs are unavailable.
+    clean = git_checked and not protected and not unsafe and not git_protected
     return {
         "clean": clean,
         "protected_paths": sorted(protected)[:20],
         "unsafe_paths": sorted(unsafe)[:20],
         "unreported_protected_changes": [p for p in git_protected if p not in changed_paths],
         "git_protected_changes": git_protected,
-        "git_checked": git_paths is not None,
+        "git_checked": git_checked,
         "note": ("Point-in-time file check. Symlinks, hardlinks, paths leaving the project "
                  "and changed protected control files are flagged; it does not prove who "
                  "made a change."),
