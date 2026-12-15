@@ -6,7 +6,9 @@
 
 The harness builds the reviewed `scripts/rad_p2_disposable_probe.c` using the installed compiler and SDK. An environment-supplied `ORBIT_PROBE_EXECUTABLE` is explicitly rejected: an arbitrary binary could forge native denial results. The acceptance JSON records independent SHA-256 values for the C source and compiled probe. If the exact reviewed source cannot be built with the trusted MSVC SDK, record BLOCKED rather than silently selecting another executable. The native probe uses Windows APIs directly and requires no C runtime DLL. The new profile SID gets traverse access on the generated root, read and execute access on the probe, and modify access on the synthetic project. Low integrity applies to the synthetic project only. Separate sibling-project and fake-credential files receive no grants. The only network targets are a private listener on 127.0.0.1 and an IPv4 TCP handshake to 1.1.1.1 port 443. The handshake carries no application data.
 
-## Run
+## Run (repository checkout only)
+
+**These commands are repository-only.** The disposable acceptance harness is intentionally excluded from the universal setup ZIP; do not run these instructions from an extracted setup package. Use a reviewed Orbit Core source checkout on an authorized Windows host.
 
 The default command prints a non-mutating plan and exits 2.
 
@@ -21,6 +23,17 @@ Add `--python-startup` to compare the same staged base CPython and synthetic sta
 Add `--diagnose-resources` to compare read-only WinSock catalog opens and provider DLL loading. With `--python-startup`, it also compares opening and loading the exact staged CPython DLL. The report contains the native exit code for each operation both outside and inside LPAC. The same option interrupts a separate fixture controller and waits on the exact child process handle to verify cleanup. Catalog checks request access to fixed Windows keys without reading values or making registry changes.
 
 Add `--capability-registry-read` to evaluate Winsock catalog access and network denial using Microsoft's standard LPAC `registryRead` capability SID (`S-1-15-3-1024-1065365936-1281604716-3511738428-1654721687-432734479-3232135806-4053264122-3456934681`). Under pure zero-capability LPAC, `Protocol_Catalog9` and `NameSpace_Catalog5` registry reads are denied by OS policy (error 5), producing Winsock error `10107`. With `registryRead`, `WSAStartup` succeeds (0), and subsequent socket/connect calls are denied with `WSAEACCES` (`10013`) by Windows Filtering Platform due to the absence of network capabilities (`internetClient`, `privateNetworkClientServer`).
+
+Under zero-capability LPAC the probe also cannot start a descendant (`CreateProcessW` returns error 5), so the process-tree check stays unverified. With `--capability-registry-read` the descendant starts and the job-containment check runs. The 2026-12-12 run on Windows build 26300 passed every file, network and process-tree check with this option.
+
+Add `--ipc-handshake` (optionally with `--ipc-wsgi` and `--http-snapshot`) to test the sandbox-to-host named pipe. This mode accepts zero capabilities only, so run it separately from `--capability-registry-read`; its network and process-tree checks stay unverified for the reason above. Two staging details make it work. First, the staged `DLLs` copies (`_ctypes.pyd` and `libffi`) get the same `RT_MANIFEST` neutralization as the CPython DLL; otherwise `import ctypes` fails inside LPAC with "Access is denied". Second, the host creates the pipe at `\\.\pipe\Sessions\<session>\AppContainerNamedObjects\<package SID>\<leaf>`, because Windows maps the child's `\\.\pipe\LOCAL\<leaf>` there for AppContainer processes but not for the non-AppContainer host. The 2026-12-12 run passed the handshake, the WSGI round trip and the host snapshot.
+
+A full acceptance run is therefore two invocations:
+
+    py -3.12 scripts/rad_p2_disposable_host_acceptance.py --apply --confirm "CREATE DISPOSABLE ORBIT APPCONTAINER" --python-startup --capability-registry-read
+    py -3.12 scripts/rad_p2_disposable_host_acceptance.py --apply --confirm "CREATE DISPOSABLE ORBIT APPCONTAINER" --python-startup --ipc-handshake --ipc-wsgi --http-snapshot
+
+Whether production LPAC launches should request `registryRead` is a separate security decision tracked in issue #138; the production launcher still requests no capabilities.
 
 The script emits the generated root and profile name on stderr before provisioning. A separate line records successful creation. Keep both lines and the final JSON. Exit code 2 keeps the overall outcome on hold for review of the individual checks.
 
