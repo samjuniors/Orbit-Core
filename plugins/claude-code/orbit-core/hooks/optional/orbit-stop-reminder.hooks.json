@@ -1,0 +1,17 @@
+{
+  "description": "OPTIONAL Orbit Core Stop reminder. Not auto-loaded. When a task in this project is still RESERVED or RUNNING as Claude finishes, it adds one reminder to record the outcome with orbit_task_report. It never blocks. Merge the Stop entry into the installed plugin's hooks/hooks.json only after explicitly opting in.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/orbit-session-hook.js"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

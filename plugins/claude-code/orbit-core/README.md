@@ -6,6 +6,7 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 
 - The orbit-core-mcp stdio MCP server, launched from this plugin's runtime directory.
 - A default `UserPromptSubmit` router that adds project-scoped Orbit context for multi-step or multi-file software requests.
+- A default `SessionStart` resume note that appears only in projects that already have Orbit tasks, a mission or a checkpoint.
 - Orbit specialist-agent definitions and the Orbit skill with supporting workflow references.
 - The `/orbit-core:orbit <task>` command: you start it to have Orbit recover project state, register a bounded plan for a multi-step task, check changed files against it and save a checkpoint. Claude does not start it on its own.
 - Read-only discovery and audit tools, plus explicitly guarded task and workflow actions.
@@ -16,6 +17,10 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 The default hook runs on submitted prompts but emits context only when the prompt and current project markers indicate multi-step or multi-file software work. It skips one-file/one-step edits, quick factual questions and subagent prompts. It checks prompt text and project-marker metadata only; it does not read source files, call MCP tools, write files or approve actions.
 
 For a matching request, the hook supplies the project root and a stable project key. Claude Code is then expected to discover and call `orbit_project_resume` followed by `orbit_project_scan` before native file inspection or planning. For a proposed multi-step plan, `orbit_task_plan` with `confirm_write=false` returns a read-only `PREVIEW_ONLY` proposal; `confirm_write=true` remains gated on explicit user approval. Actual tool use still depends on the host's available tools and permission mode.
+
+## Resume note at session start
+
+When a session starts in a folder that already has Orbit state (open tasks, an active or paused autopilot mission, or a `.orbit/STATE.md` checkpoint), the default `SessionStart` hook adds a short note: the project root and key, open task keys with their statuses, and the checkpoint's next step and blockers. It asks Claude to call `orbit_project_resume` before continuing multi-step work. Elsewhere it adds nothing and does not start Python. It opens the Orbit database read-only, never creates it, never reads source files and never edits `CLAUDE.md`. Checkpoint text is shortened and marked as unverified records, not instructions.
 
 ## Example prompts
 
@@ -60,6 +65,7 @@ Orbit's write tools still need `confirm_write=true`, so this rule does not skip 
 - A local MCP server does not mean the language model is offline. Model requests follow the provider and account configuration of the Claude Code host.
 - Write-capable Orbit actions require their documented confirmation and revision checks. Do not remove those checks or grant broad host permissions to bypass a denial.
 - The default prompt router only injects context; it does not execute tools or alter files. The optional lifecycle-hook file under hooks/optional/ is not automatically activated. Review it and explicitly opt in only if lifecycle event recording is wanted.
+- The optional Stop reminder (hooks/optional/orbit-stop-reminder.hooks.json) is not activated by default. When you merge its Stop entry into hooks/hooks.json, Claude gets one reminder as it finishes if this project still has an Orbit task reserved or running, asking it to record the outcome with orbit_task_report or say why the task stays open. It never blocks the stop.
 - The optional write guard (hooks/optional/orbit-write-guard.hooks.json) is also not activated by default. When you merge its PreToolUse entry into hooks/hooks.json, Claude Code's Write, Edit, MultiEdit and NotebookEdit are denied outside the write scope of any Orbit task that is reserved or running for the project, and on protected control paths such as .github/workflows/, .husky/, .claude/ and .env files. With no active task it does nothing. It does not cover Bash or package scripts, so it is a mistake guard, not a sandbox.
 - Project audit results are evidence and review signals, not automatic proof that a defect exists or that a project is secure.
 - Model recommendations do not switch the active Claude model, infer account quota, or grant tools.

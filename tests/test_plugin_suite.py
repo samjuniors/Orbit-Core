@@ -94,7 +94,7 @@ class SuiteTests(unittest.TestCase):
     def test_claude_code_prompt_router_is_context_only(self):
         files = claude_code_files(ROOT)
         config = json.loads(files["hooks/hooks.json"].decode("utf-8"))
-        self.assertEqual(set(config["hooks"]), {"UserPromptSubmit"})
+        self.assertEqual(set(config["hooks"]), {"UserPromptSubmit", "SessionStart"})
         [group] = config["hooks"]["UserPromptSubmit"]
         [handler] = group["hooks"]
         self.assertEqual(handler["type"], "command")
@@ -112,7 +112,12 @@ class SuiteTests(unittest.TestCase):
                     self.assertEqual(optional_handler["args"][0],
                                      "${CLAUDE_PLUGIN_ROOT}/runtime/orbit-launcher.js")
         self.assertNotIn("PreToolUse", config["hooks"])
-        self.assertNotIn("SessionStart", config["hooks"])
+        self.assertNotIn("Stop", config["hooks"])
+        [start] = config["hooks"]["SessionStart"]
+        [start_handler] = start["hooks"]
+        self.assertEqual(start_handler["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/orbit-session-hook.js"])
+        self.assertIn("hooks/orbit-session-hook.js", files)
+        self.assertIn("runtime/orbit_session_hook.py", files)
 
     def test_claude_auto_route_hook_node_tests(self):
         node = shutil.which("node")
@@ -121,6 +126,15 @@ class SuiteTests(unittest.TestCase):
         result = subprocess.run(
             [node, "--test", str(ROOT / "tests" / "test_claude_auto_route_hook.js")],
             capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_claude_session_hook_node_tests(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not available in this test environment")
+        result = subprocess.run(
+            [node, "--test", str(ROOT / "tests" / "test_claude_session_hook.js")],
+            capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_claude_python_launcher_node_tests(self):
