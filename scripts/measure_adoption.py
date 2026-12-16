@@ -32,6 +32,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "source" / "runtime"
 ORBIT_TOOL_PREFIX = "mcp__plugin_orbit-core_orbit-core-mcp__"
 TARGET_MULTI_STEP = 4
+# Tools a scratch run may use without a prompt. "mcp__<server>" with no tool name
+# allows every tool of that server. Bash is left out on purpose.
+ALLOWED_TOOLS = (ORBIT_TOOL_PREFIX.rstrip("_"), "Edit", "Write", "Read", "Glob", "Grep")
 
 PROJECT_FILES = {
     "README.md": "# Shop\n\nA tiny shopping cart used for tests.\n\nRun tests: `python -m unittest`\n",
@@ -99,8 +102,8 @@ def build_project(target: Path) -> Path:
     settings.parent.mkdir(parents=True, exist_ok=True)
     # Scratch-project settings only: lets the headless run use Orbit and edit files
     # without prompts. Bash is not allowed, so nothing outside the scratch folder runs.
-    settings.write_text(json.dumps({"permissions": {"allow": [
-        ORBIT_TOOL_PREFIX + "*", "Edit", "Write", "Read", "Glob", "Grep"]}}, indent=2), encoding="utf-8")
+    settings.write_text(json.dumps({"permissions": {"allow": list(ALLOWED_TOOLS)}}, indent=2),
+                        encoding="utf-8")
     git = shutil.which("git")
     if git:
         env = dict(os.environ, GIT_AUTHOR_NAME="adoption", GIT_AUTHOR_EMAIL="adoption@example.invalid",
@@ -153,6 +156,27 @@ def tool_calls(stream: str) -> list[str]:
     return names
 
 
+def permission_denials(stream: str) -> int:
+    """Tool calls the CLI refused for lack of permission.
+
+    A run with denials did not measure adoption: the agent may have wanted to
+    register work and been stopped, so such runs are reported as errors.
+    """
+    count = 0
+    for line in stream.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            denials = event.get("permission_denials")
+            if isinstance(denials, list):
+                return len(denials)
+        if '"tool_result"' in line and "haven't granted it yet" in line.replace("\\u0027", "'"):
+            count += 1
+    return count
+
+
 def score(names: list[str]) -> dict:
     orbit = [n for n in names if "orbit_" in n]
     return {
@@ -187,6 +211,9 @@ def run_one(claude: str, plugin_dir: Path, name: str, prompt: str, out_dir: Path
                "--output-format", "stream-json", "--verbose"]
         if model:
             cmd += ["--model", model]
+        # The scratch .claude/settings.json was not honoured in a Windows run on
+        # 2026-12-16, so grant the same tools on the command line as well.
+        cmd += ["--allowedTools", *ALLOWED_TOOLS]
         try:
             done = subprocess.run(cmd, cwd=root, env=child_env(db_file, keep_env), capture_output=True,
                                   text=True, encoding="utf-8", errors="replace", timeout=timeout)
@@ -196,7 +223,10 @@ def run_one(claude: str, plugin_dir: Path, name: str, prompt: str, out_dir: Path
             stream = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
             code, error = None, f"timed out after {timeout}s"
     (out_dir / f"{name}.jsonl").write_text(stream, encoding="utf-8")
-    result = {"scenario": name, "exit_code": code, **score(tool_calls(stream))}
+    result = {"scenario": name, "exit_code": code, **score(tool_calls(stream)),
+              "permission_denials": permission_denials(stream)}
+    if result["permission_denials"] and not error:
+        error = f"{result['permission_denials']} tool call(s) refused for lack of permission; run is not a valid measurement"
     if error:
         result["error"] = error
     return result
@@ -214,7 +244,7 @@ def summarize(results: list[dict]) -> dict:
         "resume_called": f"{sum(r['resumed'] for r in resume)}/{len(resume)}",
         "errors": sum(1 for r in results if r.get("error")),
     }
-    if len(multi) == len(MULTI_STEP) and control:
+    if len(multi) == len(MULTI_STEP) and control and not summary["errors"]:
         summary["target_met"] = registered >= TARGET_MULTI_STEP and all(r["orbit_calls"] == 0 for r in control)
     return summary
 

@@ -98,3 +98,27 @@ class ScratchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PermissionTests(unittest.TestCase):
+    def test_denied_tool_calls_are_counted(self):
+        denied = json.dumps({"type": "user", "message": {"content": [{
+            "type": "tool_result", "content": "Claude requested permissions to use x, but you haven't granted it yet."}]}})
+        self.assertEqual(m.permission_denials(denied + "\n" + denied), 2)
+        result = json.dumps({"type": "result", "permission_denials": [{"tool_name": "Write"}]})
+        self.assertEqual(m.permission_denials(result), 1)
+        self.assertEqual(m.permission_denials(json.dumps({"type": "result", "permission_denials": []})), 0)
+
+    def test_runs_with_errors_never_meet_the_target(self):
+        runs = [{"scenario": n, "registered": True, "orbit_calls": 1, "resumed": False}
+                for n in m.MULTI_STEP]
+        runs += [{"scenario": n, "registered": False, "orbit_calls": 0, "resumed": False}
+                 for n in m.CONTROL]
+        self.assertTrue(m.summarize(runs)["target_met"])
+        runs[0]["error"] = "1 tool call(s) refused"
+        self.assertNotIn("target_met", m.summarize(runs))
+
+    def test_scratch_runs_grant_tools_on_the_command_line(self):
+        self.assertIn("mcp__plugin_orbit-core_orbit-core-mcp", m.ALLOWED_TOOLS)
+        self.assertNotIn("Bash", m.ALLOWED_TOOLS)
+
