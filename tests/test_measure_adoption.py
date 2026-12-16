@@ -90,7 +90,8 @@ class ScratchTests(unittest.TestCase):
                 conn.close()
             self.assertEqual(summary["project"], "shop")
             self.assertEqual([t[1] for t in summary["tasks"]], ["fix-percent-discount"])
-            self.assertIn("Fix percent discount", summary["checkpoint"]["Next step"])
+            self.assertTrue(summary["has_checkpoint"])
+            self.assertNotIn("Fix percent discount", orbit_session_context.session_start_context(summary))
 
     def test_dry_run(self):
         self.assertEqual(m.main(["--dry-run"]), 0)
