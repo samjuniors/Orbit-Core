@@ -156,25 +156,30 @@ def tool_calls(stream: str) -> list[str]:
     return names
 
 
-def permission_denials(stream: str) -> int:
-    """Tool calls the CLI refused for lack of permission.
-
-    A run with denials did not measure adoption: the agent may have wanted to
-    register work and been stopped, so such runs are reported as errors.
-    """
-    count = 0
+def permission_denials(stream: str) -> list[str]:
+    """Names of tool calls the CLI refused for lack of permission."""
+    denied = []
     for line in stream.splitlines():
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if isinstance(event, dict) and event.get("type") == "result":
-            denials = event.get("permission_denials")
-            if isinstance(denials, list):
-                return len(denials)
-        if '"tool_result"' in line and "haven't granted it yet" in line.replace("\\u0027", "'"):
-            count += 1
-    return count
+            items = event.get("permission_denials")
+            if isinstance(items, list):
+                return [str(d.get("tool_name", "?")) if isinstance(d, dict) else "?" for d in items]
+    return denied
+
+
+def blocks_measurement(denied: list[str]) -> list[str]:
+    """Denials that make a run useless for adoption: Orbit or file tools.
+
+    Shell calls (Bash, PowerShell) are refused by design in scratch runs, and an
+    agent that cannot run tests can still register work, so they do not count.
+    """
+    allowed = set(ALLOWED_TOOLS)
+    return [n for n in denied
+            if n in allowed or n.startswith(ORBIT_TOOL_PREFIX) or "orbit_" in n]
 
 
 def score(names: list[str]) -> dict:
@@ -223,10 +228,12 @@ def run_one(claude: str, plugin_dir: Path, name: str, prompt: str, out_dir: Path
             stream = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")
             code, error = None, f"timed out after {timeout}s"
     (out_dir / f"{name}.jsonl").write_text(stream, encoding="utf-8")
+    denied = permission_denials(stream)
     result = {"scenario": name, "exit_code": code, **score(tool_calls(stream)),
-              "permission_denials": permission_denials(stream)}
-    if result["permission_denials"] and not error:
-        error = f"{result['permission_denials']} tool call(s) refused for lack of permission; run is not a valid measurement"
+              "permission_denials": denied}
+    blocking = blocks_measurement(denied)
+    if blocking and not error:
+        error = f"refused {', '.join(sorted(set(blocking)))}; run is not a valid measurement"
     if error:
         result["error"] = error
     return result
