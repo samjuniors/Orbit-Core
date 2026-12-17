@@ -20,7 +20,7 @@ For a matching request, the hook supplies the project root and a stable project 
 
 ## Resume note at session start
 
-When a session starts in a folder that already has Orbit state (open tasks, an active or paused autopilot mission, or a `.orbit/STATE.md` checkpoint), the default `SessionStart` hook adds a short note: the project root and key, open task keys with their statuses, and the checkpoint's next step and blockers. It asks Claude to call `orbit_project_resume` before continuing multi-step work. Elsewhere it adds nothing and does not start Python. It opens the Orbit database read-only, never creates it, never reads source files and never edits `CLAUDE.md`. Checkpoint text is shortened and marked as unverified records, not instructions.
+When a session starts in a folder that already has Orbit state (open tasks, an active or paused autopilot mission, or a `.orbit/STATE.md` checkpoint), the default `SessionStart` hook adds a short note containing only slug-validated project/task/mission keys, enumerated statuses, counts, a checkpoint-present flag and a safe project-location hint. It never includes checkpoint free text, task goals or other repository-controlled natural language. It asks Claude to call `orbit_project_resume` before continuing multi-step work; details returned by that tool remain untrusted repository data. Elsewhere it adds nothing and does not start Python. It opens the Orbit database read-only, never creates it, never reads source files and never edits `CLAUDE.md`.
 
 ## Example prompts
 
