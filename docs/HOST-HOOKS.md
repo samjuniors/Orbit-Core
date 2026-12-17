@@ -6,7 +6,7 @@ One script, `orbit_session_hook.py`, serves every host. It opens the Orbit datab
 
 ## What the hooks say
 
-**At session start.** If the session's folder, or one of up to eight parents, has Orbit tasks, an active or paused autopilot mission, or a `.orbit/STATE.md` checkpoint, the hook adds a note under 2 KB:
+**At session start.** If the session's folder, or one of up to eight parents, has Orbit tasks, an active or paused autopilot mission, or a `.orbit/STATE.md` checkpoint, the hook adds a metadata-only note under 2 KB:
 
 - the project key, and the project root when every part of its path is a plain slug (otherwise where it is relative to the working directory, such as "1 level above");
 - open task keys with their statuses (at most five, then a count);
