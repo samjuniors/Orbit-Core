@@ -34,7 +34,7 @@ class ClaudeLifecycleTests(unittest.TestCase):
         self.assertTrue(auto_loaded.is_file())
 
         default_config = json.loads(auto_loaded.read_text(encoding="utf-8"))
-        self.assertEqual(set(default_config["hooks"]), {"UserPromptSubmit"})
+        self.assertEqual(set(default_config["hooks"]), {"UserPromptSubmit", "SessionStart"})
         [group] = default_config["hooks"]["UserPromptSubmit"]
         [handler] = group["hooks"]
         self.assertEqual(handler["type"], "command")
@@ -42,8 +42,14 @@ class ClaudeLifecycleTests(unittest.TestCase):
         self.assertEqual(handler["args"], [
             "${CLAUDE_PLUGIN_ROOT}/hooks/orbit-auto-route.js",
         ])
-        self.assertNotIn("SessionStart", default_config["hooks"])
+        # The default SessionStart hook is the read-only resume note, never the
+        # lifecycle telemetry adapter, which stays opt-in.
+        [start] = default_config["hooks"]["SessionStart"]
+        [start_handler] = start["hooks"]
+        self.assertEqual(start_handler["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/orbit-session-hook.js"])
+        self.assertNotIn("orbit_claude_hook.py", json.dumps(default_config))
         self.assertNotIn("PreToolUse", default_config["hooks"])
+        self.assertNotIn("Stop", default_config["hooks"])
 
         optional_config = json.loads(optional.read_text(encoding="utf-8"))
         self.assertEqual(

@@ -1,5 +1,5 @@
 {
-  "description": "Adds project-scoped Orbit coordination context for multi-step work; no background tool calls or file writes.",
+  "description": "Adds project-scoped Orbit coordination context: a routing note for multi-step prompts and, only in projects that already have Orbit state, a short resume note at session start. No background tool calls or file writes.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,8 +7,25 @@
           {
             "type": "command",
             "command": "node",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/orbit-auto-route.js"],
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/orbit-auto-route.js"
+            ],
             "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/orbit-session-hook.js"
+            ],
+            "timeout": 10
           }
         ]
       }
