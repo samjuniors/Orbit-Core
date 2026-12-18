@@ -1376,8 +1376,8 @@ def execute(conn, name, a):
                 status['intake']['status']=='NOT_STARTED'):
             status['experience'].update(phase='EXISTING_PROJECT',headline='Existing project detected',
                 summary='Code/manifest names exist; inspect actual implementation before choosing a workflow.',
-                next_action={'label':'Inspect affected source, current Git and tests',
-                             'tool':'orbit_project_action'})
+                next_action={'label':'Inspect affected source, then preview a task plan for multi-step work',
+                             'tool':'orbit_task_plan','confirm_write':False})
         alternates = other_slugs(conn, project_root(a), status['project'])
         if alternates:
             status['project_key_notice'] = {'message': 'This folder already has Orbit records under a different project key; reuse that key instead of starting over unless the user wants a separate project.', 'existing_keys': alternates}
