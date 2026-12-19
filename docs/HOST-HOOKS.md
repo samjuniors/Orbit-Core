@@ -58,9 +58,11 @@ Before you add it, know how Codex treats hooks you write yourself:
 
 The Codex `Stop` reminder is not offered yet: Codex documents `stop_hook_active` in the Stop input, but its Stop output format for added context has not been checked.
 
-## Antigravity
+## Antigravity (native hooks)
 
-Antigravity reads hooks from `.agents/hooks.json` in the workspace, or `~/.gemini/config/hooks.json` for every workspace. Its payloads use camelCase (`hookEventName`, `workspacePaths`), and the same script answers in Antigravity's format:
+This section covers Antigravity's native hooks format only. Antigravity App v2.39.0 and later also accepts a separate portable `hooks.json` format for plugins built to the Agent Plugins 1.1.0 spec (antigravity.google hooks docs, checked 2026-12-19). That format has its own payload and output contract, and this script does not answer it. Orbit claims no portable support until a separate adapter exists and has passed a live run on Antigravity App v2.39.0 or later.
+
+Antigravity reads native hooks from `.agents/hooks.json` in the workspace, or `~/.gemini/config/hooks.json` for every workspace. Its payloads use camelCase (`hookEventName`, `workspacePaths`), and the same script answers in Antigravity's format:
 
 - `SessionStart` returns `injectSteps` with one system message.
 - `Stop` returns `{"decision": "continue", "reason": ...}` once, so the agent gets one more turn with the reminder. It does nothing when `continuationActive` is set.
@@ -101,9 +103,9 @@ A slug can still spell words with hyphens, so keys remain unverified data; the c
 
 | Host | Config shape checked against | Run on a real host |
 | --- | --- | --- |
-| Claude Code plugin | Claude Code hook docs; CI runs the hook and the Node gate end to end with stand-in payloads | Not yet. The adoption test is the first live run. |
+| Claude Code plugin | Claude Code hook docs; CI runs the hook and the Node gate end to end with stand-in payloads | Headless only. The adoption test ran the plugin's hooks in signed-in Claude Code 2.1.345 (`claude -p`) on Windows on 2026-12-16 (9 runs) and 2026-12-18 (6 runs). No interactive session yet. |
 | Codex | Codex source and docs, 2026-12-15 | Not yet. Orbit's last Codex acceptance used Codex CLI 0.166.0, before these hooks. |
-| Antigravity | antigravity.google hooks docs, 2026-12-15 | Not yet. The owner's PC had `agy` 1.5.26, before these hooks. |
+| Antigravity (native format) | antigravity.google hooks docs, 2026-12-15 | Not yet. The owner's PC had `agy` 1.5.26, before these hooks. |
 
 Host docs change. The examples above match the docs on the dates shown, not a tested version. No minimum host version is claimed until a live run on that host records which version it used.
 
