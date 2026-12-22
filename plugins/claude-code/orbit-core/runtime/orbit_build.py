@@ -171,6 +171,12 @@ def task_progress(conn,project,root):
             'completion_percent':round(finished*100/total)}
 
 
+# Shown when no build is active. Multi-step work should start as a previewed
+# task plan, not a new build; compact resume keeps only 175 characters.
+NO_BUILD_NEXT=('Multi-step or multi-file work: call orbit_task_plan with confirm_write=false '
+               'to preview a task plan, then wait for approval. Never replay finished work.')
+
+
 def recovery_brief(conn, root, project):
     """Small, read-only recover/continue view derived from actual local records."""
     # Unfinished builds are queried on their own so a long history of DONE builds can
@@ -202,7 +208,7 @@ def recovery_brief(conn, root, project):
     if not active:
         return {'status':'ALL_DONE' if all_builds else 'NO_BUILD',
                 'last_completed_build':all_builds[0]['build_id'] if all_builds else None,
-                'next':'For a new objective, inspect existing project/intake and start an approved new build; never replay finished work.',
+                'next':NO_BUILD_NEXT,
                 'task_progress':progress,'pending_tasks':tasks,
                 'evidence_source':'persisted_local_sqlite'}
     selected=active[0]

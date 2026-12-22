@@ -48,6 +48,17 @@ class CompactResumeTests(unittest.TestCase):
                          user_reference='owner-confirmed-audience',confirm_write=True)
         self.assertEqual(result['status'],'APPROVED')
 
+    def test_no_build_points_multi_step_work_at_a_task_plan_preview(self):
+        # Adoption runs on Dec 16 never registered a plan; the old text said
+        # "start an approved new build". The whole hint must survive the cut.
+        compact=self.call('orbit_project_resume',compact=True)
+        self.assertEqual(compact['recovery']['status'],'NO_BUILD')
+        hint=compact['recovery']['next']
+        self.assertIn('orbit_task_plan',hint)
+        self.assertIn('confirm_write=false',hint)
+        self.assertTrue(hint.endswith('Never replay finished work.'))
+        self.assertNotIn('new build',hint)
+
     def test_compact_bounds_and_no_bulk_memories(self):
         self.approve_intake()
         orbit_mcp.execute(self.conn,'orbit_memory_save',{
