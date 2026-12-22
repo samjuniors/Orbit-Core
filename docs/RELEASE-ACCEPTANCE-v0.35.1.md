@@ -7,7 +7,7 @@
 
 ## Scope note
 
-`main` gained #239 (write guard) and #243 (token footprint) after the `v0.35.0` tag. The publish workflow tags `main` ([RELEASE-PROCESS.md](RELEASE-PROCESS.md)), so a v0.35.1 published from `main` includes them; the `## [0.35.1]` changelog says so. Shipping them in a patch release, rather than holding them for v0.36.0, is an **owner decision still open**.
+`main` gained #239 (write guard) and #243 (token footprint) after the `v0.35.0` tag. The publish workflow tags `main` ([RELEASE-PROCESS.md](RELEASE-PROCESS.md)), so a v0.35.1 published from `main` includes them; the `## [0.35.1]` changelog says so. **Owner decision (2026-12-22): ship them in v0.35.1.**
 
 ## Automated evidence
 
