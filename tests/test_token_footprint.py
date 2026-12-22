@@ -12,36 +12,15 @@ sys.path.insert(0, str(ROOT / 'source' / 'runtime'))
 import orbit_mcp  # noqa: E402
 
 
-def walk(spec):
-    if isinstance(spec, dict):
-        yield spec
-        for value in spec.values():
-            yield from walk(value)
-    elif isinstance(spec, list):
-        for value in spec:
-            yield from walk(value)
-
-
 def tools_list():
     reply = orbit_mcp.handle(None, {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
     return reply['result']['tools']
 
 
 class AdvertisedSchemaTests(unittest.TestCase):
-    def test_default_list_keeps_every_tool_without_min_length_one(self):
+    def test_default_list_is_the_full_unchanged_catalog(self):
         with mock.patch.dict(os.environ, {'ORBIT_TOOLSET': ''}):
-            tools = tools_list()
-        self.assertEqual([t['name'] for t in tools], [t['name'] for t in orbit_mcp.TOOLS])
-        for tool in tools:
-            self.assertFalse(any(node.get('minLength') == 1 for node in walk(tool['inputSchema'])),
-                             tool['name'])
-            self.assertIn('annotations', tool)
-
-    def test_server_still_rejects_empty_strings(self):
-        self.assertTrue(any(n.get('minLength') == 1
-                            for n in walk(orbit_mcp.TOOL_MAP['orbit_project_scan'])))
-        with self.assertRaises(ValueError):
-            orbit_mcp.validate('orbit_project_scan', {'project_root': '', 'project': 'demo'})
+            self.assertEqual(tools_list(), orbit_mcp.TOOLS)
 
     def test_core_toolset_is_opt_in_and_other_tools_stay_callable(self):
         with mock.patch.dict(os.environ, {'ORBIT_TOOLSET': 'core'}):

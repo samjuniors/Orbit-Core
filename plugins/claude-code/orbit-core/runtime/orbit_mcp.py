@@ -1014,20 +1014,6 @@ for _tool in TOOLS:
                           'openWorldHint':_name == 'orbit_update_status'}
 TOOL_MAP = {x['name']:x['inputSchema'] for x in TOOLS}
 
-
-def _advertised_schema(spec):
-    """Host-facing copy of a schema without minLength=1, which only re-states that a
-    string is non-empty. Server-side validation keeps using the full TOOL_MAP schema."""
-    if isinstance(spec, dict):
-        return {k: _advertised_schema(v) for k, v in spec.items()
-                if not (k == 'minLength' and v == 1)}
-    if isinstance(spec, list):
-        return [_advertised_schema(v) for v in spec]
-    return spec
-
-
-# tools/list is loaded into every host session, so it is advertised in a compact form.
-ADVERTISED_TOOLS = [dict(t, inputSchema=_advertised_schema(t['inputSchema'])) for t in TOOLS]
 # Opt-in ORBIT_TOOLSET=core advertises only the tools named in SERVER_INSTRUCTIONS and
 # AGENTS.md. Every tool stays callable by name; the default ('full') lists all of them.
 CORE_TOOLS = ('orbit_project_resume', 'orbit_project_scan', 'orbit_task_plan',
@@ -1037,8 +1023,8 @@ CORE_TOOLS = ('orbit_project_resume', 'orbit_project_scan', 'orbit_task_plan',
 
 def listed_tools():
     if os.environ.get('ORBIT_TOOLSET', '').strip().lower() == 'core':
-        return [t for t in ADVERTISED_TOOLS if t['name'] in CORE_TOOLS]
-    return ADVERTISED_TOOLS
+        return [t for t in TOOLS if t['name'] in CORE_TOOLS]
+    return TOOLS
 
 
 def validate_value(value, spec, path='arguments'):
