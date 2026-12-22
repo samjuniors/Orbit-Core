@@ -1014,6 +1014,18 @@ for _tool in TOOLS:
                           'openWorldHint':_name == 'orbit_update_status'}
 TOOL_MAP = {x['name']:x['inputSchema'] for x in TOOLS}
 
+# Opt-in ORBIT_TOOLSET=core advertises only the tools named in SERVER_INSTRUCTIONS and
+# AGENTS.md. Every tool stays callable by name; the default ('full') lists all of them.
+CORE_TOOLS = ('orbit_project_resume', 'orbit_project_scan', 'orbit_task_plan',
+              'orbit_task_list', 'orbit_project_checkpoint',
+              'orbit_memory_recall', 'orbit_memory_save')
+
+
+def listed_tools():
+    if os.environ.get('ORBIT_TOOLSET', '').strip().lower() == 'core':
+        return [t for t in TOOLS if t['name'] in CORE_TOOLS]
+    return TOOLS
+
 
 def validate_value(value, spec, path='arguments'):
     """Validate the schema subset used by TOOLS; domain checks stay in handlers."""
@@ -1452,13 +1464,13 @@ def handle(conn, message):
                 ver=SUPPORTED_PROTOCOLS[0]
             return {'jsonrpc':'2.0','id':mid,'result':{'protocolVersion':ver,'capabilities':{'tools':{'listChanged':False}},'serverInfo':{'name':'orbit-native-local','version':VERSION},'instructions':SERVER_INSTRUCTIONS}}
         if method=='ping': return {'jsonrpc':'2.0','id':mid,'result':{}}
-        if method=='tools/list': return {'jsonrpc':'2.0','id':mid,'result':{'tools':TOOLS}}
+        if method=='tools/list': return {'jsonrpc':'2.0','id':mid,'result':{'tools':listed_tools()}}
         if method=='tools/call':
             p=message.get('params')
             if not isinstance(p,dict): raise ValueError('Expected params object')
             try:
                 out=execute(conn,p.get('name'),p.get('arguments',{}))
-                return {'jsonrpc':'2.0','id':mid,'result':{'content':[{'type':'text','text':json.dumps(out,ensure_ascii=False)}],'isError':False}}
+                return {'jsonrpc':'2.0','id':mid,'result':{'content':[{'type':'text','text':json.dumps(out,ensure_ascii=False,separators=(',',':'))}],'isError':False}}
             except sqlite3.Error as exc:
                 # Another host may hold the shared database; report a retryable tool error, never die.
                 return {'jsonrpc':'2.0','id':mid,'result':{'content':[{'type':'text','text':'Orbit database error (retry later): '+str(exc)[:200]}],'isError':True}}
