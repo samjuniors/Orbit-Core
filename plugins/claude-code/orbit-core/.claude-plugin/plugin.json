@@ -1,6 +1,6 @@
 {
   "name": "orbit-core",
-  "version": "0.35.0",
+  "version": "0.35.1",
   "displayName": "Orbit Core",
   "description": "Orbit Core local workflow, MCP and specialist agents",
   "author": {
