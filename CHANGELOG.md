@@ -4,22 +4,44 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 ## [Unreleased] - future development
 
-### Write guard (v0.36 draft)
-
-- **Protected control paths.** Tasks can no longer be given `.github/workflows/`, `.husky/`, `.devcontainer/` or `.pre-commit-config.yaml` as write scope, along with the existing `.git`, `.orbit`, agent settings and credential paths. A directory scope such as `.github/` is refused because it would include the workflows; other `.github` files such as issue templates can still be assigned.
-- **Optional edit hook for Claude Code.** `hooks/optional/orbit-write-guard.hooks.json` adds a `PreToolUse` hook for `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. While an Orbit task is reserved or running for the project, it denies edits outside the task's write scope, outside the project, or on protected paths, including through symlinks. With no active task it does nothing. It reads the Orbit database read-only and never creates it. It is not loaded unless you opt in.
-- **File check when a task is reported done.** `orbit_task_report` (for `REPORTED_DONE`) and `orbit_task_scope_check` now add a `file_check` that looks at the real files: reported paths that are symlinks, hardlinks or leave the project, and protected files that git shows as changed even when nobody reported them. `orbit_task_review` refuses `ACCEPT` until that check is clean. The check is never clean when git could not finish (git missing, not a git worktree, a failed or timed-out `git status`, or oversized output); `file_check.git_problem` names the reason. The git check runs with the repository's `core.fsmonitor` switched off, so repository config cannot run a program during it.
-- **Limits.** This guards file-edit tools only. Shell commands, package scripts (for example npm `postinstall`) and other processes can still write files; it is a mistake guard, not a sandbox. The edit hook makes no decision when it hits an internal error, and the done-time check still runs. A Codex hook is not included yet.
-
-### Test diagnostics
-
-- The cold-resume mission test now prints the full mission result when it fails, so a rare Windows failure that ends `BLOCKED` names the gate that stopped it (worker run, task report, review handoff or scheduler). Test-only; no runtime change. ([#229](https://github.com/samjuniors/Orbit-Core/pull/229))
-
 Proposed future changes require separate owner review.
 
 ### Funding (2026-11-08)
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
+
+## [0.35.1] — Patch (2026-12-22)
+
+### Highlights
+
+- **Fixes and checks left from v0.35.0.** This patch closes the leftovers from the v0.35.0 prerelease so 0.35.x can be considered for the `stable` channel. Upgrades from v0.35.0 are now rehearsed in CI alongside v0.34.0 and v0.34.1. ([milestone v0.35.1](https://github.com/samjuniors/Orbit-Core/milestone/1))
+- **Write guard (opt-in edit hook, always-on scope rules).** Merged to `main` after v0.35.0 and shipped here. ([#239](https://github.com/samjuniors/Orbit-Core/pull/239))
+  - **Protected control paths.** Tasks can no longer be given `.github/workflows/`, `.husky/`, `.devcontainer/` or `.pre-commit-config.yaml` as write scope, along with the existing `.git`, `.orbit`, agent settings and credential paths. A directory scope such as `.github/` is refused because it would include the workflows; other `.github` files such as issue templates can still be assigned.
+  - **Optional edit hook for Claude Code.** `hooks/optional/orbit-write-guard.hooks.json` adds a `PreToolUse` hook for `Write`, `Edit`, `MultiEdit` and `NotebookEdit`. While an Orbit task is reserved or running for the project, it denies edits outside the task's write scope, outside the project, or on protected paths, including through symlinks. With no active task it does nothing. It reads the Orbit database read-only and never creates it. It is not loaded unless you opt in.
+  - **File check when a task is reported done.** `orbit_task_report` (for `REPORTED_DONE`) and `orbit_task_scope_check` now add a `file_check` that looks at the real files: reported paths that are symlinks, hardlinks or leave the project, and protected files that git shows as changed even when nobody reported them. `orbit_task_review` refuses `ACCEPT` until that check is clean. The check is never clean when git could not finish (git missing, not a git worktree, a failed or timed-out `git status`, or oversized output); `file_check.git_problem` names the reason. The git check runs with the repository's `core.fsmonitor` switched off, so repository config cannot run a program during it.
+  - **Limits.** This guards file-edit tools only. Shell commands, package scripts (for example npm `postinstall`) and other processes can still write files; it is a mistake guard, not a sandbox. The edit hook makes no decision when it hits an internal error, and the done-time check still runs. A Codex hook is not included yet.
+- **Smaller agent and MCP context.** Tool results use compact JSON (about 4 to 5% smaller). Setting `ORBIT_TOOLSET=core` lists only the 7 tools named in the server instructions; every tool stays callable and the default list is unchanged. Repository handoff and roadmap history moved to separate files that agents no longer read at session start. ([#243](https://github.com/samjuniors/Orbit-Core/pull/243))
+- **Test diagnostics.** The cold-resume mission test now prints the full mission result when it fails, so a rare Windows failure that ends `BLOCKED` names the gate that stopped it. Test-only. ([#229](https://github.com/samjuniors/Orbit-Core/pull/229), [#233](https://github.com/samjuniors/Orbit-Core/issues/233))
+
+### Install and upgrade
+
+- Download `ORBIT-Universal-Setup-v0.35.1.zip` and its `.sha256` from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases), check the checksum, then run setup as for v0.35.0. Setup previews changes and asks before writing.
+- Claude Code marketplace users: run `/plugin marketplace update orbit-core`, update Orbit Core in `/plugin`, then restart Claude Code. To use the write guard, add `hooks/optional/orbit-write-guard.hooks.json` to your hooks yourself; it is not loaded by default.
+- Claude Desktop users: install `ORBIT-Claude-Desktop-v0.35.1.mcpb`.
+- Python 3.10 to 3.13, as before.
+
+### Compatibility
+
+- Still **59 MCP tools** and no database migration. `orbit_task_report`, `orbit_task_scope_check` and `orbit_task_review` add a `file_check` result, and `orbit_task_review` refuses `ACCEPT` until it is clean.
+- Task write scopes that name `.github/workflows/`, `.husky/`, `.devcontainer/`, `.pre-commit-config.yaml` or the whole `.github/` folder are now refused.
+- Upgrades from v0.34.0, v0.34.1 and v0.35.0 are rehearsed with prior user state preserved.
+
+### Known limitations
+
+- **The write guard is a mistake guard, not a sandbox.** It covers file-edit tools only; shell commands and package scripts can still write files. No Codex hook yet.
+- **Live host checks.** The signed-in Antigravity autopilot mission ([#219](https://github.com/samjuniors/Orbit-Core/issues/219)), the Antigravity GUI permission check ([#72](https://github.com/samjuniors/Orbit-Core/issues/72)), signed-in multi-step host runs ([#236](https://github.com/samjuniors/Orbit-Core/issues/236)), live specialist tests (#90 to #92), cross-user and UAC locking ([#234](https://github.com/samjuniors/Orbit-Core/issues/234)) and a fresh Windows profile install ([#235](https://github.com/samjuniors/Orbit-Core/issues/235)) are recorded in `docs/RELEASE-ACCEPTANCE-v0.35.1.md` as passed or waived by the owner before publication.
+- **#188 stays open** unless the owner closes it: the original Linux crash has not recurred since the v0.35.0 shutdown change but was never reproduced.
+- All v0.35.0 known limitations still apply.
 
 ## [0.35.0] — Prerelease (2026-12-10)
 
