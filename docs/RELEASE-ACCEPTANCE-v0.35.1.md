@@ -43,3 +43,12 @@ On `main` itself (still `VERSION=0.35.0`) the strict bundle check and the ZIP sm
 | #235 fresh Windows user profile install | NOT VERIFIED | Needs a disposable new Windows user. |
 
 Each NOT RUN / NOT VERIFIED row must become PASS, FAIL, BLOCKED or owner-waived before the owner publishes v0.35.1 as `stable`.
+
+
+## 2026-12-24 — post-merge reconciliation (publication still blocked)
+
+- PR #244 merged the release candidate into protected `main` as `63a99f7c8d367d76eaa73dc8745e6ee3388f815a` on 2026-12-22. This makes `VERSION=0.35.1` the current main source state; it does not create a tag or publish a release.
+- Candidate workflow [#51000971459](https://github.com/samjuniors/Orbit-Core/actions/runs/51000971459) and main workflow [#51002441194](https://github.com/samjuniors/Orbit-Core/actions/runs/51002441194) both completed SUCCESS (7/7). Detailed full-suite, packaging and Windows stress evidence in the table above references candidate commit `163ee7c`; do not relabel those local/host runs as tests on merge commit `63a99f7` without rerunning them.
+- Release inventory checked 2026-12-24: v0.35.0 remains latest prerelease; v0.34.0 remains latest stable; no v0.35.1 tag or release exists.
+- Publication authorization remains NOT GRANTED. Remaining host gates remain unchanged: #219, #72, #236 and #90–#92 NOT RUN; #234 and #235 NOT VERIFIED; #188 needs owner disposition because its original crash was never reproduced; #237 portal validation was not run. Each required row must be PASS, FAIL, BLOCKED or explicitly owner-waived with evidence before publication.
+- This reconciliation is documentation only. It does not authorize release workflow dispatch, tagging, installation or deployment.
