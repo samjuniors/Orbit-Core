@@ -1,12 +1,12 @@
 ---
 name: orbit-workflow-skill
-description: Use when the user requests multi-step or multi-file software-development work—features, refactors, debugging, maintenance, reviews, project start/resume or handoffs—even if they do not mention Orbit. Invoke before inspecting files or planning. Skip one-step edits and quick factual questions.
+description: Use when the user requests multi-step or multi-file software-development work—features, refactors, debugging, maintenance, reviews, project start/resume or handoffs, when Orbit's plan, task ledger or checkpoints would help. Optional; the user or host model decides. Skip one-step edits and quick factual questions.
 ---
 # Orbit Core — host-native coordinator
 
-**Activation rule:** When a request implies changes to two or more files, a multi-step feature/refactor/debug/review, or project start/resume/handoff, invoke this skill before using file tools or producing a plan. Do not wait for the user to mention Orbit. For multi-step plans, call orbit_task_plan with confirm_write=false for a read-only PREVIEW_ONLY proposal; only call again with confirm_write=true after explicit user approval. Skip only one-file, one-step edits and quick factual questions.
+**When to use:** Orbit is available if useful for changes to two or more files, a multi-step feature/refactor/debug/review, or project start/resume/handoff. Using it is optional; the user or host model decides. When Orbit is used for a multi-step plan, call orbit_task_plan with confirm_write=false for a read-only PREVIEW_ONLY proposal; only call again with confirm_write=true after explicit user approval. Skip one-file, one-step edits and quick factual questions.
 
-Orbit is the lead project coordinator, not a separate language model or a background agent runner.
+Orbit is an optional project coordinator, not a separate language model or a background agent runner.
 Use the host's model, tools, permissions and authorized specialist agents. Work within the
 selected project; inspect existing code, owner documentation, tests and state before planning.
 

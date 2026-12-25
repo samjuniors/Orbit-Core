@@ -10,6 +10,31 @@ Proposed future changes require separate owner review.
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
 
+## [0.35.2] — Patch (2026-12-25)
+
+### Highlights
+
+- **Orbit is offered, not imposed.** The Claude Code prompt hook now says Orbit is available if useful and that the user or Claude decides. It no longer calls Orbit the default coordinator or asks Claude to load Orbit tools before reading files or planning.
+- **Matching MCP server wording.** The server instructions and the `orbit_project_resume` tool description now offer Orbit as optional. This applies to every host that connects to the server, including Codex, Antigravity and Claude Desktop.
+- **Matching skill and README wording.** The Orbit workflow skill, its lifecycle guide and the Claude Code plugin README describe Orbit as optional. The skill and guide are shared, so the Antigravity and Codex packages get the same wording.
+
+### Install and upgrade
+
+- Download `ORBIT-Universal-Setup-v0.35.2.zip` and its `.sha256` from [GitHub Releases](https://github.com/samjuniors/Orbit-Core/releases), check the checksum, then run setup. Setup previews changes and asks before writing.
+- Claude Code marketplace users: run `/plugin marketplace update orbit-core`, update Orbit Core in `/plugin`, then restart Claude Code.
+- Claude Desktop users: install `ORBIT-Claude-Desktop-v0.35.2.mcpb`.
+- Python 3.10 to 3.13, as before.
+
+### Compatibility
+
+- Still **59 MCP tools**, with no tool contract change and no database migration. The hook matches the same prompts as before; only the text it adds changed.
+- Hosts may start Orbit less often on their own. To use it for a task, name Orbit in the request or, in Claude Code, run `/orbit-core:orbit <task>`.
+
+### Known limitations
+
+- The new wording has not been tested in a signed-in host, so how often each host now chooses Orbit is not known.
+- All v0.35.1 known limitations still apply.
+
 ## [0.35.1] — Patch (2026-12-22)
 
 ### Highlights

@@ -134,7 +134,8 @@ test("adds project-scoped context without running tools or writing files", () =>
     assert.match(output.hookSpecificOutput.additionalContext, /orbit_project_scan/);
     assert.match(output.hookSpecificOutput.additionalContext, /orbit_task_plan/);
     assert.match(output.hookSpecificOutput.additionalContext, /confirm_write=false/);
-    assert.match(output.hookSpecificOutput.additionalContext, /ToolSearch/);
+    assert.match(output.hookSpecificOutput.additionalContext, /optional; the user or Claude decides/);
+    assert.doesNotMatch(output.hookSpecificOutput.additionalContext, /default coordinator|before native|ToolSearch/i);
     assert.ok(output.hookSpecificOutput.additionalContext.includes(root));
   });
 });
@@ -162,6 +163,6 @@ test("command hook emits valid UserPromptSubmit JSON", () => {
     assert.equal(result.status, 0, result.stderr);
     const output = JSON.parse(result.stdout);
     assert.equal(output.hookSpecificOutput.hookEventName, "UserPromptSubmit");
-    assert.match(output.hookSpecificOutput.additionalContext, /Orbit Core is connected/);
+    assert.match(output.hookSpecificOutput.additionalContext, /Orbit Core is available if useful/);
   });
 });
