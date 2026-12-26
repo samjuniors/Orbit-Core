@@ -74,11 +74,10 @@ function makeHookOutput(input) {
   const baseSlug = path.basename(root).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 55) || "project";
   const rootHash = crypto.createHash("sha256").update(root).digest("hex").slice(0, 8);
   const project = `${baseSlug}-${rootHash}`;
-  const context = "This prompt matches Orbit Core's multi-step or multi-file project workflow. Orbit Core is connected and is the default coordinator. " +
+  const context = "Orbit Core is available if useful for this multi-step or multi-file request. Using it is optional; the user or Claude decides. " +
     "The current project_root is " + root + " and the project key is " + project + ". " +
-    "Before native file reads or planning, use ToolSearch to load orbit_project_resume and orbit_project_scan, then call them with this project_root and project (use compact=true on orbit_project_resume). " +
-    "For the proposed plan, use ToolSearch to load orbit_task_plan and call it with confirm_write=false for a read-only PREVIEW_ONLY result; only use confirm_write=true after explicit user approval. " +
-    "One-file, one-step edits and quick factual questions bypass Orbit. This hook only adds context; it does not call tools, write files, or approve actions.";
+    "If Orbit is used, orbit_project_resume (compact=true) and orbit_project_scan recover project state, and orbit_task_plan with confirm_write=false returns a read-only PREVIEW_ONLY plan; only use confirm_write=true after explicit user approval. " +
+    "This hook only adds context; it does not call tools, write files, or approve actions.";
 
   return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context } };
 }

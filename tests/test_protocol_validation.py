@@ -26,9 +26,10 @@ class ProtocolValidationTests(unittest.TestCase):
                      'orbit_task_list', 'orbit_project_checkpoint'):
             self.assertIn(name, text)
             self.assertIn(name, tool_names)
-        self.assertIn('default project coordinator', text)
-        self.assertIn('Before using native file tools', text)
-        self.assertIn('do not wait for the user to name Orbit', text)
+        self.assertIn('Use it if useful; the user or host model decides', text)
+        resume = next(t for t in orbit_mcp.TOOLS if t['name'] == 'orbit_project_resume')
+        for wording in (text, resume['description']):
+            self.assertNotRegex(wording, r'(?i)default project coordinator|before using native|do not wait for the user|call automatically|even if the user')
         self.assertIn('confirm_write=false', text)
         self.assertIn('PREVIEW_ONLY', text)
         self.assertIn('Skip Orbit for one-step edits', text)
@@ -38,7 +39,11 @@ class ProtocolValidationTests(unittest.TestCase):
         skill = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit-workflow-skill/SKILL.md'
                  ).read_text(encoding='utf-8')
         self.assertIn('description: Use when the user requests multi-step or multi-file', skill)
-        self.assertIn('invoke this skill before using file tools', skill)
+        self.assertIn('Using it is optional; the user or host model decides', skill)
+        guide = (ROOT / 'plugins/claude-code/orbit-core/skills/orbit-workflow-skill/references/FULL-LIFECYCLE-GUIDE.md'
+                 ).read_text(encoding='utf-8')
+        for text in (skill, guide):
+            self.assertNotRegex(text, r'(?i)do not wait for the user|even if they do not mention|before (inspecting files|using file tools)')
         self.assertIn('confirm_write=false', skill)
         tool_names = {tool['name'] for tool in orbit_mcp.TOOLS}
         import re

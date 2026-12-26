@@ -15,7 +15,7 @@ Orbit Core adds a local MCP server, specialist-agent definitions and the Orbit w
 
 The default hook runs on submitted prompts but emits context only when the prompt and current project markers indicate multi-step or multi-file software work. It skips one-file/one-step edits, quick factual questions and subagent prompts. It checks prompt text and project-marker metadata only; it does not read source files, call MCP tools, write files or approve actions.
 
-For a matching request, the hook supplies the project root and a stable project key. Claude Code is then expected to discover and call `orbit_project_resume` followed by `orbit_project_scan` before native file inspection or planning. For a proposed multi-step plan, `orbit_task_plan` with `confirm_write=false` returns a read-only `PREVIEW_ONLY` proposal; `confirm_write=true` remains gated on explicit user approval. Actual tool use still depends on the host's available tools and permission mode.
+For a matching request, the hook supplies the project root and a stable project key. It says that Orbit is available if useful; the user or Claude decides whether to use it. If Orbit is used, `orbit_project_resume` and `orbit_project_scan` recover the project state. For a proposed multi-step plan, `orbit_task_plan` with `confirm_write=false` returns a read-only `PREVIEW_ONLY` proposal; `confirm_write=true` remains gated on explicit user approval. Actual tool use still depends on the host's available tools and permission mode.
 
 ## Example prompts
 
