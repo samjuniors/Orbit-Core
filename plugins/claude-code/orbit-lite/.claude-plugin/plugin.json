@@ -1,0 +1,16 @@
+{
+  "name": "orbit-lite",
+  "version": "0.1.0",
+  "displayName": "Orbit Lite",
+  "description": "Orbit's planning workflow and 15 specialist agents for multi-step software work in Claude Code, with no hooks, servers or scripts.",
+  "author": {
+    "name": "Samjuniors",
+    "url": "https://github.com/samjuniors"
+  },
+  "homepage": "https://github.com/samjuniors/Orbit-Core",
+  "repository": "https://github.com/samjuniors/Orbit-Core",
+  "license": "MIT",
+  "keywords": ["planning", "agents", "code-review", "workflow"],
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md"
+}
