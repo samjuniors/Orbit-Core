@@ -6,6 +6,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 Proposed future changes require separate owner review.
 
+### Orbit Lite directory edition (2026-12-26)
+
+- Added `plugins/claude-code/orbit-lite`, a separate Markdown-only plugin for the Claude plugin directory: one `orbit-lite` workflow skill and the 15 specialist agents, rewritten to work without the Orbit MCP server. It has no hooks, MCP server, scripts or saved state, and its README says so and points to the full Orbit Core install. Orbit Core itself is unchanged. Version 0.1.0, not yet listed in the repository marketplace.
+
 ### Plugin directory validation (2026-12-26)
 
 - `.gitattributes`: the `.bat` and `.cmd` rules are now `-text` instead of `-text -eol`, so no rule sets a line ending other than `eol=lf`, as the Claude plugin directory's validator asks. File bytes do not change: `-text` still turns off line-ending conversion for those files.
