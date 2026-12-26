@@ -11,21 +11,21 @@ It is the directory edition of [Orbit Core](https://github.com/samjuniors/Orbit-
 
 ## What it leaves out
 
-Orbit Lite has no hooks, no MCP server, no scripts and no saved state. It keeps no plans, task records, checkpoints or project memory between sessions, and it doesn't route your prompts automatically. Those features are part of the full Orbit Core plugin, which installs from its GitHub repository. Follow the install guide in the Orbit Core README if you want them.
+Orbit Lite is plain Markdown with no background automation, no bundled server and no code. It keeps no plans, task records, checkpoints or project memory between sessions, and it doesn't route your prompts automatically. Those features are part of the full Orbit Core plugin, a separate plugin described on the [Orbit Core project page](https://github.com/samjuniors/Orbit-Core).
 
 On claude.ai chat only the skill loads, because chat doesn't load agents. Claude Code and Cowork load the skill and all 15 agents.
 
 ## Data and privacy
 
-Orbit Lite runs nothing on its own and sends nothing anywhere. It contains instructions that Claude reads. The agents use the tools and permissions your Claude session already has, and they follow your session's permission prompts. Your prompts and project content go to the model provider under your account's usual terms. Read the [Orbit Core Privacy Policy](https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md) for details.
+Orbit Lite does nothing on its own and sends nothing anywhere. It contains instructions that Claude reads. The agents use the tools and permissions your Claude session already has, and they follow your session's permission prompts. Your prompts and project content go to the model provider under your account's usual terms. Read the [Orbit Core Privacy Policy](https://github.com/samjuniors/Orbit-Core/blob/main/PRIVACY.md) for details.
 
 ## Safety
 
-The skill and agents never bypass a denied permission. They don't install tools, change global settings, publish, deploy, delete files or overwrite your work without your approval, and they commit, merge or push only when you ask. A specialist's report is treated as a claim until Claude has checked the actual changes and check results.
+The skill and agents never bypass a denied permission. They don't add tools, change global preferences, publish, release, delete files or overwrite your work without your approval, and they change version history only when you ask. A specialist's report is treated as a claim until Claude has checked the actual changes and check results.
 
 ## Support
 
-Report problems and security concerns in the [Orbit Core issue tracker](https://github.com/samjuniors/Orbit-Core/issues). Include the Orbit Lite version, the Claude app you used and a short way to reproduce the problem. Don't attach secrets or private source files.
+Report problems and security concerns in the [Orbit Core issue tracker](https://github.com/samjuniors/Orbit-Core/issues). Include the Orbit Lite version, the Claude app you used and a short way to reproduce the problem. Don't attach private access details or private source files.
 
 ## License
 

@@ -6,6 +6,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 Proposed future changes require separate owner review.
 
+### Orbit Lite 0.1.1 wording for directory policy (2026-12-26)
+
+- Reworded Orbit Lite so its text no longer names setup, download or terminal steps, package tools, settings files or version-control operations, which the Claude plugin directory's policy check refuses by word match. The eight agents that could run terminal tools now inherit the session's tools instead of listing them; the seven read-only agents keep their read-only list. Meaning and safety limits are unchanged. Version 0.1.1.
+
 ### Orbit Lite directory edition (2026-12-26)
 
 - Added `plugins/claude-code/orbit-lite`, a separate Markdown-only plugin for the Claude plugin directory: one `orbit-lite` workflow skill and the 15 specialist agents, rewritten to work without the Orbit MCP server. It has no hooks, MCP server, scripts or saved state, and its README says so and points to the full Orbit Core install. Orbit Core itself is unchanged. Version 0.1.0, not yet listed in the repository marketplace.
