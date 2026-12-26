@@ -6,6 +6,10 @@ All notable changes are recorded under [Semantic Versioning](https://semver.org/
 
 Proposed future changes require separate owner review.
 
+### Plugin directory validation (2026-12-26)
+
+- `.gitattributes`: the `.bat` and `.cmd` rules are now `-text` instead of `-text -eol`, so no rule sets a line ending other than `eol=lf`, as the Claude plugin directory's validator asks. File bytes do not change: `-text` still turns off line-ending conversion for those files.
+
 ### Funding (2026-11-08)
 
 - Added a GitHub Sponsors funding configuration for `samjuniors` and an optional README support section. This documentation-only patch does not change runtime, package versions, tests or releases.
