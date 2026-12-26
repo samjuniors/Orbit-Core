@@ -1,8 +1,8 @@
 {
   "name": "orbit-lite",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "Orbit Lite",
-  "description": "Orbit's planning workflow and 15 specialist agents for multi-step software work in Claude Code, with no hooks, servers or scripts.",
+  "description": "Orbit's planning workflow and 15 specialist agents for multi-step software work in Claude Code, written entirely as Markdown instructions.",
   "author": {
     "name": "Samjuniors",
     "url": "https://github.com/samjuniors"
